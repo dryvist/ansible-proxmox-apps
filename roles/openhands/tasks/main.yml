@@ -57,8 +57,21 @@
   ansible.builtin.include_tasks: ci_fix_shape.yml
   when: _openhands_ci_fix_ready | bool
 
-- name: Load the CI-fix automations through the automation API
-  ansible.builtin.include_tasks: ci_fix_apply.yml
+- name: Load the automations, and show the launcher's journal when the API fails
   when:
     - _openhands_ci_fix_ready | bool
     - openhands_service_enabled | bool
+  block:
+    - name: Load the CI-fix automations through the automation API
+      ansible.builtin.include_tasks: ci_fix_apply.yml
+  rescue:
+    - name: Read the launcher's recent journal
+      ansible.builtin.command:
+        argv: [journalctl, --unit, openhands-canvas.service, --lines, "120", --no-pager, --output, cat]
+      register: openhands_ci_fix_journal
+      changed_when: false
+      failed_when: false
+    - name: Fail with the launcher's journal
+      ansible.builtin.fail:
+        msg: "{{ ['The automation load failed: ' ~ (ansible_failed_result.msg | default('see above')) ~ '. Journal:']
+                 + openhands_ci_fix_journal.stdout_lines | default([]) }}"
