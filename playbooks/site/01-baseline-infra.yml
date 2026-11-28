@@ -52,9 +52,10 @@
     # them with no inventory change here). apt itself supports only a single
     # Acquire::http::Proxy value, so instance selection uses apt's native
     # Proxy-Auto-Detect hook instead: at every apt run the script probes each
-    # instance by FQDN and prints the first live one, or DIRECT so apt fails
-    # open when the whole pool is down. An instance (or its node) going down
-    # therefore costs one probe timeout, never apt itself.
+    # instance by FQDN and prints the first live one. When none answers it
+    # still prints the first instance, so apt fails instead of fetching from
+    # the open web. An instance (or its node) going down therefore costs one
+    # probe timeout, never apt itself.
     - name: Deploy apt proxy autodetect script
       when: groups['apt_cacher_group'] | default([]) | length > 0
       vars:
@@ -66,22 +67,17 @@
         content: |
           #!/bin/bash
           # Managed by Ansible (ansible-proxmox-apps site.yml) — do not edit.
-          # apt Acquire::http::Proxy-Auto-Detect hook: first live cache wins,
-          # DIRECT when none answer.
+          # apt Acquire::http::Proxy-Auto-Detect hook: first live cache wins.
+          # Never DIRECT: packages come only through the cache.
           #
           # The probe is RETRIED. A single short connect test is decided by
           # whatever the cache happens to be doing at that instant, and during a
           # fleet converge it is serving every other guest at once — so one
           # timeout demoted a healthy cache and sent apt upstream.
           #
-          # DIRECT is not a safe fallback everywhere: some VLANs permit outbound
-          # 443 and the internal network but BLOCK outbound 80, and Debian's
-          # default sources are http. There, apt fails with "Failed to update
-          # apt cache after N retries:" and an EMPTY reason — a fallback into a
-          # path that cannot work, reported as nothing. The fallback is kept,
-          # because other VLANs do reach upstream, but the decision is now
-          # RECORDED so that empty failure has a companion line naming what was
-          # probed.
+          # When no cache answers, apt still gets the first one and fails
+          # against it, often with an EMPTY reason. The give-up is RECORDED so
+          # that failure has a companion line naming what was probed.
           CACHES="{% for h in groups['apt_cacher_group'] | sort -%}
           {{ h }}.{{ tofu_data.domain }} {% endfor %}"
           for attempt in 1 2 3; do
@@ -94,10 +90,11 @@
             done
             [ "$attempt" -lt 3 ] && sleep 1
           done
+          set -- $CACHES
           logger -t apt-proxy-detect -p daemon.warning \
-            "no apt cache answered in 3 attempts ($CACHES); returning DIRECT," \
-            "which fails wherever outbound 80 is blocked"
-          echo DIRECT
+            "no apt cache answered in 3 attempts ($CACHES); returning $1" \
+            "anyway, so apt fails instead of fetching from the open web"
+          echo "http://$1:{{ _apt_cache_port }}"
         owner: root
         group: root
         mode: '0755'

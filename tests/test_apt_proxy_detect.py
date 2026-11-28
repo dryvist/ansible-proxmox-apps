@@ -16,9 +16,10 @@ the colon:
      sources are http -- so on those guests the fallback is a path that cannot
      work, and apt reports it with an empty reason.
 
-The fallback is deliberately KEPT, because other VLANs do reach upstream. What
-changed is that the probe is retried and the give-up is recorded, so the empty
-apt failure has a companion line naming what was probed.
+So the hook never returns DIRECT: packages come only through the cache. The
+probe is retried, and when no cache answers the hook still returns the first
+one, so apt fails instead of fetching from the open web. The give-up is
+recorded, so the empty apt failure has a companion line naming what was probed.
 
 This test renders the script the play actually deploys and checks it is valid
 shell -- the script is an inline Jinja-templated heredoc, so a rendering
@@ -119,12 +120,13 @@ class AptProxyDetect(unittest.TestCase):
         # apt's own failure carries an EMPTY reason, so the only way anyone
         # learns the cache was skipped is if the hook says so itself.
         self.assertIn("logger", self.script)
-        self.assertIn("DIRECT", self.script.rsplit("logger", 1)[1])
+        self.assertIn("open web", self.script.rsplit("logger", 1)[1])
 
-    def test_the_fallback_is_still_direct(self):
-        # Deliberate: VLANs that reach upstream must keep working. This asserts
-        # the change did not quietly turn a fallback into a hard failure.
-        self.assertEqual(self.script.strip().splitlines()[-1].strip(), "echo DIRECT")
+    def test_the_hook_never_returns_direct(self):
+        # Packages come only through the cache: with no cache answering, apt
+        # gets the first instance and fails rather than going upstream.
+        self.assertNotIn("echo DIRECT", self.script)
+        self.assertTrue(self.script.strip().splitlines()[-1].strip().startswith('echo "http://$1:'))
 
 
 if __name__ == "__main__":

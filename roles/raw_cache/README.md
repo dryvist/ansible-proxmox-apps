@@ -13,7 +13,7 @@ journald through the local syslog socket.
 | `raw_cache_port` | `8080` | Listening TCP port. |
 | `raw_cache_cache_max_size` | `20g` | Nginx cache size ceiling. |
 | `raw_cache_cache_dir` | `/var/cache/raw-cache` | Bounded Nginx cache directory. |
-| `raw_cache_upstreams` | GitHub raw, GitHub releases, Hermes assets | Named HTTPS origins served by this cache. |
+| `raw_cache_upstreams` | GitHub raw, GitHub releases, Hermes assets, Node.js releases | Named HTTPS origins served by this cache. |
 | `raw_cache_resolvers` | `ansible_dns.nameservers` | DNS servers used for redirect targets. |
 
 Nginx 1.30.6 was released on 2026-10-14, more than three days before this
