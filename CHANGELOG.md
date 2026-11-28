@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.93.3](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.93.2...v5.93.3) (2026-11-28)
+
+
+### Bug Fixes
+
+* **openhands:** show the launcher journal when the agent server stays down after its restart ([#4138](https://github.com/dryvist/ansible-proxmox-apps/issues/4138)) ([58a067f](https://github.com/dryvist/ansible-proxmox-apps/commit/58a067f89f5aa88f3aa59907c062388e54db399a))
+
 ## [5.93.2](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.93.1...v5.93.2) (2026-11-28)
 
 
