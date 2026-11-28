@@ -73,8 +73,23 @@
       register: openhands_ci_fix_journal
       changed_when: false
       failed_when: false
-    - name: Fail with the launcher's journal
+    # Docker writes each conversation container's output to the journal under the
+    # container's name (docker_engine's journald driver), so it outlives the container.
+    - name: Read the conversation containers' recent journal
+      ansible.builtin.command:
+        argv: [journalctl, --since, "-30min", --lines, "20000", --no-pager, --output, json,
+               --output-fields, "CONTAINER_NAME,MESSAGE", _TRANSPORT=journal]
+      register: openhands_conversation_journal
+      changed_when: false
+      failed_when: false
+    - name: Fail with the launcher's and the conversation containers' journals
       ansible.builtin.fail:
         msg: "{{ ['The automation load failed: ' ~ (ansible_failed_result.msg | default('see above')) ~ '. Journal:']
                  + (openhands_ci_fix_journal.stdout_lines | default([])
-                    | reject('search', '\\[ingress\\]') | list)[-150:] }}"
+                    | reject('search', '\\[ingress\\]') | list)[-150:]
+                 + ['Conversation containers:']
+                 + (openhands_conversation_journal.stdout_lines | default([])
+                    | select('match', '^\\{') | map('from_json')
+                    | selectattr('CONTAINER_NAME', 'defined')
+                    | selectattr('CONTAINER_NAME', 'match', 'agent-server-conversation-')
+                    | map(attribute='MESSAGE') | map('string') | list)[-120:] }}"
