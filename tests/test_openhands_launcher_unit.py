@@ -177,7 +177,11 @@ class OpenHandsServiceUnit(unittest.TestCase):
             self.assertEqual(task["until"], "openhands_agent_server_health.status == 200")
         restart = guard["rescue"][0]["ansible.builtin.systemd"]
         self.assertEqual((restart["name"], restart["state"]), ("openhands-canvas", "restarted"))
-        self.assertEqual(_load(ROLE / "defaults" / "main.yml")["openhands_agent_server_start_timeout"], 900)
+        self.assertEqual(_load(ROLE / "defaults" / "main.yml")["openhands_agent_server_start_timeout"], 480)
+        # A second miss reads the launcher's journal and fails with it.
+        journal = _task(guard["rescue"], "Read the launcher's journal when the agent server still never came up")
+        self.assertIn("openhands-canvas.service", journal["ansible.builtin.command"]["argv"])
+        self.assertIn("ansible.builtin.fail", _task(guard["rescue"], "Fail with the launcher's journal"))
 
 
 if __name__ == "__main__":
