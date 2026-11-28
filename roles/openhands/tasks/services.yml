@@ -326,3 +326,19 @@
       delay: 10
       until: openhands_agent_server_health.status == 200
       changed_when: false
+      failed_when: false
+
+    - name: Read the launcher's journal when the agent server still never came up
+      when: openhands_agent_server_health.status | default(0) != 200
+      ansible.builtin.command:
+        argv: [journalctl, --unit, openhands-canvas.service, --lines, "3000", --no-pager, --output, cat]
+      register: openhands_agent_server_journal
+      changed_when: false
+      failed_when: false
+
+    - name: Fail with the launcher's journal
+      when: openhands_agent_server_health.status | default(0) != 200
+      ansible.builtin.fail:
+        msg: "{{ ['The agent server never reported healthy after a launcher restart. Journal:']
+                 + (openhands_agent_server_journal.stdout_lines | default([])
+                    | reject('search', '\\[ingress\\]') | list)[-150:] }}"
