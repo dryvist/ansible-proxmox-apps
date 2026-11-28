@@ -62,6 +62,10 @@ class OpenHandsServiceInstall(unittest.TestCase):
             "openhands-automation=={{ openhands_automation_version }}", argv
         )
         self.assertEqual(install["notify"], "Restart the OpenHands launcher")
+        self.assertEqual(
+            install["environment"]["UV_HTTP_TIMEOUT"], "{{ openhands_uv_http_timeout }}"
+        )
+        self.assertEqual(defaults["openhands_uv_http_timeout"], 300)
 
     def test_install_reinstalls_only_when_a_pin_is_not_installed(self):
         tasks = _load(SERVICES)
