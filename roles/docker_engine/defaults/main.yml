@@ -64,10 +64,19 @@ docker_engine_daemon_json_storage_config: >-
        )
      ) else {} }}
 
+# Resolver options written into every container's resolv.conf, such as a short
+# timeout on a host whose resolver drops names it will not answer. Empty keeps
+# Docker's defaults.
+docker_engine_dns_opts: []
+
+docker_engine_daemon_json_dns_opts: >-
+  {{ {'dns-opts': docker_engine_dns_opts} if docker_engine_dns_opts | length > 0 else {} }}
+
 docker_engine_daemon_json: >-
   {{ docker_engine_daemon_json_base
      | combine(docker_engine_daemon_json_registry)
-     | combine(docker_engine_daemon_json_storage_config) }}
+     | combine(docker_engine_daemon_json_storage_config)
+     | combine(docker_engine_daemon_json_dns_opts) }}
 
 # Extra pip packages installed into the venv alongside the docker SDK (only when
 # docker_engine_manage_venv is true). Roles whose SDK modules need more than the
