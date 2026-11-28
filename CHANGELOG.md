@@ -1,5 +1,13 @@
 # Changelog
 
+## [5.92.3](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.92.2...v5.92.3) (2026-11-28)
+
+
+### Bug Fixes
+
+* **openhands:** let the service user reach its home on the Docker data disk ([#4114](https://github.com/dryvist/ansible-proxmox-apps/issues/4114)) ([3cc8e62](https://github.com/dryvist/ansible-proxmox-apps/commit/3cc8e621f046555e1da979a5a0faaddcb449ed04))
+* **openhands:** wait longer for the launcher and show its journal on failure ([#4111](https://github.com/dryvist/ansible-proxmox-apps/issues/4111)) ([2334e1e](https://github.com/dryvist/ansible-proxmox-apps/commit/2334e1e6735c7b3cb0777f680dc5cb9716c7a0c7))
+
 ## [5.92.2](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.92.1...v5.92.2) (2026-11-28)
 
 
