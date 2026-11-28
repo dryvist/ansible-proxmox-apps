@@ -1,5 +1,20 @@
 # Changelog
 
+## [5.94.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.93.4...v5.94.0) (2026-11-28)
+
+
+### Features
+
+* **openhands:** load scheduled automations alone and dispatch one on demand ([#4146](https://github.com/dryvist/ansible-proxmox-apps/issues/4146)) ([f5eb067](https://github.com/dryvist/ansible-proxmox-apps/commit/f5eb06719742227e2b703e26817a784166e93adf))
+* **openhands:** show conversation container output when the automation load fails ([#4148](https://github.com/dryvist/ansible-proxmox-apps/issues/4148)) ([a4963cb](https://github.com/dryvist/ansible-proxmox-apps/commit/a4963cb59fd28bb85245ff49ee313e90774d0b32))
+
+
+### Bug Fixes
+
+* **openhands:** hide the dispatch assert item, probe name resolution ([#4149](https://github.com/dryvist/ansible-proxmox-apps/issues/4149)) ([85c1428](https://github.com/dryvist/ansible-proxmox-apps/commit/85c1428b2d40687d15588438d6a1f921ec7ffeb9))
+* **openhands:** send conversation containers through the sandbox proxy ([#4151](https://github.com/dryvist/ansible-proxmox-apps/issues/4151)) ([045409d](https://github.com/dryvist/ansible-proxmox-apps/commit/045409de4020532491feb59726bb63bcb5274f1c))
+* **openhands:** short resolver timeout for conversation containers ([#4150](https://github.com/dryvist/ansible-proxmox-apps/issues/4150)) ([8983ebb](https://github.com/dryvist/ansible-proxmox-apps/commit/8983ebb0c877cf0ded4180f0704b4e8f42555d3c))
+
 ## [5.93.4](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.93.3...v5.93.4) (2026-11-28)
 
 
