@@ -261,13 +261,27 @@
 - name: Restart the Agent Canvas launcher before probing it
   ansible.builtin.meta: flush_handlers
 
-- name: Wait for the Agent Canvas launcher to accept connections
-  ansible.builtin.wait_for:
-    host: 127.0.0.1
-    port: "{{ openhands_canvas_port }}"
-    timeout: 90
-  changed_when: false
+- name: Wait for the Agent Canvas launcher, and show why when it never listens
   when: openhands_service_enabled | bool and not ansible_check_mode
+  block:
+    - name: Wait for the Agent Canvas launcher to accept connections
+      ansible.builtin.wait_for:
+        host: 127.0.0.1
+        port: "{{ openhands_canvas_port }}"
+        timeout: "{{ openhands_canvas_start_timeout }}"
+      changed_when: false
+  rescue:
+    - name: Read the launcher's unit state and recent journal
+      ansible.builtin.command:
+        argv: [journalctl, --unit, openhands-canvas.service, --lines, "80", --no-pager, --output, cat]
+      register: openhands_canvas_journal
+      changed_when: false
+      failed_when: false
+
+    - name: Fail with the launcher's journal
+      ansible.builtin.fail:
+        msg: "{{ ['The Agent Canvas launcher did not listen on port ' ~ openhands_canvas_port ~ '. Journal:']
+                 + openhands_canvas_journal.stdout_lines | default([]) }}"
 
 - name: Verify the Agent Canvas launcher answers on loopback
   ansible.builtin.uri:

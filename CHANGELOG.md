@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.92.2](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.92.1...v5.92.2) (2026-11-28)
+
+
+### Bug Fixes
+
+* **openhands:** give the services install a longer uv HTTP timeout ([#4110](https://github.com/dryvist/ansible-proxmox-apps/issues/4110)) ([0518efe](https://github.com/dryvist/ansible-proxmox-apps/commit/0518efe3e0aff43387ee227cdca242945c43b8c7))
+
 ## [5.92.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.92.0...v5.92.1) (2026-11-28)
 
 
