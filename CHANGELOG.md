@@ -1,5 +1,14 @@
 # Changelog
 
+## [5.93.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.93.0...v5.93.1) (2026-11-28)
+
+
+### Bug Fixes
+
+* **node:** fetch the pinned Node.js runtimes through the raw cache ([#4131](https://github.com/dryvist/ansible-proxmox-apps/issues/4131)) ([9e980ec](https://github.com/dryvist/ansible-proxmox-apps/commit/9e980ecedf75db6a1168e8dbd349022de0a9bdc2))
+* **openhands:** drop ingress retries from the failed-load journal ([#4130](https://github.com/dryvist/ansible-proxmox-apps/issues/4130)) ([8f7acc9](https://github.com/dryvist/ansible-proxmox-apps/commit/8f7acc9be4e2190dd8eb1c1879f5ae59e41e3e1b))
+* **openhands:** restart the launcher once when its agent server never comes up ([#4132](https://github.com/dryvist/ansible-proxmox-apps/issues/4132)) ([51a1efa](https://github.com/dryvist/ansible-proxmox-apps/commit/51a1efa0623e7dd6663ee92a083fbdbbb04a5104))
+
 ## [5.93.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.92.5...v5.93.0) (2026-11-28)
 
 
