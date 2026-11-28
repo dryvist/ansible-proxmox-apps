@@ -69,6 +69,10 @@ def test_baseline_play_targets_the_apt_cache_group():
     assert play["roles"][1]["role"] == "devpi_server"
     assert play["roles"][2]["role"] == "verdaccio_cache"
     assert play["tags"] == ["package_caches"]
+    # Smart gathering skips hosts that hold delegated facts, so the play gathers them itself.
+    assert play["gather_facts"] is False
+    assert play["pre_tasks"][0]["ansible.builtin.setup"] == {"gather_subset": ["min"]}
+    assert play["pre_tasks"][0]["tags"] == ["always"]
     assert [role["tags"] for role in play["roles"]] == [
         ["raw_cache"],
         ["devpi_server"],
