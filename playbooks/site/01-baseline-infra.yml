@@ -18,9 +18,17 @@
 - name: Deploy phase-1 package caches
   hosts: apt_cacher_group
   become: true
-  gather_facts: true
+  # Smart gathering skips hosts that earlier plays gave delegated facts, so gather explicitly.
+  gather_facts: false
   tags:
     - package_caches
+  pre_tasks:
+    - name: Gather the minimal fact set the cache roles read
+      ansible.builtin.setup:
+        gather_subset:
+          - min
+      tags:
+        - always
   roles:
     # raw_cache first: verdaccio_cache fetches its Node.js runtime through it.
     - role: raw_cache
