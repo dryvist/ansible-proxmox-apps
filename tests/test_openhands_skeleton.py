@@ -135,6 +135,7 @@ class OpenHandsRoleContract(unittest.TestCase):
         self.assertEqual(
             sorted(set(modules)),
             [
+                "ansible.builtin.apt",
                 "ansible.builtin.file",
                 "ansible.builtin.group",
                 "ansible.builtin.include_tasks",
@@ -161,6 +162,18 @@ class OpenHandsRoleContract(unittest.TestCase):
             (state_dir["owner"], state_dir["group"]),
             ("{{ openhands_user }}", "{{ openhands_user }}"),
         )
+
+        # Docker's root is 0710 root:root; the user needs search on it to reach its home.
+        traverse = _task(
+            tasks, "Let the service user pass through the Docker root to its state directory"
+        )
+        acl = traverse["ansible.posix.acl"]
+        self.assertEqual(acl["path"], "{{ openhands_state_dir | dirname }}")
+        self.assertEqual((acl["entity"], acl["etype"], acl["permissions"]), ("{{ openhands_user }}", "user", "x"))
+        self.assertLess(
+            tasks.index(_task(tasks, "Install the ACL tools")), tasks.index(traverse)
+        )
+        self.assertLess(tasks.index(traverse), tasks.index(include))
 
     def test_role_uses_runtime_key_files_and_no_bao_lookup(self):
         role_text = "\n".join(
