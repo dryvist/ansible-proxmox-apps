@@ -65,13 +65,16 @@
     - name: Load the CI-fix automations through the automation API
       ansible.builtin.include_tasks: ci_fix_apply.yml
   rescue:
+    # The ingress logs a retry every few seconds while a backend is down, which
+    # pushes the backends' own lines out of a short tail; read more and drop it.
     - name: Read the launcher's recent journal
       ansible.builtin.command:
-        argv: [journalctl, --unit, openhands-canvas.service, --lines, "120", --no-pager, --output, cat]
+        argv: [journalctl, --unit, openhands-canvas.service, --lines, "3000", --no-pager, --output, cat]
       register: openhands_ci_fix_journal
       changed_when: false
       failed_when: false
     - name: Fail with the launcher's journal
       ansible.builtin.fail:
         msg: "{{ ['The automation load failed: ' ~ (ansible_failed_result.msg | default('see above')) ~ '. Journal:']
-                 + openhands_ci_fix_journal.stdout_lines | default([]) }}"
+                 + (openhands_ci_fix_journal.stdout_lines | default([])
+                    | reject('search', '\\[ingress\\]') | list)[-150:] }}"
