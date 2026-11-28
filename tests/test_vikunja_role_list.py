@@ -16,6 +16,7 @@ ROLE_NAMES = {
     "triage",
     "nightly",
     "windows",
+    "openhands",
 }
 PROJECT_SET_NAMES = {
     "domain",
