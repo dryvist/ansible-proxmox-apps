@@ -1,5 +1,16 @@
 # Changelog
 
+## [5.92.5](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.92.4...v5.92.5) (2026-11-28)
+
+
+### Bug Fixes
+
+* **openhands:** move to the Agent Canvas 1.46.0 release set ([#4122](https://github.com/dryvist/ansible-proxmox-apps/issues/4122)) ([9572bbc](https://github.com/dryvist/ansible-proxmox-apps/commit/9572bbc0d663c7c3885e3f78979a38e7ee35eefa))
+* **openhands:** run the launcher uvx services from the PyPI and Python caches ([#4121](https://github.com/dryvist/ansible-proxmox-apps/issues/4121)) ([e86bd80](https://github.com/dryvist/ansible-proxmox-apps/commit/e86bd8022817782dbafe4990228ac2601f4ee620))
+* **openhands:** run the launcher's uvx services from the PyPI and Python caches ([e86bd80](https://github.com/dryvist/ansible-proxmox-apps/commit/e86bd8022817782dbafe4990228ac2601f4ee620))
+* **openhands:** show the launcher journal when the automation load fails ([#4119](https://github.com/dryvist/ansible-proxmox-apps/issues/4119)) ([8a5486e](https://github.com/dryvist/ansible-proxmox-apps/commit/8a5486ed52f6c42896cb87a188596fcb520d57ae))
+* **openhands:** show the launcher's journal when the automation load fails ([8a5486e](https://github.com/dryvist/ansible-proxmox-apps/commit/8a5486ed52f6c42896cb87a188596fcb520d57ae))
+
 ## [5.92.4](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.92.3...v5.92.4) (2026-11-28)
 
 
