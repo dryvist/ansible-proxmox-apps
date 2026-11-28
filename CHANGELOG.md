@@ -1,5 +1,18 @@
 # Changelog
 
+## [5.93.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.92.5...v5.93.0) (2026-11-28)
+
+
+### Features
+
+* **raw_cache:** cache Node.js release archives ([#4126](https://github.com/dryvist/ansible-proxmox-apps/issues/4126)) ([19012f0](https://github.com/dryvist/ansible-proxmox-apps/commit/19012f092a8dbd5e48047223b605c0a2f1dece2a))
+
+
+### Bug Fixes
+
+* **apt:** never send apt to the open web when no cache answers ([#4125](https://github.com/dryvist/ansible-proxmox-apps/issues/4125)) ([cca11d9](https://github.com/dryvist/ansible-proxmox-apps/commit/cca11d9e8fc64a845d3828e8f34e92844c95d038))
+* **openhands:** read the prompt catalog through the raw cache ([#4127](https://github.com/dryvist/ansible-proxmox-apps/issues/4127)) ([15aa088](https://github.com/dryvist/ansible-proxmox-apps/commit/15aa08838d9536b40723692ee0c0bb28801c7aca))
+
 ## [5.92.5](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.92.4...v5.92.5) (2026-11-28)
 
 
