@@ -145,8 +145,18 @@ class OpenHandsServiceUnit(unittest.TestCase):
             probe["until"],
             "openhands_canvas_health.status in openhands_canvas_health_statuses",
         )
-        wait = _task(_load(SERVICES), "Wait for the Agent Canvas launcher to accept connections")
+        guard = _task(
+            _load(SERVICES), "Wait for the Agent Canvas launcher, and show why when it never listens"
+        )
+        self.assertIn("not ansible_check_mode", _condition(guard))
+        wait = _task(guard["block"], "Wait for the Agent Canvas launcher to accept connections")
         self.assertEqual(wait["ansible.builtin.wait_for"]["port"], "{{ openhands_canvas_port }}")
+        self.assertEqual(
+            wait["ansible.builtin.wait_for"]["timeout"], "{{ openhands_canvas_start_timeout }}"
+        )
+        journal = _task(guard["rescue"], "Read the launcher's unit state and recent journal")
+        self.assertIn("openhands-canvas.service", journal["ansible.builtin.command"]["argv"])
+        self.assertIn("ansible.builtin.fail", _task(guard["rescue"], "Fail with the launcher's journal"))
 
 
 if __name__ == "__main__":
