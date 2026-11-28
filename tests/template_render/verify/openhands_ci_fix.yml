@@ -164,6 +164,39 @@
         fail_msg: "the CI-fix bodies did not render as expected"
         quiet: true
 
+    - name: Build the bodies with the CI-fix event automations switched off
+      ansible.builtin.include_tasks:
+        file: "{{ playbook_dir }}/../../../roles/openhands/tasks/ci_fix_bodies.yml"
+      vars:
+        _openhands_ci_fix:
+          owners: [example-org]
+          profile_public: ci-public
+          profile_private: ci-private
+        _openhands_ci_fix_profile_ids:
+          ci-public: "00000000-0000-0000-0000-000000000001"
+          ci-private: "00000000-0000-0000-0000-000000000002"
+        openhands_scheduled_automations: []
+        openhands_ci_fix_event_automations_enabled: false
+
+    - name: Assert no CI-fix body is built while they are switched off
+      ansible.builtin.assert:
+        that:
+          - _openhands_ci_fix_bodies == []
+        quiet: true
+
+    - name: Rebuild the CI-fix bodies for the plan cases
+      ansible.builtin.include_tasks:
+        file: "{{ playbook_dir }}/../../../roles/openhands/tasks/ci_fix_bodies.yml"
+      vars:
+        _openhands_ci_fix:
+          owners: [example-org, example-org-2]
+          profile_public: ci-public
+          profile_private: ci-private
+        _openhands_ci_fix_profile_ids:
+          ci-public: "00000000-0000-0000-0000-000000000001"
+          ci-private: "00000000-0000-0000-0000-000000000002"
+        openhands_scheduled_automations: []
+
     - name: Plan the CI-fix writes with no existing automations
       ansible.builtin.include_tasks:
         file: "{{ playbook_dir }}/../../../roles/openhands/tasks/ci_fix_plan.yml"

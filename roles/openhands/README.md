@@ -98,7 +98,8 @@ enabled. No unit reads that file.
 
 With `openhands_ci_fix_enabled: true` and the service enabled, the role creates
 or updates two event automations, `ci-fix-public` and `ci-fix-private`, through
-the automation service API. They react to failed `CI Gate` runs on pull
+the automation service API. `openhands_ci_fix_event_automations_enabled: false` leaves both out and
+loads only the scheduled automations. A create the service refuses fails the run with the service's own reason. They react to failed `CI Gate` runs on pull
 requests (`openhands_ci_fix_gate_workflows`) from event source
 `openhands_ci_fix_event_source`, and they are created disabled.
 
@@ -168,3 +169,11 @@ ansible-playbook playbooks/site.yml --tags openhands --diff
 
 Override the defaults in `defaults/main.yml` through inventory group
 variables.
+
+## One-off dispatch
+
+`openhands_automation_dispatch` lists automation names the converge runs once, after the load, through
+`POST /v1/{id}/dispatch`. The converge reports each named automation (name, id, enabled, state, trigger),
+waits up to `openhands_automation_dispatch_timeout` seconds for each run to end, reports its status,
+conversation and error, and fails unless the run is `COMPLETED`. Pass it with `-e` for a one-off run;
+the default is empty.
