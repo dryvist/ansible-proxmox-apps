@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.93.4](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.93.3...v5.93.4) (2026-11-28)
+
+
+### Bug Fixes
+
+* **raw_cache:** pin nginx 1.30.8, the current stable release ([#4141](https://github.com/dryvist/ansible-proxmox-apps/issues/4141)) ([78e2895](https://github.com/dryvist/ansible-proxmox-apps/commit/78e2895051afc376dfa8980c81c53abeb77b610f))
+
 ## [5.93.3](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.93.2...v5.93.3) (2026-11-28)
 
 

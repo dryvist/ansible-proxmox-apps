@@ -13,7 +13,7 @@ ROLE = ROOT / "roles" / "raw_cache"
 def test_raw_cache_defaults_pin_nginx_and_configure_the_required_origins():
     defaults = yaml.safe_load((ROLE / "defaults" / "main.yml").read_text())
 
-    assert defaults["raw_cache_nginx_version"] == "1.30.6"
+    assert defaults["raw_cache_nginx_version"] == "1.30.8"
     assert defaults["raw_cache_port"] == 8080
     assert defaults["raw_cache_cache_max_size"] == "20g"
     assert defaults["raw_cache_upstreams"] == [
