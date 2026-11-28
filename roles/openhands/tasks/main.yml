@@ -82,6 +82,22 @@
       register: openhands_conversation_journal
       changed_when: false
       failed_when: false
+    # Shows which resolver a conversation container gets and how long one lookup takes to end.
+    - name: Probe name resolution on the host and in a conversation container
+      ansible.builtin.shell:
+        executable: /bin/bash
+        cmd: |
+          set -uo pipefail
+          echo "host resolv.conf:"; grep -v '^#' /etc/resolv.conf
+          image=$(docker image ls --filter 'reference=*/openhands/agent-server' \
+            --format '{% raw %}{{.Repository}}:{{.Tag}}{% endraw %}' | head -n 1)
+          echo "image: ${image}"
+          timeout 90 docker run --rm --entrypoint sh "${image}" -c \
+            'echo "container resolv.conf:"; grep -v "^#" /etc/resolv.conf; s=$(date +%s);
+             getent hosts github.com; echo "getent exit $? after $(( $(date +%s) - s ))s"'
+      register: openhands_dns_probe
+      changed_when: false
+      failed_when: false
     - name: Fail with the launcher's and the conversation containers' journals
       ansible.builtin.fail:
         msg: "{{ ['The automation load failed: ' ~ (ansible_failed_result.msg | default('see above')) ~ '. Journal:']
@@ -92,4 +108,7 @@
                     | select('match', '^\\{') | map('from_json')
                     | selectattr('CONTAINER_NAME', 'defined')
                     | selectattr('CONTAINER_NAME', 'match', 'agent-server-conversation-')
-                    | map(attribute='MESSAGE') | map('string') | list)[-120:] }}"
+                    | map(attribute='MESSAGE') | map('string') | list)[-120:]
+                 + ['Name resolution probe:']
+                 + (openhands_dns_probe.stdout_lines | default([]))
+                 + (openhands_dns_probe.stderr_lines | default([])) }}"
