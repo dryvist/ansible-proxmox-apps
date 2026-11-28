@@ -230,6 +230,7 @@ class OpenHandsUvToolchain(unittest.TestCase):
         self.assertIn("[[index]]", copy["content"])
         self.assertIn('url = "{{ openhands_pypi_index_url }}"', copy["content"])
         self.assertIn("default = true", copy["content"])
+        self.assertIn('python-install-mirror = "{{ openhands_python_install_mirror }}"', copy["content"])
 
 
 if __name__ == "__main__":

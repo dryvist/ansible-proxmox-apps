@@ -117,6 +117,9 @@ class OpenHandsServiceUnit(unittest.TestCase):
         self.assertEqual(defaults["openhands_conversation_cpus"], "2.0")
         self.assertEqual(defaults["openhands_conversation_pids_limit"], 512)
         self.assertIn("Environment=OH_CONVERSATION_RUNTIME=docker", text)
+        self.assertIn("Environment=OH_AGENT_SERVER_VERSION={{ openhands_agent_server_version }}", text)
+        self.assertIn("Environment=OH_AUTOMATION_VERSION={{ openhands_automation_version }}", text)
+        self.assertIn("Environment=UV_HTTP_TIMEOUT={{ openhands_uv_http_timeout }}", text)
         self.assertIn(
             "Environment=OH_CONVERSATION_CONTAINER_MEMORY={{ openhands_conversation_memory_limit }}",
             text,
