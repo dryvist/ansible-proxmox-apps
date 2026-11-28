@@ -29,6 +29,21 @@
     group: "{{ openhands_user }}"
     mode: "0750"
 
+- name: Install the ACL tools
+  ansible.builtin.apt:
+    name: acl
+    state: present
+
+# Docker keeps its root at 0710 root:root, so the service user could not reach
+# its own home on the Docker data disk. Search-only: it still cannot list it.
+- name: Let the service user pass through the Docker root to its state directory
+  ansible.posix.acl:
+    path: "{{ openhands_state_dir | dirname }}"
+    entity: "{{ openhands_user }}"
+    etype: user
+    permissions: x
+    state: present
+
 - name: Install Agent Canvas and its runtimes
   ansible.builtin.include_tasks: install.yml
 
