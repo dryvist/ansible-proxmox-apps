@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.92.4](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.92.3...v5.92.4) (2026-11-28)
+
+
+### Bug Fixes
+
+* **openhands:** wait for the agent server before listing profiles ([#4117](https://github.com/dryvist/ansible-proxmox-apps/issues/4117)) ([72e154d](https://github.com/dryvist/ansible-proxmox-apps/commit/72e154d354b491086429342a5825ed9c65b4a683))
+
 ## [5.92.3](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.92.2...v5.92.3) (2026-11-28)
 
 
