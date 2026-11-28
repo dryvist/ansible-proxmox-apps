@@ -77,7 +77,7 @@
     # container's name (docker_engine's journald driver), so it outlives the container.
     - name: Read the conversation containers' recent journal
       ansible.builtin.command:
-        argv: [journalctl, --since, "-30 min", --lines, "5000", --no-pager, --output, json,
+        argv: [journalctl, --since, "-30min", --lines, "20000", --no-pager, --output, json,
                --output-fields, "CONTAINER_NAME,MESSAGE", _TRANSPORT=journal]
       register: openhands_conversation_journal
       changed_when: false
@@ -88,7 +88,8 @@
                  + (openhands_ci_fix_journal.stdout_lines | default([])
                     | reject('search', '\\[ingress\\]') | list)[-150:]
                  + ['Conversation containers:']
-                 + (openhands_conversation_journal.stdout_lines | default([]) | map('from_json')
+                 + (openhands_conversation_journal.stdout_lines | default([])
+                    | select('match', '^\\{') | map('from_json')
                     | selectattr('CONTAINER_NAME', 'defined')
                     | selectattr('CONTAINER_NAME', 'match', 'agent-server-conversation-')
                     | map(attribute='MESSAGE') | map('string') | list)[-120:] }}"
