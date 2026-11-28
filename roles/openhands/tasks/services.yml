@@ -295,3 +295,34 @@
   changed_when: false
   check_mode: false
   when: openhands_service_enabled | bool and not ansible_check_mode
+
+# The launcher restarts only its ingress. When the agent server it starts exits
+# (for example, a package fetch that timed out), the launcher keeps running with
+# the API down, so systemd never restarts it. Restart it once here.
+- name: Wait for the agent server behind the launcher, restarting the launcher once
+  when: openhands_service_enabled | bool and not ansible_check_mode
+  block:
+    - name: Wait for the agent server to report healthy
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ openhands_canvas_port }}/health"
+        status_code: 200
+      register: openhands_agent_server_health
+      retries: "{{ (openhands_agent_server_start_timeout | int / 10) | int }}"
+      delay: 10
+      until: openhands_agent_server_health.status == 200
+      changed_when: false
+  rescue:
+    - name: Restart the launcher whose agent server never became healthy
+      ansible.builtin.systemd:
+        name: openhands-canvas
+        state: restarted
+
+    - name: Wait for the agent server after the restart
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ openhands_canvas_port }}/health"
+        status_code: 200
+      register: openhands_agent_server_health
+      retries: "{{ (openhands_agent_server_start_timeout | int / 10) | int }}"
+      delay: 10
+      until: openhands_agent_server_health.status == 200
+      changed_when: false

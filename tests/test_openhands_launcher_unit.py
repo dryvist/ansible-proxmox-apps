@@ -161,6 +161,24 @@ class OpenHandsServiceUnit(unittest.TestCase):
         self.assertIn("openhands-canvas.service", journal["ansible.builtin.command"]["argv"])
         self.assertIn("ansible.builtin.fail", _task(guard["rescue"], "Fail with the launcher's journal"))
 
+    def test_a_dead_agent_server_gets_one_launcher_restart(self):
+        # The launcher supervises only its ingress, so a dead agent server needs a restart from here.
+        tasks = _load(SERVICES)
+        guard = _task(tasks, "Wait for the agent server behind the launcher, restarting the launcher once")
+        self.assertIn("not ansible_check_mode", _condition(guard))
+        self.assertGreater(
+            tasks.index(guard),
+            tasks.index(_task(tasks, "Verify the Agent Canvas launcher answers on loopback")),
+        )
+        for task in (guard["block"][0], guard["rescue"][1]):
+            uri = task["ansible.builtin.uri"]
+            self.assertEqual(uri["url"], "http://127.0.0.1:{{ openhands_canvas_port }}/health")
+            self.assertNotIn("headers", uri)
+            self.assertEqual(task["until"], "openhands_agent_server_health.status == 200")
+        restart = guard["rescue"][0]["ansible.builtin.systemd"]
+        self.assertEqual((restart["name"], restart["state"]), ("openhands-canvas", "restarted"))
+        self.assertEqual(_load(ROLE / "defaults" / "main.yml")["openhands_agent_server_start_timeout"], 900)
+
 
 if __name__ == "__main__":
     unittest.main()
