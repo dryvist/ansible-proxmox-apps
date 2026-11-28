@@ -64,12 +64,13 @@ def test_baseline_play_targets_the_apt_cache_group():
     play = next(play for play in plays if play.get("name") == "Deploy phase-1 package caches")
 
     assert play["hosts"] == "apt_cacher_group"
-    assert play["roles"][0]["role"] == "devpi_server"
-    assert play["roles"][1]["role"] == "verdaccio_cache"
-    assert play["roles"][2]["role"] == "raw_cache"
+    # raw_cache first: verdaccio_cache fetches its Node.js runtime through it.
+    assert play["roles"][0]["role"] == "raw_cache"
+    assert play["roles"][1]["role"] == "devpi_server"
+    assert play["roles"][2]["role"] == "verdaccio_cache"
     assert play["tags"] == ["package_caches"]
     assert [role["tags"] for role in play["roles"]] == [
+        ["raw_cache"],
         ["devpi_server"],
         ["verdaccio_cache"],
-        ["raw_cache"],
     ]
