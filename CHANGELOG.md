@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.93.2](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.93.1...v5.93.2) (2026-11-28)
+
+
+### Bug Fixes
+
+* **package-caches:** gather facts explicitly before the cache roles ([#4135](https://github.com/dryvist/ansible-proxmox-apps/issues/4135)) ([348070a](https://github.com/dryvist/ansible-proxmox-apps/commit/348070a588c5fc08d18800b84137c7ca90e19890))
+
 ## [5.93.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.93.0...v5.93.1) (2026-11-28)
 
 
