@@ -125,7 +125,7 @@ def test_main_yml_includes_both_convention_reconciles_labels_first():
 def test_every_login_is_registered_under_the_name_its_readers_use():
     for path, name in (
         (TASK_FILES[0], "vikunja_tracker_labels_login"),
-        (TASK_FILES[1], "vikunja_tracker_board_login"),
+        (TASK_FILES[1], "vikunja_tracker_board_logins"),
     ):
         logins = [t for t in _uri_tasks(path) if t["ansible.builtin.uri"]["url"].endswith("/login")]
         assert [t.get("register") for t in logins] == [name], path
@@ -133,3 +133,26 @@ def test_every_login_is_registered_under_the_name_its_readers_use():
         text = path.read_text(encoding="utf-8")
         for used in set(re.findall(r"(vikunja_tracker_\w+_login)\.json", text)):
             assert used in ("vikunja_tracker_labels_login", "vikunja_tracker_board_login"), used
+
+
+# --- 9: a board project is reconciled through the owner session that manages it --
+
+
+def test_board_project_uses_the_owner_session_that_holds_admin_on_it():
+    from jinja2.nativetypes import NativeEnvironment
+
+    tasks = list(_task_tree(_yaml("roles/vikunja/tasks/tracker_board_one.yml")))
+    probe, pick, stop = tasks[0], tasks[1], tasks[2]
+    assert probe["ansible.builtin.uri"]["status_code"] == [200, 403, 404]
+    assert probe["no_log"] is True and pick["no_log"] is True
+    render = NativeEnvironment().from_string(pick["ansible.builtin.set_fact"]["vikunja_tracker_board_login"]).render
+    manager, owner = {"json": {"token": "manager"}}, {"json": {"token": "owner"}}
+    owned = {"status": 200, "x_max_permission": "2", "item": owner}
+    for reads, expected in (
+        ([{"status": 403, "item": manager}, owned], owner),
+        ([{"status": 200, "x_max_permission": "0", "item": manager}, owned], owner),
+        ([{"status": 403, "item": manager}, {"status": 404, "item": owner}], {}),
+    ):
+        assert render(vikunja_board_owner_reads={"results": reads}) == expected
+    assert stop["when"] == "vikunja_tracker_board_login | length == 0"
+    assert "ansible.builtin.fail" in stop

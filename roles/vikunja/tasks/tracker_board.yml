@@ -2,34 +2,42 @@
 # Bring every project listed in vikunja_tracker_board_projects onto the
 # shared tracker board: the same five kanban buckets
 # (defaults/main/17-tracker-conventions.yml) in the declared order, with the
-# declared default and done bucket on the view. The login below is the one
-# session every project's reconcile (tracker_board_one.yml) reads through.
+# declared default and done bucket on the view. Each project's reconcile
+# (tracker_board_one.yml) reads and writes through the session of the owner
+# account that manages it, so one session per owner account is opened below.
 # The list is empty by default, which makes this file do nothing.
 #
 # Strictly additive: a bucket is renamed or created, never deleted or
 # emptied, and a bucket outside the declared list is only ever read.
 
-- name: Log in to Vikunja as the managing user
+- name: Build the project owner credential map for the board
+  ansible.builtin.include_tasks: project_share_owner_password_map.yml
+  no_log: true
+
+- name: Log in to Vikunja as each project owner
   ansible.builtin.uri:
     url: "http://localhost:{{ vikunja_port }}/api/v1/login"
     method: POST
     body_format: json
     body:
-      username: "{{ vikunja_admin_user }}"
-      password: "{{ vikunja_admin_password }}"
+      username: "{{ item }}"
+      password: "{{ vikunja_project_share_owner_password_map[item] }}"
     status_code: [200]
     timeout: "{{ vikunja_api_timeout }}"
+  loop: "{{ vikunja_operator_share_owner_usernames }}"
   # A login creates no tracker state, so it must not report changed on a run
   # where every write below is already satisfied.
-  register: vikunja_tracker_board_login
+  register: vikunja_tracker_board_logins
   # The tracker limits sign-ins per minute: wait for the window to pass.
   retries: "{{ vikunja_login_retries }}"
   delay: "{{ vikunja_login_retry_delay }}"
-  until: vikunja_tracker_board_login.status | default(0) != 429
+  until: vikunja_tracker_board_logins.status | default(0) != 429
   changed_when: false
   check_mode: false
   no_log: true
-  when: vikunja_tracker_board_projects | length > 0
+  when:
+    - vikunja_tracker_board_projects | length > 0
+    - vikunja_project_share_owner_password_map.get(item, '') | length > 0
 
 - name: Reconcile the declared buckets on each board project
   ansible.builtin.include_tasks: tracker_board_one.yml

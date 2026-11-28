@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.92.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.92.0...v5.92.1) (2026-11-28)
+
+
+### Bug Fixes
+
+* **vikunja:** reconcile each board project through the owner session that manages it ([#4105](https://github.com/dryvist/ansible-proxmox-apps/issues/4105)) ([383d44c](https://github.com/dryvist/ansible-proxmox-apps/commit/383d44cc28e51c943018235d49c81520dc14a25b))
+
 ## [5.92.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.91.5...v5.92.0) (2026-11-28)
 
 
