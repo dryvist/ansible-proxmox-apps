@@ -214,6 +214,33 @@
   ansible.builtin.include_tasks: key_agent.yml
   when: openhands_service_enabled | bool
 
+- name: Read the Docker default bridge address for the conversation proxy
+  ansible.builtin.setup:
+    gather_subset: ["!all", "!min", network]
+    filter: ansible_docker0
+  when: openhands_conversation_proxy_url | length > 0
+
+- name: Create the conversation containers' Docker CLI config directory
+  ansible.builtin.file:
+    path: "{{ openhands_conversation_docker_config_dir }}"
+    state: directory
+    owner: "{{ openhands_user }}"
+    group: "{{ openhands_user }}"
+    mode: "0750"
+  when: openhands_conversation_proxy_url | length > 0
+
+- name: Give conversation containers the proxy through the Docker CLI config
+  ansible.builtin.copy:
+    content: >-
+      {{ {'proxies': {'default': {'httpProxy': openhands_conversation_proxy_url,
+                                  'httpsProxy': openhands_conversation_proxy_url,
+                                  'noProxy': openhands_conversation_no_proxy}}} | to_nice_json }}
+    dest: "{{ openhands_conversation_docker_config_dir }}/config.json"
+    owner: "{{ openhands_user }}"
+    group: "{{ openhands_user }}"
+    mode: "0640"
+  when: openhands_conversation_proxy_url | length > 0
+
 - name: Install the Agent Canvas launcher unit
   ansible.builtin.template:
     src: openhands-canvas.service.j2
