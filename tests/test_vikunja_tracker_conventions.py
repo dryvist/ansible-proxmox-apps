@@ -76,6 +76,12 @@ def test_board_projects_render_the_agent_domain_project_ids():
     assert rendered == [7, 11]
 
 
+def test_board_projects_add_the_acceptance_project_ids():
+    expression = _vikunja_defaults()["vikunja_tracker_board_projects"]
+    rendered = _render(expression, {"vikunja_agent_project_sets": {"domain": [7, 11], "acceptance": [11, 104]}})
+    assert rendered == [7, 11, 104]
+
+
 # --- 5: nothing in the three files deletes -------------------------------------
 
 
