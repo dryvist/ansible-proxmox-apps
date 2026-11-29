@@ -123,6 +123,11 @@ openhands_state_dir: /var/lib/docker/openhands
 openhands_conversation_memory_limit: 4g
 openhands_conversation_cpus: "2.0"
 openhands_conversation_pids_limit: 512
+# Proxy the Docker CLI's "proxies" config hands to each conversation container
+# as HTTP_PROXY, HTTPS_PROXY and NO_PROXY. Empty gives containers no proxy.
+openhands_conversation_proxy_url: ""
+openhands_conversation_no_proxy: "localhost,127.0.0.1,host.docker.internal"
+openhands_conversation_docker_config_dir: "{{ openhands_state_dir }}/.docker-conversations"
 
 # CI-fix automations (see roles/openhands/README.md). The loader runs only when
 # enabled and the converge environment supplies OPENHANDS_CI_FIX_CONFIG, a JSON
@@ -133,6 +138,11 @@ openhands_ci_fix_enabled: false
 openhands_ci_fix_profiles_create: false
 openhands_ci_fix_config: "{{ lookup('ansible.builtin.env', 'OPENHANDS_CI_FIX_CONFIG') | default('', true) }}"
 openhands_ci_fix_gate_workflows: ["CI Gate"]
+# false loads only the scheduled automations and leaves out ci-fix-public and ci-fix-private.
+openhands_ci_fix_event_automations_enabled: true
+# Automation names the converge dispatches once and waits on (pass with -e for a one-off run).
+openhands_automation_dispatch: []
+openhands_automation_dispatch_timeout: 2100
 openhands_ci_fix_event_source: github
 # Automation API base on the host: the Canvas ingress serves the automation
 # service under /api/automation.
@@ -162,8 +172,8 @@ openhands_ci_fix_prompt: |
      needs a person, then end.
 
 # Prompt catalog commit the scheduled automation prompts are read from.
-# renovate: datasource=github-releases depName=jpe-ai-agents/ai-llm-prompts currentValue=v1.154.1
-openhands_prompt_catalog_commit: 60235ab04a260f376d5addd0f6914d875242c0fd
+# renovate: datasource=github-releases depName=jpe-ai-agents/ai-llm-prompts currentValue=v1.155.0
+openhands_prompt_catalog_commit: f64d766e3f2866b75f0422b991c73aa66147aea7
 # Read through the site's raw cache, never from GitHub directly.
 openhands_prompt_catalog_base: >-
   {{ openhands_raw_cache_url.rstrip('/') }}/github_raw/jpe-ai-agents/ai-llm-prompts/{{

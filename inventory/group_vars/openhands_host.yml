@@ -39,7 +39,22 @@ openhands_store_deb_url: >-
 # medium capability, the one the OpenHands router key allows.
 openhands_ci_fix_enabled: true
 openhands_ci_fix_profiles_create: true
+# The CI-fix event automations stay out; CI fixes run as GitHub Actions callers.
+openhands_ci_fix_event_automations_enabled: false
 openhands_ci_fix_config: >-
   {"owners": ["JacobPEvans", "JacobPEvans-ai", "dryvist", "jpe-ansible", "jpe-nix", "jpe-cribl", "jpe-splunk",
   "jpe-ai-agents"], "profile_public": "ci-public", "profile_private": "ci-private",
   "route_public": "medium", "route_private": "medium"}
+
+# A lookup that gets no answer ends after about a second instead of Docker's
+# default retries, so a conversation container starts inside the agent
+# server's 60 s launch window.
+docker_engine_dns_opts:
+  - timeout:1
+  - attempts:1
+
+# Conversation containers sit on the default bridge, whose only way out is the
+# sandbox proxy published on docker0, so the router call goes through it.
+# shortcut: 3128 repeats agent_sandbox_proxy_port's role default; move it to a shared var if either changes.
+openhands_conversation_proxy_url: >-
+  http://{{ ansible_facts['docker0']['ipv4']['address'] }}:{{ agent_sandbox_proxy_port | default(3128) }}
