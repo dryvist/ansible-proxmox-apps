@@ -1,0 +1,29 @@
+---
+# Vikunja project webhooks on their own, imported after the collaboration apps.
+# Each play runs only with its own tag; the `never` tag keeps a normal converge
+# from matching it. import_role is static, so the inner tasks inherit the play's
+# tags.
+
+# Read-only webhook status; runs only with --tags vikunja_webhook_status.
+- name: Report the Vikunja project webhooks
+  hosts: vikunja_group
+  become: true
+  gather_facts: false
+  tags: [never, vikunja_webhook_status]
+  tasks:
+    - name: Import the vikunja webhook status tasks
+      ansible.builtin.import_role:
+        name: vikunja
+        tasks_from: webhook_status.yml
+
+# Reconciles only the declared project webhooks; runs only with --tags vikunja_task_webhooks.
+- name: Reconcile the Vikunja project webhooks
+  hosts: vikunja_group
+  become: true
+  gather_facts: false
+  tags: [never, vikunja_task_webhooks]
+  tasks:
+    - name: Import the vikunja project webhook tasks
+      ansible.builtin.import_role:
+        name: vikunja
+        tasks_from: task_webhooks.yml

@@ -1,4 +1,4 @@
-"""The OpenHands webhook row targets the guest's own address, never the proxy's ingress name."""
+"""The OpenHands webhook row targets the ingress events route over HTTPS, never the guest directly."""
 
 from pathlib import Path
 
@@ -24,10 +24,10 @@ def _rows(**extra):
     return templar.template(trust_as_template(expr))
 
 
-def test_the_target_is_the_guest_address_over_plain_http():
+def test_the_target_is_the_ingress_events_route_over_https():
     (row,) = _rows()
-    assert row["target_url"] == "http://guest.example.invalid:443/api/automation/v1/events/org-1/vikunja"
-    assert "proxy.example.invalid" not in row["target_url"]
+    assert row["target_url"] == "https://openhands.proxy.example.invalid/api/automation/v1/events/org-1/vikunja"
+    assert "guest.example.invalid" not in row["target_url"]
 
 
 def test_no_row_without_an_org_id_or_a_host():
