@@ -75,7 +75,8 @@ class RunAnsibleShimContract(unittest.TestCase):
                 "fi",
                 *EXPORT_LINES,
                 ref_line,
-                'exec nix run "github:jpe-ansible/homelab-contracts/${HOMELAB_CONTRACTS_REF}#run-ansible" -- "$@"',
+                'exec nix run "git+https://github.com/jpe-ansible/homelab-contracts'
+                '?ref=refs/tags/${HOMELAB_CONTRACTS_REF}&shallow=1#run-ansible" -- "$@"',
             ],
         )
 
@@ -125,7 +126,7 @@ class RunAnsibleShimContract(unittest.TestCase):
             captured_args,
             [
                 "run",
-                f"github:jpe-ansible/homelab-contracts/{contracts_ref}#run-ansible",
+                f"git+https://github.com/jpe-ansible/homelab-contracts?ref=refs/tags/{contracts_ref}&shallow=1#run-ansible",
                 "--",
                 "playbooks/site.yml",
                 "--limit",
