@@ -1,5 +1,14 @@
 # Changelog
 
+## [5.98.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.98.0...v5.98.1) (2026-11-29)
+
+
+### Bug Fixes
+
+* **site:** reconcile the Vikunja project webhooks as their own tag-only play ([#4193](https://github.com/dryvist/ansible-proxmox-apps/issues/4193)) ([a163bbc](https://github.com/dryvist/ansible-proxmox-apps/commit/a163bbcbcdd023198c3c6cef9bab530a1cf3be56))
+* **site:** run the Vikunja webhook status read as its own tag-only play ([#4188](https://github.com/dryvist/ansible-proxmox-apps/issues/4188)) ([6990e52](https://github.com/dryvist/ansible-proxmox-apps/commit/6990e52c6e4dfbe1cd38a0a02b10dead4d42d8dc))
+* **vikunja:** send the OpenHands webhook to the ingress events route over HTTPS ([#4191](https://github.com/dryvist/ansible-proxmox-apps/issues/4191)) ([f0e03e1](https://github.com/dryvist/ansible-proxmox-apps/commit/f0e03e1e106051a14652f4bf468d65e879a6d771))
+
 ## [5.98.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.97.0...v5.98.0) (2026-11-29)
 
 
