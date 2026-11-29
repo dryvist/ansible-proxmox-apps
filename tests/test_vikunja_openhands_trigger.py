@@ -107,9 +107,9 @@ def test_the_share_permission_is_write_the_lowest_that_can_comment_and_label():
 
 def test_the_status_labels_are_exactly_the_three_trigger_states():
     assert defaults()["vikunja_openhands_labels"] == [
-        "openhands-running",
-        "openhands-done",
-        "openhands-failed",
+        "openhands:running",
+        "openhands:done",
+        "openhands:failed",
     ]
 
 
@@ -338,19 +338,19 @@ def test_labels_are_matched_by_title_and_created_only_when_absent():
         "ansible_check_mode": False,
         "vikunja_openhands_user": {"password": "pw"},
         "vikunja_openhands_labels_current": {
-            "json": [{"title": "openhands-running"}],
+            "json": [{"title": "openhands:running"}],
         },
     }
-    assert _render_expr(when[2], {**variables, "item": "openhands-running"}) is False
-    assert _render_expr(when[2], {**variables, "item": "openhands-done"}) is True
-    assert _render_expr(when[2], {**variables, "item": "openhands-failed"}) is True
+    assert _render_expr(when[2], {**variables, "item": "openhands:running"}) is False
+    assert _render_expr(when[2], {**variables, "item": "openhands:done"}) is True
+    assert _render_expr(when[2], {**variables, "item": "openhands:failed"}) is True
 
 
 def test_absent_labels_are_created_by_title_through_the_labels_route():
     task = find(LABELS_CREATE, TRIGGER)["ansible.builtin.uri"]
     variables = {
         "vikunja_port": 8080,
-        "item": "openhands-done",
+        "item": "openhands:done",
         "vikunja_openhands_login": {"json": {"token": "jwt"}},
     }
     assert _render(task["url"], variables) == "http://localhost:8080/api/v1/labels"
