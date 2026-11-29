@@ -70,7 +70,7 @@ def test_grafana_tags_select_disjoint_parts_and_cover_every_role_task():
                 assert tag in include_role.get("apply", {}).get("tags", [])
 
     site_imports = yaml.safe_load(
-        (REPO / "playbooks/site/04b-collab-apps.yml").read_text(
+        (REPO / "playbooks/site/04-secrets-and-collab-apps.yml").read_text(
             encoding="utf-8"
         )
     )

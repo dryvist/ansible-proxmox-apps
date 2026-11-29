@@ -12,7 +12,7 @@ import yaml
 
 
 ROOT = Path(__file__).resolve().parents[1]
-PLAYBOOK = ROOT / "playbooks/site/04b-collab-apps.yml"
+PLAYBOOK = ROOT / "playbooks/site/04-secrets-and-collab-apps.yml"
 ROLE_LIST_TASKS_PLAYBOOK = ROOT / "tests/status_stack_tags/list_role_tasks.yml"
 STATUS_INVENTORY = ROOT / "tests/status_stack_tags/inventory.yml"
 ROLE_TASKS = ROOT / "roles/status_stack/tasks/main.yml"
