@@ -1,0 +1,76 @@
+---
+# Read-only status of the Vikunja task automation: its event source, its
+# recent runs, and the launcher's journal lines for the events endpoint. Runs
+# only with --tags openhands_automation_status and writes nothing. Fields whose
+# name holds "secret" or "token" are never shown.
+
+- name: Read the backend key for the automation API
+  ansible.builtin.slurp:
+    src: "{{ openhands_backend_key_file }}"
+  register: _openhands_status_key
+  no_log: true
+
+- name: List the automation event sources
+  ansible.builtin.uri:
+    url: "{{ _openhands_ci_fix_api }}/webhooks"
+    headers:
+      X-Session-API-Key: "{{ _openhands_status_key.content | b64decode | trim }}"
+    return_content: true
+  register: _openhands_status_sources
+  check_mode: false
+  no_log: true
+
+- name: List the automations
+  ansible.builtin.uri:
+    url: "{{ _openhands_ci_fix_api }}?limit=100"
+    headers:
+      X-Session-API-Key: "{{ _openhands_status_key.content | b64decode | trim }}"
+    return_content: true
+  register: _openhands_status_automations
+  check_mode: false
+  no_log: true
+
+- name: Read the Vikunja task automation's recent runs
+  ansible.builtin.uri:
+    url: "{{ _openhands_ci_fix_api }}/{{ _automation.id }}/runs?limit=20"
+    headers:
+      X-Session-API-Key: "{{ _openhands_status_key.content | b64decode | trim }}"
+    return_content: true
+  vars:
+    _automation: >-
+      {{ _openhands_status_automations.json.automations | default([])
+         | selectattr('name', 'equalto', openhands_vikunja_task_name) | first | default({}) }}
+  register: _openhands_status_runs
+  check_mode: false
+  when: _automation.id is defined
+  no_log: true
+
+- name: Read the launcher's journal for the events endpoint
+  ansible.builtin.command:
+    argv: [journalctl, --unit, openhands-canvas.service, --since, "{{ openhands_automation_status_since }}",
+           --no-pager, --output, short-iso]
+  register: _openhands_status_journal
+  check_mode: false
+  changed_when: false
+  failed_when: false
+
+- name: Report the Vikunja task automation's status
+  ansible.builtin.debug:
+    msg:
+      event_sources: >-
+        {{ _openhands_status_sources.json.webhooks | default([])
+           | selectattr('source', 'equalto', openhands_vikunja_task_event_source)
+           | map('dict2items') | map('rejectattr', 'key', 'search', 'secret|token') | map('items2dict') | list }}
+      automation: >-
+        {{ _openhands_status_automations.json.automations | default([])
+           | selectattr('name', 'equalto', openhands_vikunja_task_name)
+           | map('dict2items') | map('selectattr', 'key', 'in', ['id', 'name', 'enabled', 'state', 'trigger'])
+           | map('items2dict') | list }}
+      runs: >-
+        {{ (_openhands_status_runs.json | default({}, true)).runs | default([])
+           | map('dict2items') | map('selectattr', 'key', 'in', ['id', 'status', 'status_detail', 'error_detail',
+                                                                 'started_at', 'completed_at', 'conversation_id'])
+           | map('items2dict') | list }}
+      events_journal: >-
+        {{ (_openhands_status_journal.stdout_lines | default([])
+            | select('search', '/events/|' ~ openhands_vikunja_task_event_source) | list)[-100:] }}
