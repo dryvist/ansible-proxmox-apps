@@ -192,3 +192,33 @@ openhands_scheduled_automations:
     enabled: true
     timeout: 1800
     prompt_file: automation/openhands-repo-fit-audit.md
+
+# Vikunja task to pull request: one event automation that runs prompt_file on a
+# signed Vikunja project webhook. Off unless the inventory turns it on. The
+# profile is created on its route like the CI-fix profiles, and its secret_refs
+# limit it to the four secrets below; every other configured profile gets none.
+openhands_vikunja_task_enabled: false
+openhands_vikunja_task_name: vikunja-task-to-pr
+openhands_vikunja_task_profile: vikunja-task
+openhands_vikunja_task_route: medium
+openhands_vikunja_task_prompt_file: automation/openhands-vikunja-ticket-to-pr.md
+openhands_vikunja_task_timeout: 3600
+# Event source on the automation service. Vikunja signs each body with
+# HMAC-SHA256 (hex) in X-Vikunja-Signature, using openhands_webhook_secret from
+# openhands_kv_path, the signing secret this host shares with that webhook.
+openhands_vikunja_task_event_source: vikunja
+openhands_vikunja_task_webhook_secret_file: /etc/openhands/vikunja-task-webhook.secret
+openhands_vikunja_task_project_id: 0
+openhands_vikunja_task_event: task.updated
+# Values handed to each run as the secrets the prompt names.
+openhands_vikunja_task_api_url: ""
+openhands_vikunja_task_repo_allowlist: ""
+# Root-only files the launcher key agent renders: the pilot installation token
+# from the dedicated GitHub App mount, the Vikunja bot token, and the webhook
+# signing secret above.
+openhands_vikunja_task_github_token_path: github-openhands/token/openhands-pilot
+openhands_vikunja_task_github_token_file: /etc/openhands/vikunja-task-github.token
+openhands_vikunja_task_vikunja_kv_path: secret/data/apps/openhands-vikunja
+openhands_vikunja_task_vikunja_token_file: /etc/openhands/vikunja-task-vikunja.token
+# The secret names the Vikunja task prompt reads; vikunja_task.yml stores one value for each.
+_openhands_vikunja_task_secret_names: [GITHUB_TOKEN, VIKUNJA_TOKEN, VIKUNJA_API_URL, OPENHANDS_REPO_ALLOWLIST]

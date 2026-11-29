@@ -131,9 +131,11 @@
   ansible.builtin.wait_for:
     path: "{{ item }}"
     timeout: 120
-  loop:
-    - "{{ openhands_backend_key_file }}"
-    - "{{ openhands_router_key_file }}"
+  loop: >-
+    {{ [openhands_backend_key_file, openhands_router_key_file]
+       + ([openhands_vikunja_task_github_token_file, openhands_vikunja_task_vikunja_token_file,
+           openhands_vikunja_task_webhook_secret_file]
+          if openhands_vikunja_task_enabled | bool else []) }}
   loop_control:
     label: "{{ item | basename }}"
   changed_when: false
