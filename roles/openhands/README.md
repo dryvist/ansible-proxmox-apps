@@ -131,6 +131,24 @@ are managed, so switching an automation on by hand survives later converges.
 Check mode prints the profile report and the plan and writes nothing; a profile
 it would create shows as `to-create:<name>` in the plan.
 
+## Vikunja task automation
+
+With `openhands_vikunja_task_enabled`, the same load adds one event automation,
+`vikunja-task-to-pr`. It runs the catalog prompt
+`automation/openhands-vikunja-ticket-to-pr.md` on Vikunja task events from the
+`vikunja` event source. Every event for one task continues one conversation, and
+the filter admits only tasks in `openhands_vikunja_task_project_id` that carry
+the `openhands` label.
+
+The key agent renders three more root-only files: an installation token from the
+OpenHands GitHub App's pilot set, the Vikunja bot token, and the webhook signing
+secret (`openhands_webhook_secret`). Vikunja signs the project webhook with that
+same secret. The converge stores four agent-server secrets (`GITHUB_TOKEN`,
+`VIKUNJA_TOKEN`, `VIKUNJA_API_URL`, `OPENHANDS_REPO_ALLOWLIST`) and saves each
+agent profile's `secret_refs`: the Vikunja task profile sees only those four,
+and the CI-fix profiles see none. The GitHub token is the one current at the
+converge, and it lasts an hour.
+
 ## State
 
 `openhands_state_dir` is both the state directory and the home of the
