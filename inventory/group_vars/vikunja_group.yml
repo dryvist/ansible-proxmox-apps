@@ -49,6 +49,21 @@ vikunja_oidc_client_secret: >-
 vikunja_task_webhook_secret: >-
   {{ (bao_apps_secrets | default({})).get('vikunja_task_webhook_secret', '') }}
 
+# The OpenHands trigger project's webhook to the OpenHands `vikunja` event source,
+# signed with the secret that host verifies. The events URL's org_id lives in the
+# platform env document; no row is declared until it is set.
+vikunja_openhands_events_org_id: "{{ lookup('ansible.builtin.env', 'OPENHANDS_AUTOMATION_ORG_ID') }}"
+# shortcut: 443 repeats openhands_port's role default (plain HTTP behind the proxy); share it if either changes.
+vikunja_task_webhooks: >-
+  {{ [] if vikunja_openhands_events_org_id | length == 0
+     or (groups['openhands_host'] | default([]) | length) == 0 else
+     [{'project_id': vikunja_openhands_project_id,
+       'owner': 'svc-mcp-rw',
+       'target_url': 'http://' ~ groups['openhands_host'][0] ~ '.' ~ ingress_domain
+                     ~ ':443/api/automation/v1/events/' ~ vikunja_openhands_events_org_id ~ '/vikunja',
+       'events': ['task.created', 'task.updated'],
+       'secret': (bao_apps_secrets | default({})).get('openhands_webhook_secret', '')}] }}
+
 # Postgres has no ingress; reach it by the shared apps cluster's declared
 # primary FQDN. A guest hostname is a stable service identifier here, not a
 # hard-coded address.
