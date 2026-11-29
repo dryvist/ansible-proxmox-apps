@@ -18,12 +18,15 @@
   no_log: true
   when: vikunja_task_events_enabled | bool
 
+# Each row signs with its own secret, else the route-only secret; neither may be empty.
 - name: Require the route-only webhook secret
   ansible.builtin.assert:
-    that: vikunja_task_webhook_secret | length > 0
+    that: >-
+      vikunja_task_webhooks | map(attribute='secret', default=vikunja_task_webhook_secret)
+      | map('default', '', true) | select('equalto', '') | list | length == 0
     fail_msg: >-
-      vikunja_task_webhooks is set but vikunja_task_webhook_secret is empty;
-      no webhook is created unsigned.
+      A vikunja_task_webhooks row has no secret of its own and
+      vikunja_task_webhook_secret is empty; no webhook is created unsigned.
     quiet: true
   no_log: true
   when: vikunja_task_webhooks | length > 0
