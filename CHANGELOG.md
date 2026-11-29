@@ -1,5 +1,22 @@
 # Changelog
 
+## [5.97.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.96.0...v5.97.0) (2026-11-29)
+
+
+### Features
+
+* **openhands:** run the Vikunja task automation on a signed Vikunja webhook ([#4155](https://github.com/dryvist/ansible-proxmox-apps/issues/4155)) ([6a4f4c2](https://github.com/dryvist/ansible-proxmox-apps/commit/6a4f4c2aa77c72a75eab910a0f35d11105bb7191))
+* **vikunja:** send OpenHands trigger project task events to the OpenHands event source ([#4168](https://github.com/dryvist/ansible-proxmox-apps/issues/4168)) ([9faa457](https://github.com/dryvist/ansible-proxmox-apps/commit/9faa457828d5a82d3715bffd632f07fa08552dc5))
+
+
+### Bug Fixes
+
+* **openhands:** keep the Vikunja task automation timeout within the 1800 s cap ([#4174](https://github.com/dryvist/ansible-proxmox-apps/issues/4174)) ([61841ea](https://github.com/dryvist/ansible-proxmox-apps/commit/61841eaf288456b5da75da91a09b39c59666235f))
+* **openhands:** read the event source list from the webhooks field ([#4172](https://github.com/dryvist/ansible-proxmox-apps/issues/4172)) ([93e4ae3](https://github.com/dryvist/ansible-proxmox-apps/commit/93e4ae364b91ee6742c6737efc7736d234adbafe))
+* **openhands:** send the event source signing secret only when creating it ([#4175](https://github.com/dryvist/ansible-proxmox-apps/issues/4175)) ([b8411df](https://github.com/dryvist/ansible-proxmox-apps/commit/b8411df7b289552c40bc23b9ab00d11870986519))
+* **run-ansible:** resolve the contracts release over git instead of the GitHub API ([#4169](https://github.com/dryvist/ansible-proxmox-apps/issues/4169)) ([1a32921](https://github.com/dryvist/ansible-proxmox-apps/commit/1a32921914f66f848786846924d71dfe80b3ccc4))
+* **vikunja:** replace an API token whose key never reached OpenBao ([#4171](https://github.com/dryvist/ansible-proxmox-apps/issues/4171)) ([6c369bb](https://github.com/dryvist/ansible-proxmox-apps/commit/6c369bb3966d712c816f1ffabc9e1f20dafe3c59))
+
 ## [5.96.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.95.0...v5.96.0) (2026-11-29)
 
 
