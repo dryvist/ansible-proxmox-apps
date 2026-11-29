@@ -231,9 +231,9 @@ def test_vikunja_existing_token_scope_drift_is_deleted_and_replaced():
     )
     assert delete["ansible.builtin.uri"]["method"] == "DELETE"
     assert "/api/v1/tokens/{{ item }}" in delete["ansible.builtin.uri"]["url"]
-    assert delete["loop"] == "{{ vikunja_mcp_token_stale_ids }}"
+    assert delete["loop"] == "{{ vikunja_mcp_token_delete_ids }}"
     assert "vikunja_token_publish_openbao | bool" in delete["when"]
-    assert "vikunja_mcp_token_stale_ids | length > 0" in delete["when"]
+    assert "vikunja_mcp_token_delete_ids | length > 0" in delete["when"]
     assert delete["no_log"] is True
     assert tasks.index(compare) < tasks.index(delete)
 
@@ -243,6 +243,36 @@ def test_vikunja_existing_token_scope_drift_is_deleted_and_replaced():
     assert mint["ansible.builtin.uri"]["body"]["permissions"] == "{{ vikunja_mcp_token_permissions }}"
     assert mint["no_log"] is True
     assert tasks.index(delete) < tasks.index(mint)
+
+
+def _decide(matching, stale, current, publish=True, fields=("token",)):
+    decide = _task(
+        _yaml("roles/vikunja/tasks/mcp_token_one.yml"),
+        "Decide whether a token with exactly its scopes exists for {{ vikunja_mcp_user.username }}",
+    )
+    variables = {
+        "vikunja_mcp_token_matching_existing": matching,
+        "vikunja_mcp_token_stale_ids": stale,
+        "vikunja_token_publish_openbao": publish,
+        "vikunja_mcp_token_fields": list(fields),
+        "vikunja_bao_current": {"json": {"data": {"data": current}}},
+    }
+    variables["_current"] = _render(decide["vars"]["_current"], variables)
+    variables["_published"] = _render(decide["vars"]["_published"], variables)
+    facts = decide["ansible.builtin.set_fact"]
+    return (bool(_render(facts["vikunja_mcp_token_exists"], variables)),
+            _render(facts["vikunja_mcp_token_delete_ids"], variables))
+
+
+def test_vikunja_token_whose_key_never_reached_openbao_is_replaced():
+    token = [{"id": 7, "title": "openhands-trigger"}]
+    assert _decide(token, [], {"token": "kept"}) == (True, [])
+    assert _decide(token, [], {}) == (False, [7])
+    assert _decide(token, [], {"token": ""}) == (False, [7])
+    assert _decide(token, [], {}, publish=False) == (True, [])
+    assert _decide(token, [7], {"token": "kept"}) == (False, [7])
+    assert _decide([], [], {}) == (False, [])
+    assert _decide(token, [], {"url": "u"}, fields=("",)) == (True, [])
 
 
 def test_vikunja_token_scope_validation_runs_without_publication():
