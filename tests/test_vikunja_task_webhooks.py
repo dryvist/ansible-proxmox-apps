@@ -49,6 +49,25 @@ def _assert_clauses(matches, events):
             for clause in _assert_task()["ansible.builtin.assert"]["that"]]
 
 
+def _create_secret(row):
+    create = _uri_tasks(ONE)[2]["ansible.builtin.uri"]["body"]["secret"]
+    templar = Templar(loader=DataLoader())
+    templar.available_variables = {
+        "vikunja_task_webhook": row,
+        "vikunja_task_webhook_secret": "route-secret",
+        "_feed": False,
+    }
+    return templar.template(trust_as_template(create))
+
+
+def test_a_row_without_its_own_secret_signs_with_the_route_secret():
+    assert _create_secret({"project_id": 1, "events": ["task.updated"]}) == "route-secret"
+
+
+def test_a_row_with_its_own_secret_signs_with_it():
+    assert _create_secret({"project_id": 1, "events": ["task.updated"], "secret": "row-secret"}) == "row-secret"
+
+
 def test_no_webhooks_by_default_and_include_is_gated():
     assert _load(DEFAULTS)["vikunja_task_webhooks"] == []
     assert _load(DEFAULTS)["vikunja_task_events_enabled"] is False
@@ -72,7 +91,9 @@ def test_reconcile_creates_or_updates_only_a_matching_target():
     assert [task["ansible.builtin.uri"]["method"] for task in requests] == ["POST", "GET", "PUT", "PUT", "GET"]
     create = requests[2]
     update = requests[3]
-    assert create["ansible.builtin.uri"]["body"]["secret"].startswith("{{ vikunja_task_webhook_secret if not")
+    assert create["ansible.builtin.uri"]["body"]["secret"].startswith(
+        "{{ vikunja_task_webhook.secret | default(vikunja_task_webhook_secret) if not"
+    )
     assert "_matches | length == 0" in create["when"]
     assert update["name"].startswith("Update the task-event webhook")
     assert "webhooks/{{ (_matches | first).id }}" in update["ansible.builtin.uri"]["url"]
