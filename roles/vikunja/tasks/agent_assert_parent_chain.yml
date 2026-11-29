@@ -1,15 +1,73 @@
 ---
-- name: Initialize the allowlisted project's parent chain
+- name: Walk the allowlisted project's parent chain once
   ansible.builtin.set_fact:
-    vikunja_agent_parent_id: "{{ vikunja_agent_allowed_project.parent_project_id | default(0) | int }}"
-    vikunja_agent_parent_chain_ids: []
+    vikunja_agent_parent_chain_scan: >-
+      {%- set scan = namespace(
+        parent_id=vikunja_agent_allowed_project.parent_project_id | default(0) | int,
+        ids=[],
+        missing=false,
+        repeated=false
+      ) -%}
+      {%- for _ in range(1, (vikunja_agent_project_catalog | length) + 1) -%}
+        {%- if scan.parent_id != 0 -%}
+          {%- set parent_key = scan.parent_id | string -%}
+          {%- if parent_key not in vikunja_agent_project_by_id -%}
+            {%- set scan.missing = true -%}
+            {%- set scan.parent_id = 0 -%}
+          {%- elif scan.parent_id in scan.ids -%}
+            {%- set scan.repeated = true -%}
+            {%- set scan.parent_id = 0 -%}
+          {%- else -%}
+            {%- set scan.ids = scan.ids + [scan.parent_id] -%}
+            {%- set next_parent_id =
+              (vikunja_agent_project_by_id[parent_key].parent_project_id | default(0) | int) -%}
+            {%- if next_parent_id != 0
+                  and (next_parent_id | string) not in vikunja_agent_project_by_id -%}
+              {%- set scan.missing = true -%}
+              {%- set scan.parent_id = 0 -%}
+            {%- elif next_parent_id != 0 and next_parent_id in scan.ids -%}
+              {%- set scan.repeated = true -%}
+              {%- set scan.parent_id = 0 -%}
+            {%- else -%}
+              {%- set scan.parent_id = next_parent_id -%}
+            {%- endif -%}
+          {%- endif -%}
+        {%- endif -%}
+      {%- endfor -%}
+      {%- if scan.parent_id != 0 and not scan.missing and not scan.repeated -%}
+        {%- set parent_key = scan.parent_id | string -%}
+        {%- if parent_key not in vikunja_agent_project_by_id -%}
+          {%- set scan.missing = true -%}
+        {%- elif scan.parent_id in scan.ids -%}
+          {%- set scan.repeated = true -%}
+        {%- else -%}
+          {# The chain exceeded the catalog-sized bound, so it cannot be proven complete. #}
+          {%- set scan.missing = true -%}
+        {%- endif -%}
+      {%- endif -%}
+      {{ {'ids': scan.ids, 'missing': scan.missing, 'repeated': scan.repeated} }}
 
-- name: Walk each parent in the allowlisted project's hierarchy
-  ansible.builtin.include_tasks: agent_assert_parent_step.yml
-  loop: "{{ range(1, (vikunja_agent_project_catalog | length) + 1) | list }}"
-  loop_control:
-    loop_var: vikunja_parent_step
-    label: "{{ vikunja_parent_step }}"
+- name: Preserve the collected parent IDs for the allowlist assertion
+  ansible.builtin.set_fact:
+    vikunja_agent_parent_chain_ids: "{{ vikunja_agent_parent_chain_scan.ids }}"
+
+- name: Refuse a parent chain with an unresolved project
+  ansible.builtin.assert:
+    that:
+      - not vikunja_agent_parent_chain_scan.missing
+    fail_msg: >-
+      Vikunja app-agent {{ vikunja_agent_tier.id }} project
+      {{ vikunja_agent_allowed_project.title }} has an unresolved or cyclic parent chain.
+    quiet: true
+
+- name: Refuse a cyclic parent chain
+  ansible.builtin.assert:
+    that:
+      - not vikunja_agent_parent_chain_scan.repeated
+    fail_msg: >-
+      Vikunja app-agent {{ vikunja_agent_tier.id }} project
+      {{ vikunja_agent_allowed_project.title }} has an unresolved or cyclic parent chain.
+    quiet: true
 
 - name: Refuse parent chains that grant access outside the allowlist
   ansible.builtin.assert:
