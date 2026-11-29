@@ -38,7 +38,7 @@ the direct project shares and rights in its `project_permissions` map.
 
 The role provisions the `openhands` bot for the hand-created trigger project:
 it creates the service user, shares the project with it, pre-creates the
-`openhands-running`, `openhands-done` and `openhands-failed` status labels as
+`openhands:running`, `openhands:done` and `openhands:failed` status labels as
 that user, and mints an `openhands-trigger` API token scoped to reading
 tasks, commenting on them, and applying or removing the bot's own labels. The
 token is published to OpenBao at `secret/apps/openhands-vikunja`, field

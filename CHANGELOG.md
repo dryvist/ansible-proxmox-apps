@@ -1,5 +1,20 @@
 # Changelog
 
+## [5.98.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.97.0...v5.98.0) (2026-11-29)
+
+
+### Features
+
+* **openhands:** report the Vikunja task automation's source, runs and events log on a read-only tag ([#4179](https://github.com/dryvist/ansible-proxmox-apps/issues/4179)) ([ef781df](https://github.com/dryvist/ansible-proxmox-apps/commit/ef781df4867f18d699f180abe88657c1cf270484))
+* **site:** refuse a tags-only launch that names no tags ([#4184](https://github.com/dryvist/ansible-proxmox-apps/issues/4184)) ([15a7361](https://github.com/dryvist/ansible-proxmox-apps/commit/15a73618ad67f9c2924019671ec563effa454071))
+* **vikunja:** report the declared project webhooks and Vikunja's webhook log on a read-only tag ([#4180](https://github.com/dryvist/ansible-proxmox-apps/issues/4180)) ([1365c88](https://github.com/dryvist/ansible-proxmox-apps/commit/1365c88124b4d4d9ae7e88a937f14d16baa44863))
+
+
+### Bug Fixes
+
+* **vikunja:** name the OpenHands status labels openhands:running, openhands:done and openhands:failed ([#4177](https://github.com/dryvist/ansible-proxmox-apps/issues/4177)) ([c704259](https://github.com/dryvist/ansible-proxmox-apps/commit/c7042592d1bb674e1d6d3b60408cfce414efd8ed))
+* **vikunja:** send the OpenHands webhook to the guest's own address ([#4182](https://github.com/dryvist/ansible-proxmox-apps/issues/4182)) ([c686cd6](https://github.com/dryvist/ansible-proxmox-apps/commit/c686cd6a9d029ee69595916b8420de66cbe71530))
+
 ## [5.97.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.96.0...v5.97.0) (2026-11-29)
 
 
