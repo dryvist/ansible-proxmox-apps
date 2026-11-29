@@ -81,8 +81,21 @@ def test_secret_is_required_before_any_request():
     assert "vikunja_task_events_basic_password | default('', true) | length > 0" in first["ansible.builtin.assert"]["that"]
     assert "VIKUNJA_TASK_EVENTS_PASSWORD" in first["ansible.builtin.assert"]["fail_msg"]
     secret = _task(ALL, "Require the route-only webhook secret")
-    assert "vikunja_task_webhook_secret | length > 0" in secret["ansible.builtin.assert"]["that"]
     assert secret["when"] == "vikunja_task_webhooks | length > 0"
+
+
+def _rows_signed(rows, route_secret):
+    that = _task(ALL, "Require the route-only webhook secret")["ansible.builtin.assert"]["that"]
+    return bool(_render_expr(that, {"vikunja_task_webhooks": rows, "vikunja_task_webhook_secret": route_secret}))
+
+
+def test_every_row_needs_its_own_or_the_route_secret():
+    row = {"project_id": 1, "events": ["task.updated"]}
+    assert _rows_signed([row], "route-secret")
+    assert not _rows_signed([row], "")
+    assert _rows_signed([{**row, "secret": "row-secret"}], "")
+    assert not _rows_signed([{**row, "secret": ""}], "")
+    assert not _rows_signed([{**row, "secret": "row-secret"}, row], "")
 
 
 def test_reconcile_creates_or_updates_only_a_matching_target():
