@@ -1,0 +1,21 @@
+---
+# Phase 8.4: Vikunja webhook status read. Split out of
+# 04-secrets-and-collab-apps.yml (imported from playbooks/site.yml in the exact
+# same position, after the Vikunja play and before the Leantime play) so that
+# both the source file and this file stay inside the per-file token budget.
+# Runs only with --tags vikunja_webhook_status; otherwise the `never` tag
+# keeps the play from matching.
+# =============================================================================
+
+# Read-only webhook status; runs only with --tags vikunja_webhook_status.
+- name: Report the Vikunja project webhooks
+  hosts: vikunja_group
+  become: true
+  gather_facts: false
+  tags: [never, vikunja_webhook_status]
+  tasks:
+    # import_role is static, so the inner tasks inherit the play's tags.
+    - name: Import the vikunja webhook status tasks
+      ansible.builtin.import_role:
+        name: vikunja
+        tasks_from: webhook_status.yml

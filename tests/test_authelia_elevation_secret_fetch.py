@@ -5,7 +5,7 @@ from pathlib import Path
 import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
-PLAYBOOK = ROOT / "playbooks" / "site" / "04-secrets-and-collab-apps.yml"
+PLAYBOOK = ROOT / "playbooks" / "site" / "04b-collab-apps.yml"
 PLAY_NAME = "Configure Authelia SSO portal"
 PUBLISH_TASK_NAME = "Add the trusted elevation client secret to Authelia's apps secrets"
 
