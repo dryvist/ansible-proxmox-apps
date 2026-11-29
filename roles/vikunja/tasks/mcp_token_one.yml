@@ -93,12 +93,44 @@
       {{ _ns.ids }}
   no_log: true
 
+- name: "Read current OpenBao secret at {{ vikunja_mcp_token_path }}"
+  ansible.builtin.uri:
+    url: "{{ vikunja_token_openbao_addr }}/v1/{{ vikunja_mcp_token_mount }}/data/{{ vikunja_mcp_token_path }}"
+    method: GET
+    headers:
+      X-Vault-Token: "{{ vikunja_token_openbao_token }}"
+    ca_path: "{{ openbao_ca_path }}"
+    status_code: [200, 404]
+  register: vikunja_bao_current
+  check_mode: false
+  delegate_to: localhost
+  connection: local
+  become: false
+  vars:
+    ansible_become: false
+  no_log: true
+  when: vikunja_token_publish_openbao | bool
+
 # A separate task, so the decision reads this identity's comparison above.
+# Vikunja shows a token's key only when it is minted, so a same-title token whose
+# key never reached OpenBao is replaced: deleted here and minted again below.
 - name: "Decide whether a token with exactly its scopes exists for {{ vikunja_mcp_user.username }}"
   ansible.builtin.set_fact:
     vikunja_mcp_token_exists: >-
       {{ vikunja_mcp_token_matching_existing | length > 0
-         and vikunja_mcp_token_stale_ids | length == 0 }}
+         and vikunja_mcp_token_stale_ids | length == 0
+         and _published | bool }}
+    vikunja_mcp_token_delete_ids: >-
+      {{ vikunja_mcp_token_stale_ids
+         if _published | bool else
+         (vikunja_mcp_token_matching_existing | map(attribute='id') | map('int') | list) }}
+  vars:
+    _current: >-
+      {{ (vikunja_bao_current.json | default({}, true)).get('data', {}).get('data', {}) }}
+    _published: >-
+      {{ not (vikunja_token_publish_openbao | bool)
+         or (vikunja_mcp_token_fields | select | reject('in', _current | dict2items
+             | selectattr('value') | map(attribute='key') | list) | list | length == 0) }}
   no_log: true
 
 - name: "Delete same-title Vikunja tokens with unauthorized scopes for {{ vikunja_mcp_user.username }}"
@@ -108,11 +140,11 @@
     headers:
       Authorization: "Bearer {{ vikunja_mcp_login.json.token }}"
     status_code: [200]
-  loop: "{{ vikunja_mcp_token_stale_ids }}"
+  loop: "{{ vikunja_mcp_token_delete_ids }}"
   register: vikunja_mcp_token_delete
   when:
     - vikunja_token_publish_openbao | bool
-    - vikunja_mcp_token_stale_ids | length > 0
+    - vikunja_mcp_token_delete_ids | length > 0
   no_log: true
 
 - name: "Fail closed on unauthorized token scopes when publication is disabled for {{ vikunja_mcp_user.username }}"
@@ -144,24 +176,6 @@
     - vikunja_token_publish_openbao | bool
     - not vikunja_mcp_token_exists
   no_log: true
-
-- name: "Read current OpenBao secret at {{ vikunja_mcp_token_path }}"
-  ansible.builtin.uri:
-    url: "{{ vikunja_token_openbao_addr }}/v1/{{ vikunja_mcp_token_mount }}/data/{{ vikunja_mcp_token_path }}"
-    method: GET
-    headers:
-      X-Vault-Token: "{{ vikunja_token_openbao_token }}"
-    ca_path: "{{ openbao_ca_path }}"
-    status_code: [200, 404]
-  register: vikunja_bao_current
-  check_mode: false
-  delegate_to: localhost
-  connection: local
-  become: false
-  vars:
-    ansible_become: false
-  no_log: true
-  when: vikunja_token_publish_openbao | bool
 
 # KV v2 replaces the whole secret, so merge canonical fields over current data
 # to preserve siblings. Shared MCP rows publish the URL; app-agent rows publish

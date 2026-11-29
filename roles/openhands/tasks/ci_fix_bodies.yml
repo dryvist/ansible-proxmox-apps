@@ -71,3 +71,37 @@
   vars:
     # A '\n' inside the folded template above stays a literal backslash-n.
     _newline: "\n"
+
+# The Vikunja task automation: every event for one task continues one
+# conversation, keyed on the task id; the filter admits only tasks in the
+# configured project that carry the openhands label.
+- name: Read the Vikunja task prompt from the pinned prompt catalog
+  ansible.builtin.set_fact:
+    _openhands_scheduled_prompts: >-
+      {{ _openhands_scheduled_prompts | default({}) | combine({openhands_vikunja_task_name:
+           lookup('ansible.builtin.url', openhands_prompt_catalog_base ~ '/' ~ openhands_vikunja_task_prompt_file,
+                  split_lines=false)
+           | regex_replace('(?s)^---\n.*?\n---\n+', '')}) }}
+  when:
+    - openhands_vikunja_task_enabled | bool
+    - openhands_vikunja_task_name not in (_openhands_scheduled_prompts | default({}))
+
+- name: Add the Vikunja task automation request body
+  ansible.builtin.set_fact:
+    _openhands_ci_fix_bodies: >-
+      {{ _openhands_ci_fix_bodies + [{
+           'name': openhands_vikunja_task_name,
+           'enabled': true,
+           'timeout': openhands_vikunja_task_timeout | int,
+           'tags': ['vikunja'],
+           'prompt': _openhands_scheduled_prompts[openhands_vikunja_task_name] | trim,
+           'agent_profile_id': _openhands_ci_fix_profile_ids[openhands_vikunja_task_profile],
+           'trigger': {
+             'type': 'event',
+             'source': openhands_vikunja_task_event_source,
+             'on': openhands_vikunja_task_event,
+             'destination': 'continue_conversation',
+             'subject_key_expr': 'to_string(data.task.id)',
+             'filter': 'data.task.project_id == `' ~ (openhands_vikunja_task_project_id | int) ~ '`'
+                       ~ " && contains(data.task.labels[].title || `[]`, 'openhands')"}}] }}
+  when: openhands_vikunja_task_enabled | bool
