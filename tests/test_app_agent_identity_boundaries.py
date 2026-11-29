@@ -104,6 +104,21 @@ def test_zammad_agent_write_defaults_and_exact_access_are_single_sourced():
     assert any(task.get("ansible.builtin.assert") for task in verification)
 
 
+def test_zammad_clerk_token_publishes_to_private_tier_leaf():
+    defaults = _defaults("zammad")
+    task = next(
+        task
+        for task in _yaml(ROOT / "roles/zammad/tasks/main.yml")
+        if task.get("name") == "Publish svc-zammad-clerk Zammad connection to OpenBao"
+    )
+    assert task["when"] == "zammad_clerk_token_publish_openbao | bool"
+    assert task["no_log"] is True
+    assert task["vars"]["zammad_token_openbao_path"] == "zammad-clerk"
+    assert task["vars"]["zammad_token_openbao_key"] == "ZAMMAD_CLERK_TOKEN"
+    assert task["vars"]["zammad_publish_token"] == "{{ zammad_clerk_api_token }}"
+    assert defaults["zammad_clerk_token_publish_openbao"] is False
+
+
 def test_tier_readbacks_cover_effective_permission_and_admin_refusal():
     reconcile = _yaml(ROOT / "roles/vikunja/tasks/agent_tier_reconcile.yml")
     reads = [t for t in reconcile if "{{ vikunja_mcp_url }}/projects/{{ item }}" in str(t.get("ansible.builtin.uri", ""))]
