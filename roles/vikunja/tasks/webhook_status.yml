@@ -1,0 +1,61 @@
+---
+# Read-only status of the declared project webhooks: each row's webhooks as
+# Vikunja stores them, and Vikunja's journal lines about webhooks. Runs only
+# with --tags vikunja_webhook_status and writes nothing. The API never returns
+# a webhook's secret; fields named for a secret or password are dropped anyway.
+
+- name: Build the owner credential map for the webhook owners
+  ansible.builtin.include_tasks: project_share_owner_password_map.yml
+  no_log: true
+
+- name: Log in as each webhook owner
+  ansible.builtin.uri:
+    url: "http://localhost:{{ vikunja_port }}/api/v1/login"
+    method: POST
+    body_format: json
+    body:
+      username: "{{ item.owner }}"
+      password: "{{ vikunja_project_share_owner_password_map.get(item.owner, '') }}"
+    timeout: "{{ vikunja_api_timeout }}"
+  loop: "{{ vikunja_task_webhooks }}"
+  loop_control:
+    label: "project {{ item.project_id }}"
+  register: _vikunja_status_logins
+  # The tracker limits sign-ins per minute: wait for the window to pass.
+  retries: "{{ vikunja_login_retries }}"
+  delay: "{{ vikunja_login_retry_delay }}"
+  until: _vikunja_status_logins.status | default(0) != 429
+  check_mode: false
+  no_log: true
+
+- name: Read each project's webhooks
+  ansible.builtin.uri:
+    url: "http://localhost:{{ vikunja_port }}/api/v1/projects/{{ item.item.project_id }}/webhooks"
+    headers:
+      Authorization: "Bearer {{ item.json.token }}"
+    timeout: "{{ vikunja_api_timeout }}"
+  loop: "{{ _vikunja_status_logins.results }}"
+  loop_control:
+    label: "project {{ item.item.project_id }}"
+  register: _vikunja_status_webhooks
+  check_mode: false
+  no_log: true
+
+- name: Read Vikunja's journal for webhook lines
+  ansible.builtin.command:
+    argv: [journalctl, --unit, vikunja, --since, "{{ vikunja_webhook_status_since }}", --no-pager, --output, short-iso]
+  register: _vikunja_status_journal
+  check_mode: false
+  changed_when: false
+  failed_when: false
+
+- name: Report the project webhooks and Vikunja's webhook log lines
+  ansible.builtin.debug:
+    msg:
+      webhooks: >-
+        {{ _vikunja_status_webhooks.results
+           | map(attribute='json') | map('default', [], true) | flatten
+           | map('dict2items') | map('rejectattr', 'key', 'search', 'secret|password') | map('items2dict') | list }}
+      journal: >-
+        {{ (_vikunja_status_journal.stdout_lines | default([])
+            | select('search', '(?i)webhook') | list)[-100:] }}
