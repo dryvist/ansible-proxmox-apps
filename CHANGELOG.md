@@ -1,5 +1,17 @@
 # Changelog
 
+## [5.95.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.94.0...v5.95.0) (2026-11-29)
+
+
+### Features
+
+* **vikunja:** let a task webhook row sign with its own secret ([#4156](https://github.com/dryvist/ansible-proxmox-apps/issues/4156)) ([e46ca01](https://github.com/dryvist/ansible-proxmox-apps/commit/e46ca010920234264524a96e3a8090cefce6dd2f))
+
+
+### Bug Fixes
+
+* **vikunja:** give the acceptance projects the tracker buckets ([#4153](https://github.com/dryvist/ansible-proxmox-apps/issues/4153)) ([ece81a6](https://github.com/dryvist/ansible-proxmox-apps/commit/ece81a62a777eb3435e46b9d3a493f685f002fbc))
+
 ## [5.94.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.93.4...v5.94.0) (2026-11-28)
 
 
