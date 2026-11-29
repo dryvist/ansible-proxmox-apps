@@ -48,6 +48,8 @@ vikunja_tracker_bucket_renames:
   Doing: In progress
 
 # The projects the board reconcile runs on, by project id. Derived from the
-# app-agent domain project set when one is declared; empty by default, which
-# makes the board tasks do nothing.
-vikunja_tracker_board_projects: "{{ (vikunja_agent_project_sets | default({})).domain | default([]) }}"
+# app-agent domain and acceptance project sets (acceptance runs seed tasks into
+# the declared buckets); empty by default, which makes the board tasks do nothing.
+vikunja_tracker_board_projects: >-
+  {{ ((vikunja_agent_project_sets | default({})).domain | default([])
+      + (vikunja_agent_project_sets | default({})).acceptance | default([])) | unique | list }}
