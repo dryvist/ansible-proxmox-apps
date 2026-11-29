@@ -1,5 +1,17 @@
 # Changelog
 
+## [5.96.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.95.0...v5.96.0) (2026-11-29)
+
+
+### Features
+
+* **zammad:** publish the clerk token to its own agent tier leaf ([#4159](https://github.com/dryvist/ansible-proxmox-apps/issues/4159)) ([85a0fea](https://github.com/dryvist/ansible-proxmox-apps/commit/85a0feaaabe6c0bbea792cceaa5c890d91cd1d7e))
+
+
+### Performance
+
+* **vikunja:** walk each app-agent parent chain in one step ([#4162](https://github.com/dryvist/ansible-proxmox-apps/issues/4162)) ([8453e6b](https://github.com/dryvist/ansible-proxmox-apps/commit/8453e6b3cd5f91885969dff175685bf9e5a69ebe))
+
 ## [5.95.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.94.0...v5.95.0) (2026-11-29)
 
 
