@@ -28,3 +28,27 @@ def test_matches_the_vikunja_source_in_the_webhooks_list():
 def test_an_empty_or_missing_list_means_create():
     assert _existing({"webhooks": [], "total": 0}) == []
     assert _existing(None) == []
+
+
+def _body(existing):
+    task = next(t for t in yaml.safe_load(TASKS.read_text(encoding="utf-8")) if t.get("name") == NAME)
+    templar = Templar(loader=DataLoader())
+    templar.available_variables = {
+        "_existing": existing,
+        "openhands_vikunja_task_event_source": "vikunja",
+        "_openhands_vikunja_task_files": {"results": [{}, {}, {"content": "c2lnbmluZy1zZWNyZXQ="}]},
+    }
+    return templar.template(trust_as_template(task["ansible.builtin.uri"]["body"]))
+
+
+def test_create_sets_the_source_and_secret():
+    body = _body([])
+    assert body["source"] == "vikunja"
+    assert body["webhook_secret"] == "signing-secret"
+
+
+def test_update_sends_neither_source_nor_secret():
+    body = _body([{"id": "b", "source": "vikunja"}])
+    assert "webhook_secret" not in body
+    assert "source" not in body
+    assert body["signature_scheme"] == "hmac_sha256_hex"
