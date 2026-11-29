@@ -108,13 +108,17 @@
     headers:
       X-Session-API-Key: "{{ _openhands_ci_fix_key.content | b64decode | trim }}"
     body_format: json
+    # The secret and source are set only on create: an update refuses a secret for
+    # any non-Teams source. shortcut: a rotated signing secret does not reach an
+    # existing source; delete the source so the next converge recreates it.
     body: >-
       {{ {'name': openhands_vikunja_task_event_source,
           'event_key_expr': 'event_name',
           'signature_header': 'X-Vikunja-Signature',
-          'signature_scheme': 'hmac_sha256_hex',
-          'webhook_secret': _openhands_vikunja_task_files.results[2].content | b64decode | trim}
-         | combine({} if _existing | length > 0 else {'source': openhands_vikunja_task_event_source}) }}
+          'signature_scheme': 'hmac_sha256_hex'}
+         | combine({} if _existing | length > 0 else
+                   {'source': openhands_vikunja_task_event_source,
+                    'webhook_secret': _openhands_vikunja_task_files.results[2].content | b64decode | trim}) }}
     status_code: [200, 201]
   vars:
     # The list endpoint answers {webhooks: [...], total}.
