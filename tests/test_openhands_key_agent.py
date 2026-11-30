@@ -110,13 +110,11 @@ class OpenHandsKeyAgentRender(unittest.TestCase):
     def test_vikunja_task_credentials_render_only_when_enabled_without_a_restart(self):
         text = AGENT_HCL.read_text(encoding="utf-8")
         block = text.split("{% if openhands_vikunja_task_enabled | bool %}", 1)[1].split("{% endif %}", 1)[0]
-        self.assertIn("{{ openhands_vikunja_task_github_token_path }}", block)
-        self.assertIn(".Data.token", block)
-        self.assertIn("{{ openhands_vikunja_task_vikunja_kv_path }}", block)
-        self.assertIn(".Data.data.token", block)
+        self.assertNotIn("github-openhands", block)
+        self.assertNotIn(".Data.data.token", block)
         self.assertIn(".Data.data.openhands_webhook_secret", block)
-        self.assertEqual(len(re.findall(r'perms\s*=\s*"0600"', block)), 3)
-        self.assertEqual(len(re.findall(r"error_on_missing_key\s*=\s*true", block)), 3)
+        self.assertEqual(len(re.findall(r'perms\s*=\s*"0600"', block)), 1)
+        self.assertEqual(len(re.findall(r"error_on_missing_key\s*=\s*true", block)), 1)
         # No unit reads these files, so a new token restarts nothing.
         self.assertNotRegex(block, r"command\s*=")
 

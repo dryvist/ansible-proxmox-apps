@@ -26,13 +26,15 @@ loop to named identities with
 ## Agent roles
 
 The per-caller roles are `workstation`, `hermes`, `pepper`, `untrusted`,
-`machines`, `jobs`, `inbox`, `acceptance`, `triage`, `nightly` and `windows`.
-`vikunja_agent_roles_enabled` is the on/off list and defaults to empty. The
-`vikunja_agent_project_sets` map names `domain`, `work`, `inbox`, `windows`,
-`jobs`, `hermes_board`, `donna_board` and `acceptance`; each list defaults to
-empty. The role merges the JSON object in `VIKUNJA_AGENT_PROJECT_SETS` over
-those lists, rejects unknown set names, and gives each enabled role bot exactly
-the direct project shares and rights in its `project_permissions` map.
+`machines`, `jobs`, `inbox`, `acceptance`, `triage`, `nightly`, `windows` and
+`openhands`. `vikunja_agent_roles_enabled` is the on/off list and defaults to
+empty. The `vikunja_agent_project_sets` map names `domain`, `work`, `inbox`,
+`windows`, `jobs`, `hermes_board`, `donna_board`, `acceptance` and `openhands`;
+each list defaults to empty, except `openhands`, which is
+`[openhands_vikunja_task_project_id]` when that shared value is set and empty
+when it is 0. The role merges the JSON object in `VIKUNJA_AGENT_PROJECT_SETS`
+over those lists, rejects unknown set names, and gives each enabled role bot
+exactly the direct project shares and rights in its `project_permissions` map.
 
 ## OpenHands trigger
 

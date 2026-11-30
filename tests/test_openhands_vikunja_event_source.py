@@ -36,7 +36,7 @@ def _body(existing):
     templar.available_variables = {
         "_existing": existing,
         "openhands_vikunja_task_event_source": "vikunja",
-        "_openhands_vikunja_task_files": {"results": [{}, {}, {"content": "c2lnbmluZy1zZWNyZXQ="}]},
+        "_openhands_vikunja_task_files": {"results": [{}, {"content": "c2lnbmluZy1zZWNyZXQ="}]},
     }
     return templar.template(trust_as_template(task["ansible.builtin.uri"]["body"]))
 
