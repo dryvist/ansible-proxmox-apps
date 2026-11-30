@@ -31,6 +31,21 @@ def _render(value, variables):
     )
 
 
+def _resolve_paths(paths, context):
+    """Apply resolve_arrangement.yml's named-path resolution to plain-path entries."""
+    resolved = []
+    for entry in paths:
+        if isinstance(entry, dict) and "service" in entry:
+            parts = {key: entry[key] for key in ("zone", "service", "instance", "access", "scope", "config")}
+            extra = {key: value for key, value in entry.items() if key not in parts}
+            extra["mount"] = extra.get("mount", "")
+            extra["path"] = "/".join(str(part) for part in parts.values() if part is not None)
+            resolved.append(extra)
+        else:
+            resolved.append(entry)
+    return resolved
+
+
 def _apply(task, variables):
     context = dict(variables)
     context.update({key: trust_as_template(value) for key, value in task.get("vars", {}).items()})
@@ -38,6 +53,15 @@ def _apply(task, variables):
     if isinstance(conditions, str):
         conditions = [conditions]
     if all(_render("{{ " + condition + " }}", context) for condition in conditions):
+        if task.get("ansible.builtin.include_tasks") == "resolve_arrangement.yml":
+            # The pinned dryvist.homelab role resolves named service paths here;
+            # this catalog carries only literal KV paths, so emulate that step.
+            domains = [
+                dict(domain, paths=_resolve_paths(domain.get("paths", []), context))
+                for domain in variables.get("openbao_secrets_domains", [])
+            ]
+            variables["openbao_secrets_domains_effective"] = domains
+            return
         facts = {
             key: _render(value, context)
             for key, value in task["ansible.builtin.set_fact"].items()
