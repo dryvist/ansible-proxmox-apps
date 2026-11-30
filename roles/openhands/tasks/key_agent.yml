@@ -125,6 +125,13 @@
     daemon_reload: true
   when: openhands_service_enabled | bool and (not ansible_check_mode or openhands_key_agent_unit_stat.stat.exists)
 
+- name: Remove the Vikunja task credential files the key agent does not render
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop: "{{ _openhands_vikunja_task_unrendered_files }}"
+  when: openhands_service_enabled | bool and not ansible_check_mode
+
 # The launcher reads these at start. Waiting here turns an agent that cannot log
 # in into a failed converge, not a launcher stuck in a restart loop.
 - name: Wait for the launcher key files the agent renders
@@ -133,8 +140,7 @@
     timeout: 120
   loop: >-
     {{ [openhands_backend_key_file, openhands_router_key_file]
-       + ([openhands_vikunja_task_github_token_file, openhands_vikunja_task_vikunja_token_file,
-           openhands_vikunja_task_webhook_secret_file]
+       + ([openhands_vikunja_task_webhook_secret_file]
           if openhands_vikunja_task_enabled | bool else []) }}
   loop_control:
     label: "{{ item | basename }}"

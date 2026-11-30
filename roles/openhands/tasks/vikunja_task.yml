@@ -1,8 +1,8 @@
 ---
 # Vikunja task automation inputs, through the agent server and automation APIs
 # on this host. Each configured agent profile is saved with its secret scope
-# (secret_refs): the Vikunja task profile sees only its four secrets, and the
-# CI-fix profiles see none. The four values go into the agent server's secret
+# (secret_refs): the Vikunja task profile sees only its three secrets, and the
+# CI-fix profiles see none. The three values go into the agent server's secret
 # store (PUT /api/settings/secrets), and the Vikunja event source is created or
 # updated with the signing secret this host shares with the Vikunja webhook. Tasks that carry a credential hide their
 # arguments; the asserts after them name only status codes. Check mode writes
@@ -11,12 +11,11 @@
 - name: Require the Vikunja task inputs
   ansible.builtin.assert:
     that:
-      - openhands_vikunja_task_api_url | length > 0
       - openhands_vikunja_task_repo_allowlist | length > 0
       - openhands_vikunja_task_project_id | int > 0
     fail_msg: >-
-      The Vikunja task automation needs openhands_vikunja_task_api_url,
-      openhands_vikunja_task_repo_allowlist and openhands_vikunja_task_project_id.
+      The Vikunja task automation needs openhands_vikunja_task_repo_allowlist
+      and openhands_vikunja_task_project_id.
     quiet: true
 
 - name: Save each configured agent profile with its secret scope
@@ -46,12 +45,11 @@
   when: not ansible_check_mode
   no_log: true
 
-- name: Read the Vikunja task credentials and signing secret the launcher key agent renders
+- name: Read the router key and the webhook signing secret the launcher key agent renders
   ansible.builtin.slurp:
     src: "{{ item }}"
   loop:
-    - "{{ openhands_vikunja_task_github_token_file }}"
-    - "{{ openhands_vikunja_task_vikunja_token_file }}"
+    - "{{ openhands_router_key_file }}"
     - "{{ openhands_vikunja_task_webhook_secret_file }}"
   register: _openhands_vikunja_task_files
   when: not ansible_check_mode
@@ -76,12 +74,11 @@
     _files: >-
       {{ _openhands_vikunja_task_files.results | map(attribute='content') | map('b64decode') | map('trim') | list }}
     _secrets:
-      GITHUB_TOKEN: "{{ _files[0] }}"
-      VIKUNJA_TOKEN: "{{ _files[1] }}"
-      VIKUNJA_API_URL: "{{ openhands_vikunja_task_api_url }}"
+      LLM_ROUTER_URL: "{{ openhands_router_base_url }}"
+      LLM_ROUTER_KEY: "{{ _files[0] }}"
       OPENHANDS_REPO_ALLOWLIST: "{{ openhands_vikunja_task_repo_allowlist }}"
   register: _openhands_vikunja_task_stored
-  # The store returns no value to compare, so each converge rewrites all four.
+  # The store returns no value to compare, so each converge rewrites all three.
   changed_when: false
   failed_when: false
   when: not ansible_check_mode
@@ -118,7 +115,7 @@
           'signature_scheme': 'hmac_sha256_hex'}
          | combine({} if _existing | length > 0 else
                    {'source': openhands_vikunja_task_event_source,
-                    'webhook_secret': _openhands_vikunja_task_files.results[2].content | b64decode | trim}) }}
+                    'webhook_secret': _openhands_vikunja_task_files.results[1].content | b64decode | trim}) }}
     status_code: [200, 201]
   vars:
     # The list endpoint answers {webhooks: [...], total}.
