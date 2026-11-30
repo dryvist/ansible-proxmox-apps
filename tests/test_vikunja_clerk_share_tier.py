@@ -89,7 +89,7 @@ def test_empty_agent_project_set_builds_an_empty_map_without_a_nonempty_assertio
     assert not any("project_allowlist | length > 0" in str(task) for task in reconcile)
 
 
-def test_environment_project_sets_merge_over_the_eight_defaults(monkeypatch):
+def test_environment_project_sets_merge_over_the_named_defaults(monkeypatch):
     monkeypatch.setenv("VIKUNJA_AGENT_PROJECT_SETS", json.dumps({"domain": [918276]}))
     defaults = yaml.safe_load((ROOT / "roles/vikunja/defaults/main/10-agent-tiers.yml").read_text(encoding="utf-8"))
     tasks = _yaml("roles/vikunja/tasks/agent_role_shares.yml")
@@ -107,9 +107,16 @@ def test_environment_project_sets_merge_over_the_eight_defaults(monkeypatch):
         "hermes_board",
         "donna_board",
         "acceptance",
+        "openhands",
     }
     assert project_sets["domain"] == [918276]
-    assert all(project_sets[name] == [] for name in set(project_sets) - {"domain"})
+    # The openhands entry is a template that stays unrendered inside the merge,
+    # so render each remaining entry on its own before comparing.
+    assert all(
+        (_render(value, {}) if isinstance(value, str) else value) == []
+        for name, value in project_sets.items()
+        if name != "domain"
+    )
     assert merge["no_log"] is True
 
 
