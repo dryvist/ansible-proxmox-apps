@@ -1,8 +1,9 @@
 ---
 # Read-only status of the Vikunja task automation: its event source, its
-# recent runs, and the launcher's journal lines for the events endpoint. Runs
-# only with --tags openhands_automation_status and writes nothing. Fields whose
-# name holds "secret" or "token" are never shown.
+# recent runs, the newest run's conversation events, and the launcher's journal
+# lines for the events endpoint. Runs only with --tags openhands_automation_status
+# and writes nothing. Fields whose name holds "secret" or "token" are never
+# shown, and any run of 24 or more word characters in an event is redacted.
 
 - name: Read the backend key for the automation API
   ansible.builtin.slurp:
@@ -45,6 +46,22 @@
   when: _automation.id is defined
   no_log: true
 
+- name: Read the newest run's conversation events
+  ansible.builtin.uri:
+    url: "{{ _openhands_agent_api }}/conversations/{{ _run.conversation_id }}/events/search?limit=100"
+    headers:
+      X-Session-API-Key: "{{ _openhands_status_key.content | b64decode | trim }}"
+    return_content: true
+    status_code: [200, 404]
+  vars:
+    _run: >-
+      {{ (_openhands_status_runs.json | default({}, true)).runs | default([])
+         | selectattr('conversation_id') | sort(attribute='started_at', reverse=true) | first | default({}) }}
+  register: _openhands_status_events
+  check_mode: false
+  when: _run.conversation_id is defined
+  no_log: true
+
 - name: Read the launcher's journal for the events endpoint
   ansible.builtin.command:
     argv: [journalctl, --unit, openhands-canvas.service, --since, "{{ openhands_automation_status_since }}",
@@ -74,3 +91,6 @@
       events_journal: >-
         {{ (_openhands_status_journal.stdout_lines | default([])
             | select('search', '/events/|' ~ openhands_vikunja_task_event_source) | list)[-100:] }}
+      conversation_events: >-
+        {{ ((_openhands_status_events.json | default({}, true)).get('items', []))[-40:]
+           | map('to_json') | map('regex_replace', '[A-Za-z0-9_]{24,}', '<redacted>') | map('truncate', 400) | list }}

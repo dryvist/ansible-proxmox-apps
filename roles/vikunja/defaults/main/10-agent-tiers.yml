@@ -91,6 +91,8 @@ vikunja_agent_nightly_password: >-
   {{ (vikunja_agent_tier_secret_values | default({}, true)).get('vikunja_agent_nightly_password', '') }}
 vikunja_agent_windows_password: >-
   {{ (vikunja_agent_tier_secret_values | default({}, true)).get('vikunja_agent_windows_password', '') }}
+vikunja_agent_openhands_password: >-
+  {{ (vikunja_agent_tier_secret_values | default({}, true)).get('vikunja_agent_openhands_password', '') }}
 
 # Token scopes are shared by role families; each role row selects one map.
 vikunja_agent_role_workstation_permissions:
@@ -120,6 +122,11 @@ vikunja_agent_role_jobs_permissions:
   tasks: [create, read_all, read_one, update]
   tasks_comments: [create, read_all]
   tasks_labels: [create, read_all]
+# Read one task and comment on it; nothing else.
+vikunja_agent_role_comment_permissions:
+  mcp: [access]
+  tasks: [read_one]
+  tasks_comments: [create]
 
 vikunja_agent_roles_enabled: []
 vikunja_agent_roles:
@@ -184,6 +191,10 @@ vikunja_agent_roles:
     project_permissions:
       windows: 1
     permissions: "{{ vikunja_agent_role_jobs_permissions }}"
+  - role: openhands
+    project_permissions:
+      openhands: 1
+    permissions: "{{ vikunja_agent_role_comment_permissions }}"
 
 # A role's bot user, store leaves and field names all follow from its name,
 # so no row states them. Consumers loop over this list, never the rows above.
@@ -212,3 +223,6 @@ vikunja_agent_project_sets:
   hermes_board: []
   donna_board: []
   acceptance: []
+  openhands: >-
+    {{ [openhands_vikunja_task_project_id | int] if
+       (openhands_vikunja_task_project_id | default(0) | int) > 0 else [] }}

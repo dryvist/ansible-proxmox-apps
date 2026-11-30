@@ -1,5 +1,19 @@
 # Changelog
 
+## [5.99.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.98.1...v5.99.0) (2026-11-30)
+
+
+### Features
+
+* **openhands:** report the newest automation run's conversation events ([#4203](https://github.com/dryvist/ansible-proxmox-apps/issues/4203)) ([cc66010](https://github.com/dryvist/ansible-proxmox-apps/commit/cc660100bc2632ce0def2d934bf3e476ccf5d50e))
+* **vikunja:** add the openhands agent role that reads one task and comments on it ([#4205](https://github.com/dryvist/ansible-proxmox-apps/issues/4205)) ([f8f8d06](https://github.com/dryvist/ansible-proxmox-apps/commit/f8f8d0647ead2d9c8126ddbd29dc4f0fad9c1245))
+
+
+### Bug Fixes
+
+* **openhands:** hand Vikunja task runs the router key for the clerk instead of tracker and GitHub tokens ([#4204](https://github.com/dryvist/ansible-proxmox-apps/issues/4204)) ([90729bb](https://github.com/dryvist/ansible-proxmox-apps/commit/90729bb5cd3c5f1a9ceaf9e0375cd2f6e89af85b))
+* **site:** run the OpenHands automation status read as its own tag-only play ([#4201](https://github.com/dryvist/ansible-proxmox-apps/issues/4201)) ([a6ac892](https://github.com/dryvist/ansible-proxmox-apps/commit/a6ac892e801ed47516d802b2388f33fcdccb21f4))
+
 ## [5.98.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.98.0...v5.98.1) (2026-11-29)
 
 
