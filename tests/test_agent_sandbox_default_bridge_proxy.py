@@ -160,7 +160,6 @@ class OpenHandsHostGroupVars(unittest.TestCase):
             rendered_extra_domains(),
             [
                 "llm.example.invalid",
-                "vikunja.example.invalid",
                 "npm-cache.example.invalid",
                 "pypi-cache.example.invalid",
             ],
