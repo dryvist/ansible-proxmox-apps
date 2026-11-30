@@ -1,0 +1,16 @@
+---
+# Read-only OpenHands automation status, imported after the core apps. Runs only
+# with --tags openhands_automation_status; the `never` tag keeps a normal
+# converge from matching it. import_role is static, so the inner tasks inherit
+# the play's tags; the role's Docker bootstrap dependency runs first and is
+# idempotent on a host that already has Docker.
+- name: Report the OpenHands automation status
+  hosts: openhands_host
+  become: true
+  gather_facts: false
+  tags: [never, openhands_automation_status]
+  tasks:
+    - name: Import the openhands automation status tasks
+      ansible.builtin.import_role:
+        name: openhands
+        tasks_from: automation_status.yml
