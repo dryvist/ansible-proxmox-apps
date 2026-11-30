@@ -16,6 +16,7 @@ ROLE_NAMES = {
     "triage",
     "nightly",
     "windows",
+    "openhands",
 }
 PROJECT_SET_NAMES = {
     "domain",
@@ -26,6 +27,7 @@ PROJECT_SET_NAMES = {
     "hermes_board",
     "donna_board",
     "acceptance",
+    "openhands",
 }
 LEGACY_TIER_NAMES = {"vikunja-read", "vikunja-write", "vikunja-clerk"}
 # A bucket move is a task change; bucket create, update and delete are project writes and stay out.
@@ -51,7 +53,11 @@ def test_role_list_names_all_callers_and_declared_project_sets():
     assert set(by_role) == ROLE_NAMES
     assert len(by_role) == len(rows)
     assert set(defaults["vikunja_agent_project_sets"]) == PROJECT_SET_NAMES
-    assert all(ids == [] for ids in defaults["vikunja_agent_project_sets"].values())
+    sets = {
+        name: _render(value, defaults) if isinstance(value, str) else value
+        for name, value in defaults["vikunja_agent_project_sets"].items()
+    }
+    assert all(ids == [] for ids in sets.values())
 
     for row in rows:
         assert set(row["project_permissions"]) <= PROJECT_SET_NAMES
@@ -161,3 +167,29 @@ def test_active_rows_derive_user_and_store_names_from_the_role_name():
         "token_field": "VIKUNJA_AGENT_NIGHTLY_TOKEN",
     }
     assert rows["workstation"]["project_permissions"]["domain"] == 1
+
+
+def test_openhands_role_reads_one_task_and_comments_on_it():
+    defaults = _vikunja_defaults()
+    row = {row["role"]: row for row in defaults["vikunja_agent_roles"]}["openhands"]
+
+    assert row["project_permissions"] == {"openhands": 1}
+    assert _role_permissions(row, defaults) == {
+        "mcp": ["access"],
+        "tasks": ["read_one"],
+        "tasks_comments": ["create"],
+    }
+
+    active = _render(
+        defaults["vikunja_agent_roles_active"],
+        defaults | {"vikunja_agent_roles_enabled": ["openhands"]},
+    )
+    active_row = active[0]
+    assert active_row["username"] == "svc-agent-openhands"
+    assert active_row["token_field"] == "VIKUNJA_AGENT_OPENHANDS_TOKEN"
+    assert active_row["project_permissions"] == {"openhands": 1}
+
+    set_value = defaults["vikunja_agent_project_sets"]["openhands"]
+    assert _render(set_value, defaults) == []
+    assert _render(set_value, defaults | {"openhands_vikunja_task_project_id": 0}) == []
+    assert _render(set_value, defaults | {"openhands_vikunja_task_project_id": 90}) == [90]
