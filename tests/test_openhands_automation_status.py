@@ -41,6 +41,9 @@ def test_the_report_hides_secret_fields_and_keeps_the_runs():
             {"id": "a1", "name": "vikunja-task-to-pr", "enabled": True, "prompt": "long"},
         ]}},
         "_openhands_status_runs": {"json": {"runs": [{"id": "r1", "status": "COMPLETED", "env": "x"}]}},
+        "_openhands_status_events": {"json": {"items": [
+            {"kind": "ObservationEvent", "content": "ghp_0123456789abcdefghijABCDEFGHIJ0123"},
+        ]}},
         "_openhands_status_journal": {"stdout_lines": ["POST /api/automation/v1/events/o/vikunja 202", "noise"]},
     }
     msg = {k: templar.template(trust_as_template(v)) for k, v in task["ansible.builtin.debug"]["msg"].items()}
@@ -48,3 +51,4 @@ def test_the_report_hides_secret_fields_and_keeps_the_runs():
     assert msg["automation"] == [{"id": "a1", "name": "vikunja-task-to-pr", "enabled": True}]
     assert msg["runs"] == [{"id": "r1", "status": "COMPLETED"}]
     assert msg["events_journal"] == ["POST /api/automation/v1/events/o/vikunja 202"]
+    assert msg["conversation_events"] == ['{"kind": "ObservationEvent", "content": "<redacted>"}']
