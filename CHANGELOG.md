@@ -1,5 +1,16 @@
 # Changelog
 
+## [5.101.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.100.0...v5.101.0) (2026-12-01)
+
+
+### Features
+
+* **grafana_stack:** add a read-only grafana_alert_status tag ([#4226](https://github.com/dryvist/ansible-proxmox-apps/issues/4226)) ([b2f7995](https://github.com/dryvist/ansible-proxmox-apps/commit/b2f799597b7ceafca7402fc9b93d6fffcc1d9c06))
+* **grafana_stack:** add an on-demand grafana_stack_restart tag ([#4224](https://github.com/dryvist/ansible-proxmox-apps/issues/4224)) ([8d9baff](https://github.com/dryvist/ansible-proxmox-apps/commit/8d9baff56a64687065ffe06ff2829e5012377e91))
+* **grafana_stack:** deploy the OpenHands delivery alert from grafana-dashboards v1.51.0 ([#4220](https://github.com/dryvist/ansible-proxmox-apps/issues/4220)) ([b6acd77](https://github.com/dryvist/ansible-proxmox-apps/commit/b6acd77727f9dd91ffa0afac489a777a9d49d743))
+* **grafana_stack:** page when OpenHands refuses a webhook delivery ([#4218](https://github.com/dryvist/ansible-proxmox-apps/issues/4218)) ([2c1cf3b](https://github.com/dryvist/ansible-proxmox-apps/commit/2c1cf3b7aeb9a5bffd05013ac3e438c4813994f9))
+* **vikunja:** add an opt-in OpenHands events probe ([#4225](https://github.com/dryvist/ansible-proxmox-apps/issues/4225)) ([164f51b](https://github.com/dryvist/ansible-proxmox-apps/commit/164f51bc0d6a75a4ca885404f5e5d35af722541d))
+
 ## [5.100.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.99.0...v5.100.0) (2026-12-01)
 
 
