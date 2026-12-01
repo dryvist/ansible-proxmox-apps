@@ -1,9 +1,11 @@
 ---
 # Read-only status of the Vikunja task automation: its event source, its
-# recent runs, the newest run's conversation events, and the launcher's journal
-# lines for the events endpoint. Runs only with --tags openhands_automation_status
-# and writes nothing. Fields whose name holds "secret" or "token" are never
-# shown, and any run of 24 or more word characters in an event is redacted.
+# recent runs, the newest run's last 40 conversation events (oldest first),
+# the launcher's journal lines for the events endpoint and conversation
+# creation, the names in the agent server's secret store, and the key agent's
+# journal. Runs only with --tags openhands_automation_status and writes
+# nothing. Fields whose name holds "secret" or "token" are never shown, and
+# any run of 24 or more word characters in an event is redacted.
 
 - name: Read the backend key for the automation API
   ansible.builtin.slurp:
@@ -48,12 +50,13 @@
 
 - name: Read the newest run's conversation events
   ansible.builtin.uri:
-    url: "{{ _openhands_agent_api }}/conversations/{{ _run.conversation_id }}/events/search?limit=100"
+    url: "{{ _openhands_agent_api }}/conversations/{{ _run.conversation_id }}/events/search?{{ _newest_first }}"
     headers:
       X-Session-API-Key: "{{ _openhands_status_key.content | b64decode | trim }}"
     return_content: true
     status_code: [200, 404]
   vars:
+    _newest_first: limit=100&sort_order=TIMESTAMP_DESC
     _run: >-
       {{ (_openhands_status_runs.json | default({}, true)).runs | default([])
          | selectattr('conversation_id') | sort(attribute='started_at', reverse=true) | first | default({}) }}
@@ -61,6 +64,26 @@
   check_mode: false
   when: _run.conversation_id is defined
   no_log: true
+
+- name: List the agent server's stored secrets
+  ansible.builtin.uri:
+    url: "{{ _openhands_agent_api }}/settings/secrets"
+    headers:
+      X-Session-API-Key: "{{ _openhands_status_key.content | b64decode | trim }}"
+    return_content: true
+    status_code: [200, 404]
+  register: _openhands_status_secrets
+  check_mode: false
+  no_log: true
+
+- name: Read the key agent's journal
+  ansible.builtin.command:
+    argv: [journalctl, --unit, openhands-secrets-agent.service, --since, "{{ openhands_automation_status_since }}",
+           --no-pager, --output, short-iso]
+  register: _openhands_status_key_agent_journal
+  check_mode: false
+  changed_when: false
+  failed_when: false
 
 - name: Read the launcher's journal for the events endpoint
   ansible.builtin.command:
@@ -90,7 +113,15 @@
            | map('items2dict') | list }}
       events_journal: >-
         {{ (_openhands_status_journal.stdout_lines | default([])
-            | select('search', '/events/|' ~ openhands_vikunja_task_event_source) | list)[-100:] }}
+            | select('search', '/events/|POST /api/conversations |' ~ openhands_vikunja_task_event_source)
+            | list)[-100:] }}
+      stored_secret_names: >-
+        {{ ((_openhands_status_secrets.json | default({}, true)).get('secrets', [])
+            if (_openhands_status_secrets.json | default({}, true)) is mapping
+            else _openhands_status_secrets.json) | map(attribute='name', default='?') | list }}
+      key_agent_journal: >-
+        {{ (_openhands_status_key_agent_journal.stdout_lines | default([]))[-40:]
+           | map('regex_replace', '[A-Za-z0-9_]{24,}', '<redacted>') | map('truncate', 400) | list }}
       conversation_events: >-
-        {{ ((_openhands_status_events.json | default({}, true)).get('items', []))[-40:]
+        {{ ((_openhands_status_events.json | default({}, true)).get('items', []))[:40] | reverse
            | map('to_json') | map('regex_replace', '[A-Za-z0-9_]{24,}', '<redacted>') | map('truncate', 400) | list }}
