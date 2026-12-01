@@ -144,7 +144,7 @@ The key agent renders one more root-only file: the webhook signing secret
 (`openhands_webhook_secret`). Vikunja signs the project webhook with that same
 secret. The converge stores three agent-server secrets (`LLM_ROUTER_URL`,
 `LLM_ROUTER_KEY`, `OPENHANDS_REPO_ALLOWLIST`) and saves each agent profile's
-`secret_refs`: the Vikunja task profile sees only those three, and the CI-fix
+`secret_refs`: the Vikunja task profile sees those three and `GITHUB_TOKEN`, and the CI-fix
 profiles see none. A run reaches Vikunja only through the tracker clerk on the
 router, with the OpenHands router key. It opens pull requests with
 `GITHUB_TOKEN`, a GitHub App installation token the key agent refreshes.
