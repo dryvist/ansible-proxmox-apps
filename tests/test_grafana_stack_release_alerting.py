@@ -26,6 +26,7 @@ EXPECTED_RULE_FILES = {
     "tracker-exporter-health.yml",
     "postgres-resilience.yml",
     "openhands-event-delivery.yml",
+    "openhands-automation-runs.yml",
 }
 CONTACT_POINT = "critical-slack-contact-point.yml"
 
