@@ -1,0 +1,47 @@
+## Managed by Ansible (grafana_stack role) — do not edit by hand.
+## Grafana unified-alerting file provisioning: OpenHands event delivery.
+## Traefik serves the OpenHands automation webhook endpoint as the
+## openhands-events service; any 4xx or 5xx answer there is a delivery the
+## automation did not accept, so one such answer in five minutes fires.
+---
+apiVersion: 1
+
+groups:
+{% if grafana_stack_prometheus_url | trim | length > 0 %}
+  - orgId: 1
+    name: openhands-events
+    folder: {{ grafana_stack_alert_folder }}
+    interval: {{ grafana_stack_alert_eval_interval }}
+    rules:
+      - uid: openhands-event-delivery-failed
+        title: OpenHands event delivery failed
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: {from: 300, to: 0}
+            datasourceUid: prometheus
+            model:
+              expr: sum(increase(traefik_service_requests_total{service="openhands-events@file",code=~"4..|5.."}[5m]))
+              instant: true
+              refId: A
+          - refId: B
+            relativeTimeRange: {from: 0, to: 0}
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [0]}
+              refId: B
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        labels: {severity: warning}
+        annotations:
+          summary: "OpenHands refused or failed at least one webhook delivery in the last five minutes."
+{% else %}
+# File provisioning keeps rules dropped from a file; deleteRules removes them.
+deleteRules:
+  - orgId: 1
+    uid: openhands-event-delivery-failed
+{% endif %}
