@@ -1,0 +1,52 @@
+---
+# Read-only alerting status, selected only by the grafana_alert_status tag.
+# Runs on the guest because the Grafana host is SSO-gated from outside. It shows
+# whether the series a rule needs exist, each rule's state and last error, and
+# which alerts are firing, so a missing page can be traced without a browser.
+- name: Read the persisted admin password
+  ansible.builtin.slurp:
+    src: "{{ grafana_stack_admin_password_file }}"
+  register: grafana_stack_alert_status_pw
+  no_log: true
+
+- name: Query the series each probed rule depends on
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ grafana_stack_vm_port }}/api/v1/query?query={{ item | urlencode }}"
+    return_content: true
+  loop: "{{ grafana_stack_alert_status_queries }}"
+  register: grafana_stack_alert_status_series
+
+- name: Read the Grafana-managed rule states
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ grafana_stack_port }}/api/prometheus/grafana/api/v1/rules"
+    user: admin
+    password: "{{ grafana_stack_alert_status_pw.content | b64decode | trim }}"
+    force_basic_auth: true
+    return_content: true
+  register: grafana_stack_alert_status_rules
+  no_log: true
+
+- name: Read the alerts the Grafana alertmanager holds
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ grafana_stack_port }}/api/alertmanager/grafana/api/v2/alerts"
+    user: admin
+    password: "{{ grafana_stack_alert_status_pw.content | b64decode | trim }}"
+    force_basic_auth: true
+    return_content: true
+  register: grafana_stack_alert_status_alerts
+  no_log: true
+
+- name: Report the alerting status
+  ansible.builtin.debug:
+    msg:
+      series: >-
+        {{ grafana_stack_alert_status_series.results
+           | map(attribute='json') | map(attribute='data') | map(attribute='result') | list }}
+      rules: >-
+        {{ grafana_stack_alert_status_rules.json.data.groups | map(attribute='rules') | flatten
+           | selectattr('name', 'in', grafana_stack_alert_status_rule_names)
+           | map('dict2items')
+           | map('selectattr', 'key', 'in', ['name', 'state', 'health', 'lastError', 'lastEvaluation'])
+           | map('items2dict') | list }}
+      firing: >-
+        {{ grafana_stack_alert_status_alerts.json | map(attribute='labels') | map(attribute='alertname') | list }}
