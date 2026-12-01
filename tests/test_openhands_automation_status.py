@@ -44,11 +44,17 @@ def test_the_report_hides_secret_fields_and_keeps_the_runs():
         "_openhands_status_events": {"json": {"items": [
             {"kind": "ObservationEvent", "content": "ghp_0123456789abcdefghijABCDEFGHIJ0123"},
         ]}},
-        "_openhands_status_journal": {"stdout_lines": ["POST /api/automation/v1/events/o/vikunja 202", "noise"]},
+        "_openhands_status_journal": {"stdout_lines": [
+            "POST /api/automation/v1/events/o/vikunja 202", "POST /api/conversations HTTP/1.1 422", "noise"]},
+        "_openhands_status_secrets": {"json": {"secrets": [{"name": "GITHUB_TOKEN", "value": "v4lue"}]}},
+        "_openhands_status_key_agent_journal": {"stdout_lines": ["agent: rendered ghs_0123456789abcdefghijABCDEFGHIJ"]},
     }
     msg = {k: templar.template(trust_as_template(v)) for k, v in task["ansible.builtin.debug"]["msg"].items()}
     assert msg["event_sources"] == [{"id": "w1", "source": "vikunja"}]
     assert msg["automation"] == [{"id": "a1", "name": "vikunja-task-to-pr", "enabled": True}]
     assert msg["runs"] == [{"id": "r1", "status": "COMPLETED"}]
-    assert msg["events_journal"] == ["POST /api/automation/v1/events/o/vikunja 202"]
+    assert msg["events_journal"] == ["POST /api/automation/v1/events/o/vikunja 202",
+                                     "POST /api/conversations HTTP/1.1 422"]
+    assert msg["stored_secret_names"] == ["GITHUB_TOKEN"]
+    assert msg["key_agent_journal"] == ["agent: rendered <redacted>"]
     assert msg["conversation_events"] == ['{"kind": "ObservationEvent", "content": "<redacted>"}']
