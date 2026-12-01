@@ -27,3 +27,27 @@
       ansible.builtin.import_role:
         name: vikunja
         tasks_from: task_webhooks.yml
+
+# Forced-failure test for the OpenHands event-delivery alert; runs only with
+# --tags vikunja_openhands_events_probe. The events route accepts only the
+# Vikunja guest's network, so the request is sent from that guest. It carries
+# no signature, so the receiver refuses it, which is the failure the alert counts.
+- name: Send one unsigned delivery to the OpenHands events route
+  hosts: vikunja_group
+  become: true
+  gather_facts: false
+  tags: [never, vikunja_openhands_events_probe]
+  tasks:
+    - name: Post an unsigned task event and expect the receiver to refuse it
+      ansible.builtin.uri:
+        url: "{{ vikunja_task_webhooks[0].target_url }}"
+        method: POST
+        body_format: json
+        body: {event_name: task.updated, data: {task: {id: 0}}}
+        status_code: [400, 401, 403, 422]
+      register: vikunja_openhands_events_probe
+      when: vikunja_task_webhooks | length > 0
+
+    - name: Report the receiver's refusal
+      ansible.builtin.debug:
+        msg: "status {{ vikunja_openhands_events_probe.status | default('skipped: no webhook declared') }}"
