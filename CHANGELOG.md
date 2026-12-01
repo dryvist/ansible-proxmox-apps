@@ -1,5 +1,19 @@
 # Changelog
 
+## [5.100.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.99.0...v5.100.0) (2026-12-01)
+
+
+### Features
+
+* **openhands:** give Vikunja task runs a fresh GitHub installation token ([#4212](https://github.com/dryvist/ansible-proxmox-apps/issues/4212)) ([e68ce3b](https://github.com/dryvist/ansible-proxmox-apps/commit/e68ce3bd7af06ba36ae16f15e06469ba80eb7be4))
+
+
+### Bug Fixes
+
+* **openhands:** read automation prompts from ai-llm-prompts v1.159.7 ([#4216](https://github.com/dryvist/ansible-proxmox-apps/issues/4216)) ([bb9326b](https://github.com/dryvist/ansible-proxmox-apps/commit/bb9326bb14dabf87db93ff99416723239188adf0))
+* **openhands:** show stored secret names and key agent journal in automation status ([#4214](https://github.com/dryvist/ansible-proxmox-apps/issues/4214)) ([9d75a17](https://github.com/dryvist/ansible-proxmox-apps/commit/9d75a17d3f1c80d35f2e8f81e3c0a60dbc28046f))
+* **openhands:** show the newest run's last conversation events in automation status ([#4215](https://github.com/dryvist/ansible-proxmox-apps/issues/4215)) ([54d5211](https://github.com/dryvist/ansible-proxmox-apps/commit/54d5211155572e5dcde77ea3f7e2802eda701686))
+
 ## [5.99.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.98.1...v5.99.0) (2026-11-30)
 
 
