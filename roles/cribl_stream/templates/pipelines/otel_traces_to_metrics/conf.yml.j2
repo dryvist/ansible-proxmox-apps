@@ -30,7 +30,8 @@ functions:
   - id: drop
     filter: >-
       !/(^|,)gen_ai\./.test(Object.keys(__e.attributes || {}).join(',')) &&
-      !(agent_tag_present === true && is_root_span === true)
+      !(agent_tag_present === true && is_root_span === true) &&
+      __e.name !== 'automation.callback.received'
     disabled: false
     conf: {}
   # Flat names avoid treating dotted GenAI attribute names as object paths.
@@ -115,7 +116,33 @@ functions:
         - status
       aggregations:
         - "count().as(agent_runs)"
-  # Discard the original spans after both aggregations have consumed them.
+  # OpenHands automation reports each finished run on one callback span whose
+  # automation.run.status is COMPLETED or FAILED.
+  - id: eval
+    filter: "__e.name === 'automation.callback.received'"
+    disabled: false
+    conf:
+      add:
+        - name: run_status
+          value: "String((__e.attributes || {})['automation.run.status'] || 'unknown')"
+  - id: aggregation
+    filter: >-
+      __e.__otlp && __e.__otlp.type === 'traces' &&
+      __e.name === 'automation.callback.received'
+    disabled: false
+    conf:
+      passthrough: false
+      preserveGroupBys: true
+      metricsMode: true
+      cumulative: false
+      flushOnInputClose: false
+      timeWindow: 10s
+      groupbys:
+        - service_name
+        - run_status
+      aggregations:
+        - "count().as(automation_run_callbacks)"
+  # Discard the original spans after the aggregations have consumed them.
   - id: drop
     filter: "__e.__otlp && __e.__otlp.type === 'traces'"
     disabled: false
