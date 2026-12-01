@@ -1,0 +1,13 @@
+---
+# On-demand recreate of the stack, selected only by the grafana_stack_restart
+# tag. A run stopped before handlers drops its "Restart grafana stack"
+# notification, and the next run sees no file change, so Grafana keeps the old
+# provisioning until something restarts it. Same call as the handler.
+- name: Recreate the grafana stack on request
+  community.docker.docker_compose_v2:
+    project_src: "{{ grafana_stack_data_dir }}"
+    state: present
+    recreate: always
+  timeout: 900
+  async: 900
+  poll: 10

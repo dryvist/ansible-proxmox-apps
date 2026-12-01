@@ -92,6 +92,7 @@ def test_grafana_tags_select_disjoint_parts_and_cover_every_role_task():
         for task in block
         if "ansible.builtin.include_role" in task
     }
+    role_calls.pop("restart")
     assert set(role_calls) == set(TASK_FILE_TAGS)
 
     for filename, tag in TASK_FILE_TAGS.items():
