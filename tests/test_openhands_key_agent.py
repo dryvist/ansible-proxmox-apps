@@ -110,13 +110,25 @@ class OpenHandsKeyAgentRender(unittest.TestCase):
     def test_vikunja_task_credentials_render_only_when_enabled_without_a_restart(self):
         text = AGENT_HCL.read_text(encoding="utf-8")
         block = text.split("{% if openhands_vikunja_task_enabled | bool %}", 1)[1].split("{% endif %}", 1)[0]
-        self.assertNotIn("github-openhands", block)
-        self.assertNotIn(".Data.data.token", block)
         self.assertIn(".Data.data.openhands_webhook_secret", block)
-        self.assertEqual(len(re.findall(r'perms\s*=\s*"0600"', block)), 1)
-        self.assertEqual(len(re.findall(r"error_on_missing_key\s*=\s*true", block)), 1)
-        # No unit reads these files, so a new token restarts nothing.
-        self.assertNotRegex(block, r"command\s*=")
+        self.assertIn("{{ openhands_vikunja_task_github_token_path }}", block)
+        self.assertIn(".Data.token", block)
+        self.assertEqual(len(re.findall(r'perms\s*=\s*"0600"', block)), 3)
+        self.assertEqual(len(re.findall(r"error_on_missing_key\s*=\s*true", block)), 3)
+        # Only the token render runs a command: it stores the token, and restarts nothing.
+        commands = re.findall(r'command\s*=\s*"([^\n]*)"', block)
+        self.assertEqual(len(commands), 1)
+        self.assertIn("-X PUT", commands[0])
+        self.assertIn("/settings/secrets", commands[0])
+        self.assertNotIn("systemctl", commands[0])
+
+    def test_vikunja_task_profile_reads_the_github_token(self):
+        defaults = _load(ROLE / "defaults" / "main.yml")
+        self.assertIn("GITHUB_TOKEN", defaults["_openhands_vikunja_task_secret_names"])
+        self.assertEqual(
+            defaults["openhands_vikunja_task_github_token_path"],
+            "github-openhands/token/openhands-pilot",
+        )
 
     def test_agent_logs_in_from_files_and_keeps_the_secret_id_on_restart(self):
         text = AGENT_HCL.read_text(encoding="utf-8")
