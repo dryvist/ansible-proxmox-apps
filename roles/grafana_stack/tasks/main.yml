@@ -10,3 +10,18 @@
 - name: Include the grafana stack restart and health checks
   ansible.builtin.import_tasks: verify.yml
   tags: [grafana, grafana_stack_deploy]
+
+# A run killed before handlers loses its restart notification, and the next run
+# sees no file change, so Grafana keeps its old provisioning until something
+# restarts it. This tag restarts the stack on request. Play tags reach role
+# tasks, so the `when` keeps it out of a plain `--tags grafana` converge.
+- name: Recreate the grafana stack when the run asks for grafana_stack_restart
+  community.docker.docker_compose_v2:
+    project_src: "{{ grafana_stack_data_dir }}"
+    state: present
+    recreate: always
+  timeout: 900
+  async: 900
+  poll: 10
+  when: "'grafana_stack_restart' in ansible_run_tags"
+  tags: [never, grafana_stack_restart]
