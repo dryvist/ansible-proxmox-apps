@@ -113,14 +113,16 @@ class OpenHandsKeyAgentRender(unittest.TestCase):
         self.assertIn(".Data.data.openhands_webhook_secret", block)
         self.assertIn("{{ openhands_vikunja_task_github_token_path }}", block)
         self.assertIn(".Data.token", block)
-        self.assertEqual(len(re.findall(r'perms\s*=\s*"0600"', block)), 3)
-        self.assertEqual(len(re.findall(r"error_on_missing_key\s*=\s*true", block)), 3)
+        self.assertEqual(len(re.findall(r'perms\s*=\s*"0600"', block)), 2)
+        self.assertEqual(len(re.findall(r"error_on_missing_key\s*=\s*true", block)), 2)
         # Only the token render runs a command: it stores the token, and restarts nothing.
         commands = re.findall(r'command\s*=\s*"([^\n]*)"', block)
         self.assertEqual(len(commands), 1)
         self.assertIn("-X PUT", commands[0])
         self.assertIn("/settings/secrets", commands[0])
         self.assertNotIn("systemctl", commands[0])
+        # The token body is deleted after every store attempt.
+        self.assertIn("rm -f {{ openhands_vikunja_task_github_secret_file }}", commands[0])
 
     def test_vikunja_task_profile_reads_the_github_token(self):
         defaults = _load(ROLE / "defaults" / "main.yml")
