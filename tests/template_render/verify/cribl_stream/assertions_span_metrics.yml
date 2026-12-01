@@ -23,17 +23,21 @@
       - _source.connections[2] == {'output':'phoenix_otlp', 'pipeline':'otel_traces_phoenix'}
       - _cribl_stream_span_metrics.output == 'victoriametrics_rw'
       - _functions | map(attribute='id') | list
-        == ['eval', 'drop', 'drop', 'eval', 'eval', 'eval', 'aggregation', 'aggregation', 'drop']
+        == ['eval', 'drop', 'drop', 'eval', 'eval', 'eval', 'aggregation', 'aggregation',
+        'eval', 'aggregation', 'drop']
       - _functions[0].conf.add | map(attribute='name') | list == ['agent_tag_present', 'is_root_span']
       - "_functions[1].filter == \"!__e.__otlp || __e.__otlp.type !== 'traces'\""
       - >-
         _functions[2].filter
         == "!/(^|,)gen_ai\\./.test(Object.keys(__e.attributes || {}).join(',')) && "
-        ~ "!(agent_tag_present === true && is_root_span === true)"
+        ~ "!(agent_tag_present === true && is_root_span === true) && "
+        ~ "__e.name !== 'automation.callback.received'"
       - _functions[5].conf.add | map(attribute='name') | list
         == ['service_name'] + cribl_stream_otel_run_tags
         + ['system', 'status', 'input_tokens', 'output_tokens', 'duration_seconds']
-      - _functions[8].filter == "__e.__otlp && __e.__otlp.type === 'traces'"
+      - _functions[9].conf.groupbys == ['service_name', 'run_status']
+      - _functions[9].conf.aggregations == ['count().as(automation_run_callbacks)']
+      - _functions[10].filter == "__e.__otlp && __e.__otlp.type === 'traces'"
 
 - name: Assert preserved span metric dimensions and bounded agent run labels
   vars:

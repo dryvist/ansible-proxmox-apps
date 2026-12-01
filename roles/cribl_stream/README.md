@@ -104,7 +104,9 @@ samples into one-minute sums while retaining their metric names. Only spans
 with `gen_ai.*` attributes qualify; labels are `service_name`, `agent`,
 `tier`, `privacy_class`, `model`, `accelerator`, `system`, and `status`.
 `agent_runs` counts root spans with an explicit agent tag and carries `agent`,
-`tier`, and `status` labels. Missing token usage is excluded from token sums.
+`tier`, and `status` labels. `automation_run_callbacks` counts the OpenHands automation
+`automation.callback.received` span, one per finished run, labelled
+`service_name` and `run_status` (`COMPLETED`, `FAILED` or `unknown`). Missing token usage is excluded from token sums.
 Missing or invalid timing is excluded from the histogram while calls still
 count. These are span counts, so nested agent and router spans can represent
 the same inference request.
