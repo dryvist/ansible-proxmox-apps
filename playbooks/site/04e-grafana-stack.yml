@@ -74,6 +74,32 @@
                 - grafana_stack_deploy
           tags:
             - grafana_stack_deploy
+        # Play tags reach this task too, so `never` alone would not keep it out
+        # of a `--tags grafana` converge; the `when` does.
+        - name: Include grafana stack on-demand restart
+          ansible.builtin.include_role:
+            name: grafana_stack
+            tasks_from: restart
+            allow_duplicates: true
+            apply:
+              tags:
+                - grafana_stack_restart
+          when: "'grafana_stack_restart' in ansible_run_tags"
+          tags:
+            - never
+            - grafana_stack_restart
+        - name: Include grafana alerting status report
+          ansible.builtin.include_role:
+            name: grafana_stack
+            tasks_from: alert_status
+            allow_duplicates: true
+            apply:
+              tags:
+                - grafana_alert_status
+          when: "'grafana_alert_status' in ansible_run_tags"
+          tags:
+            - never
+            - grafana_alert_status
       rescue:
         - name: Record isolated failure and continue
           ansible.builtin.include_tasks:
