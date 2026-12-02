@@ -225,6 +225,30 @@
 # Skipped entirely when no Prometheus datasource was provisioned: these
 # dashboards query it, and deploying them without it produces empty panels that
 # look like a data problem rather than a configuration one.
+# The pinned list and datasource uid form one key; a marker on the guest holds the
+# key last applied, so an unchanged list costs one read instead of a download,
+# a rewrite and a restart for every dashboard.
+- name: Compute the community dashboards key
+  ansible.builtin.set_fact:
+    _grafana_stack_community_key: >-
+      {{ {'dashboards': grafana_stack_community_dashboards,
+          'datasource': grafana_stack_community_datasource_uid} | to_json | hash('sha256') }}
+
+- name: Read the applied community dashboards key
+  ansible.builtin.slurp:
+    src: "{{ grafana_stack_data_dir }}/dashboards/.community-dashboards-key"
+  register: _grafana_stack_community_marker
+  failed_when: false
+  check_mode: false
+  when: grafana_stack_prometheus_url | trim | length > 0
+
+- name: Decide whether the community dashboards need fetching
+  ansible.builtin.set_fact:
+    _grafana_stack_community_changed: >-
+      {{ grafana_stack_prometheus_url | trim | length > 0
+         and (_grafana_stack_community_marker.content | default('') | b64decode | trim)
+             != _grafana_stack_community_key }}
+
 - name: Preview pinned community dashboard downloads
   ansible.builtin.stat:
     path: "{{ grafana_stack_data_dir }}/dashboards/{{ item.file }}"
@@ -233,7 +257,7 @@
   loop: "{{ grafana_stack_community_dashboards }}"
   loop_control:
     label: "{{ item.id }} rev{{ item.revision }} -> {{ item.file }}"
-  when: grafana_stack_prometheus_url | trim | length > 0
+  when: _grafana_stack_community_changed | bool
   changed_when: >-
     ansible_check_mode and
     not grafana_stack_community_dashboard_file.stat.exists
@@ -250,7 +274,7 @@
   loop_control:
     label: "{{ item.id }} rev{{ item.revision }} -> {{ item.file }}"
   when:
-    - grafana_stack_prometheus_url | trim | length > 0
+    - _grafana_stack_community_changed | bool
     - not ansible_check_mode
   notify: Restart grafana stack
 
@@ -266,12 +290,21 @@
   loop_control:
     label: "{{ item.file }}"
   when:
-    - grafana_stack_prometheus_url | trim | length > 0
+    - _grafana_stack_community_changed | bool
     - >-
       not ansible_check_mode or
       item.file in (grafana_stack_community_dashboard_file.results | default([])
       | selectattr('stat.exists') | map(attribute='item.file') | list)
   notify: Restart grafana stack
+
+- name: Record the applied community dashboards key
+  ansible.builtin.copy:
+    content: "{{ _grafana_stack_community_key }}"
+    dest: "{{ grafana_stack_data_dir }}/dashboards/.community-dashboards-key"
+    owner: root
+    group: root
+    mode: "0644"
+  when: _grafana_stack_community_changed | bool
 
 - name: Restart grafana stack after provisioning changes
   ansible.builtin.meta: flush_handlers
