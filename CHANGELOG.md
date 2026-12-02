@@ -1,5 +1,25 @@
 # Changelog
 
+## [5.102.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.101.0...v5.102.0) (2026-12-02)
+
+
+### Features
+
+* **grafana_stack:** deploy the OpenHands automation-run alert from grafana-dashboards v1.52.0 ([#4231](https://github.com/dryvist/ansible-proxmox-apps/issues/4231)) ([a508ab7](https://github.com/dryvist/ansible-proxmox-apps/commit/a508ab77bf0ab0364b8c63ca8e946e3bff5b7a31))
+* **openhands:** count automation runs by status from trace spans ([#4230](https://github.com/dryvist/ansible-proxmox-apps/issues/4230)) ([5d1be0a](https://github.com/dryvist/ansible-proxmox-apps/commit/5d1be0a190be88fa5e9dd3dfadd84594b3185e87))
+* **openhands:** show turn-delivery lines in the automation status report ([#4228](https://github.com/dryvist/ansible-proxmox-apps/issues/4228)) ([ec0bbb1](https://github.com/dryvist/ansible-proxmox-apps/commit/ec0bbb13e955790579be5ff6a3268e6ed7c6b2d6))
+
+
+### Bug Fixes
+
+* **grafana_stack:** pin grafana-dashboards v1.52.1 ([#4232](https://github.com/dryvist/ansible-proxmox-apps/issues/4232)) ([dc28625](https://github.com/dryvist/ansible-proxmox-apps/commit/dc286254a16f2f319d55c6fc113eaeeeb82b937d))
+* **grafana_stack:** pin grafana-dashboards v1.52.2 ([#4233](https://github.com/dryvist/ansible-proxmox-apps/issues/4233)) ([1655122](https://github.com/dryvist/ansible-proxmox-apps/commit/1655122a66793b787acbcfe1308fda14d12a4b93))
+
+
+### Performance
+
+* **grafana_stack:** render alerting provisioning on the controller and ship it once ([#4234](https://github.com/dryvist/ansible-proxmox-apps/issues/4234)) ([6a5e8f3](https://github.com/dryvist/ansible-proxmox-apps/commit/6a5e8f3f58232baaa2e9a12b96fa7753a8d561c7))
+
 ## [5.101.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.100.0...v5.101.0) (2026-12-01)
 
 
