@@ -41,6 +41,14 @@
           - "'__expr__' in (_hermes_rules | map(attribute='data.1.datasourceUid') | join(' '))"
           - >-
             (_hermes_rules | map(attribute='data.1.model.type') | reject('equalto', 'threshold') | list) == []
+          # Only the absence rule may alert on missing data; NoData would fire
+          # a DatasourceNoData alert per rule for one missing scrape.
+          - >-
+            (_hermes_rules | selectattr('noDataState', 'equalto', 'Alerting')
+            | map(attribute='uid') | list) == ['hermes-metrics-absent']
+          - >-
+            (_hermes_rules | rejectattr('uid', 'equalto', 'hermes-metrics-absent')
+            | map(attribute='noDataState') | reject('equalto', 'OK') | list) == []
         fail_msg: >-
           rules-hermes.yml.j2 rendered an unexpected rule set:
           {{ _hermes_rules | map(attribute='uid') | list }}
@@ -54,7 +62,7 @@
           - _gateway_down_rule.data[1].model.conditions[0].evaluator.params
             == [1]
           - _gateway_down_rule.for == '5m'
-          - _gateway_down_rule.noDataState == 'NoData'
+          - _gateway_down_rule.noDataState == 'OK'
           - _gateway_down_rule.labels.severity == 'critical'
           - "'count(hermes_gateway_up)' in _metrics_absent_expr"
           - _metrics_absent_rule.data[0].relativeTimeRange.from == 900
