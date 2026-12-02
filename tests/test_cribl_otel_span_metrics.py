@@ -128,14 +128,16 @@ def test_registered_native_aggregation_contract():
     pipeline = render(PIPELINE)
     assert pipeline["output"] == "victoriametrics_rw"
     assert [step["id"] for step in pipeline["functions"]] == [
-        "eval", "drop", "drop", "eval", "eval", "eval", "aggregation", "aggregation", "drop",
+        "eval", "drop", "drop", "eval", "eval", "eval", "aggregation", "aggregation",
+        "eval", "aggregation", "drop",
     ]
     assert [entry["name"] for entry in pipeline["functions"][0]["conf"]["add"]] == [
         "agent_tag_present", "is_root_span",
     ]
     assert pipeline["functions"][2]["filter"] == (
         "!/(^|,)gen_ai\\./.test(Object.keys(__e.attributes || {}).join(',')) && "
-        "!(agent_tag_present === true && is_root_span === true)"
+        "!(agent_tag_present === true && is_root_span === true) && "
+        "__e.name !== 'automation.callback.received'"
     )
     aggregation = pipeline["functions"][6]["conf"]
     assert pipeline["functions"][6]["filter"] == (
@@ -168,13 +170,24 @@ def test_registered_native_aggregation_contract():
         "groupbys": ["agent", "tier", "status"],
         "aggregations": ["count().as(agent_runs)"],
     }
-    assert pipeline["functions"][8]["filter"] == "__e.__otlp && __e.__otlp.type === 'traces'"
+    callback_aggregation = pipeline["functions"][9]
+    assert callback_aggregation["filter"] == (
+        "__e.__otlp && __e.__otlp.type === 'traces' && "
+        "__e.name === 'automation.callback.received'"
+    )
+    assert callback_aggregation["conf"] == {
+        "passthrough": False, "preserveGroupBys": True, "metricsMode": True,
+        "cumulative": False, "flushOnInputClose": False, "timeWindow": "10s",
+        "groupbys": ["service_name", "run_status"],
+        "aggregations": ["count().as(automation_run_callbacks)"],
+    }
+    assert pipeline["functions"][10]["filter"] == "__e.__otlp && __e.__otlp.type === 'traces'"
 
 
 def test_remote_write_has_no_label_filter_or_post_processing_pipeline():
     pipeline = render(PIPELINE)
     assert [step['id'] for step in pipeline['functions'][-3:]] == [
-        'aggregation', 'aggregation', 'drop',
+        'eval', 'aggregation', 'drop',
     ]
     output = outputs(context())['outputs'][pipeline['output']]
     assert output['type'] == 'prometheus'
@@ -233,6 +246,29 @@ def test_tagged_root_without_genai_reaches_agent_run_aggregation():
 
 def test_plain_span_without_genai_or_agent_tag_is_dropped():
     assert evaluate(span(attributes={"http.method": "POST"})) is None
+
+
+@pytest.mark.parametrize(("status", "expected"), [
+    ("FAILED", "FAILED"), ("COMPLETED", "COMPLETED"), (None, "unknown"),
+])
+def test_automation_callback_span_counts_runs_by_status(status, expected):
+    attributes = {"service.name": "openhands-automation"}
+    if status:
+        attributes["automation.run.status"] = status
+    callback = span(name="automation.callback.received", attributes=attributes)
+
+    pipeline = render(PIPELINE)
+    actual = evaluate(callback)
+    assert actual is not None
+    assert filter_matches(actual, pipeline["functions"][8]["filter"])
+    assert filter_matches(actual, aggregation_filter("automation_run_callbacks"))
+    assert not agent_run_aggregation_accepts(actual)
+    assert not filter_matches(actual, aggregation_filter("llm_span_calls"))
+    assert filter_matches(actual, pipeline["functions"][8]["conf"]["add"][0]["value"] + f" === '{expected}'")
+
+
+def test_other_automation_spans_are_dropped():
+    assert evaluate(span(name="automation.run.dispatch", attributes={"automation.run.status": "FAILED"})) is None
 
 
 @pytest.mark.parametrize("snake_case", [False, True])

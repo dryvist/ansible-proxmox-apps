@@ -22,7 +22,7 @@ RELEASE_DASHBOARDS_AND_ALERTING = {
     "Deploy provisioned dashboards from the pinned grafana-dashboards release",
     "Deploy the accelerator and spend alert rules and their critical Slack contact point "
     "from the pinned release",
-    "Render grafana unified-alerting provisioning",
+    "Ship and extract the alerting files in one transfer",
 }
 STACK_DEPLOY = "Deploy the grafana stack via docker compose"
 HEALTH_CHECK = "Verify grafana answers /api/health"

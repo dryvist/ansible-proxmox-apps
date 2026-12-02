@@ -288,6 +288,15 @@ class OpenHandsNoKeyValues(unittest.TestCase):
         self.assertIn('"$$CREDENTIALS_DIRECTORY/openhands-automation-kv-secret"', text)
         self.assertNotIn("Environment=LOCAL_BACKEND_API_KEY", text)
 
+    def test_the_launcher_exports_traces_over_otlp_http_only_when_configured(self):
+        text = UNIT.read_text(encoding="utf-8")
+        self.assertIn("{% if openhands_otel_traces_endpoint | length > 0 %}", text)
+        self.assertIn(
+            "Environment=OTEL_EXPORTER_OTLP_TRACES_ENDPOINT={{ openhands_otel_traces_endpoint }}",
+            text,
+        )
+        self.assertIn("Environment=OTEL_EXPORTER_OTLP_TRACES_PROTOCOL=http/protobuf", text)
+
 
 if __name__ == "__main__":
     unittest.main()
