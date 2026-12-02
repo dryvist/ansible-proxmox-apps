@@ -85,13 +85,14 @@
     mode: "0644"
   notify: Restart grafana stack
 
+# Each remote file task costs one container round trip, so the alerting files
+# render on the controller and ship as one archive only when their content
+# changed, the pattern roles/cribl_stream/tasks/pipelines.yml uses.
 - name: Render grafana unified-alerting provisioning
-  ansible.builtin.template:
-    src: "alerting/{{ item }}.yml.j2"
-    dest: "{{ grafana_stack_data_dir }}/provisioning/alerting/{{ item }}.yml"
-    owner: root
-    group: root
-    mode: "0644"
+  ansible.builtin.set_fact:
+    _grafana_stack_alerting_contents: >-
+      {{ (_grafana_stack_alerting_contents | default({}))
+         | combine({item ~ '.yml': lookup('ansible.builtin.template', 'alerting/' ~ item ~ '.yml.j2')}) }}
   loop:
     - contactpoints
     - notification-policies
@@ -107,7 +108,100 @@
     - rules-workstation
     - rules-pve-quorum
     - rules-hermes
-  notify: Restart grafana stack
+
+- name: Compute the alerting render checksum
+  ansible.builtin.set_fact:
+    _grafana_stack_alerting_checksum: >-
+      {{ (_grafana_stack_alerting_contents | dict2items | sort(attribute='key')
+          | map('to_json') | join('\u0000')) | hash('sha256') }}
+
+- name: Read the applied alerting render checksum
+  ansible.builtin.slurp:
+    src: "{{ grafana_stack_data_dir }}/provisioning/alerting/.rendered-checksum"
+  register: _grafana_stack_alerting_marker
+  failed_when: false
+  check_mode: false
+
+- name: Decide whether the alerting files changed
+  ansible.builtin.set_fact:
+    _grafana_stack_alerting_changed: >-
+      {{ (_grafana_stack_alerting_marker.content | default('') | b64decode | trim)
+         != _grafana_stack_alerting_checksum }}
+
+- name: Stage, ship and record the alerting files
+  when: _grafana_stack_alerting_changed | bool
+  block:
+    - name: Create a controller staging directory for the alerting files
+      ansible.builtin.tempfile:
+        state: directory
+        prefix: grafana-alerting-
+      delegate_to: localhost
+      connection: local
+      check_mode: false
+      become: false
+      vars:
+        ansible_become: false
+      register: _grafana_stack_alerting_staging
+
+    # Writes the exact strings hashed above, so the shipped bytes match the checksum.
+    - name: Write each alerting file on the controller
+      ansible.builtin.copy:
+        content: "{{ item.value }}"
+        dest: "{{ _grafana_stack_alerting_staging.path }}/{{ item.key }}"
+        mode: "0644"
+      delegate_to: localhost
+      connection: local
+      check_mode: false
+      become: false
+      vars:
+        ansible_become: false
+      loop: "{{ _grafana_stack_alerting_contents | dict2items }}"
+      loop_control:
+        label: "{{ item.key }}"
+
+    - name: Archive the alerting files
+      community.general.archive:
+        path: "{{ _grafana_stack_alerting_staging.path }}/"
+        dest: "{{ _grafana_stack_alerting_staging.path }}.tar.gz"
+        format: gz
+        mode: "0644"
+      delegate_to: localhost
+      connection: local
+      check_mode: false
+      become: false
+      vars:
+        ansible_become: false
+
+    - name: Ship and extract the alerting files in one transfer
+      ansible.builtin.unarchive:
+        src: "{{ _grafana_stack_alerting_staging.path }}.tar.gz"
+        dest: "{{ grafana_stack_data_dir }}/provisioning/alerting"
+        owner: root
+        group: root
+      notify: Restart grafana stack
+
+    - name: Record the applied alerting render checksum
+      ansible.builtin.copy:
+        content: "{{ _grafana_stack_alerting_checksum }}"
+        dest: "{{ grafana_stack_data_dir }}/provisioning/alerting/.rendered-checksum"
+        owner: root
+        group: root
+        mode: "0644"
+  always:
+    - name: Remove the controller staging files for the alerting files
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      delegate_to: localhost
+      connection: local
+      check_mode: false
+      become: false
+      vars:
+        ansible_become: false
+      loop:
+        - "{{ _grafana_stack_alerting_staging.path | default('') }}"
+        - "{{ _grafana_stack_alerting_staging.path | default('') }}.tar.gz"
+      when: _grafana_stack_alerting_staging.path is defined
 
 - name: Assert the Grafana OIDC client secret resolved
   ansible.builtin.assert:
