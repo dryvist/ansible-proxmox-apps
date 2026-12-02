@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.102.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.102.0...v5.102.1) (2026-12-02)
+
+
+### Performance
+
+* **grafana_stack:** fetch community dashboards only when their pinned list changes ([#4236](https://github.com/dryvist/ansible-proxmox-apps/issues/4236)) ([06320b4](https://github.com/dryvist/ansible-proxmox-apps/commit/06320b43a9b3f26de33366c147fa5467868923b4))
+
 ## [5.102.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.101.0...v5.102.0) (2026-12-02)
 
 
