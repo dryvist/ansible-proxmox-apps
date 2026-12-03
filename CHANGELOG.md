@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.103.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.102.1...v5.103.0) (2026-12-03)
+
+
+### Features
+
+* **media:** forward extra variables to the media-stack child run ([#4240](https://github.com/dryvist/ansible-proxmox-apps/issues/4240)) ([a15e09d](https://github.com/dryvist/ansible-proxmox-apps/commit/a15e09d8799e03837e2b5ca83fa95f653e36e4de))
+
 ## [5.102.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.102.0...v5.102.1) (2026-12-02)
 
 
