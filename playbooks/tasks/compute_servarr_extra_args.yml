@@ -11,10 +11,15 @@
 # ansible_run_tags is ['all'] when --tags was never passed — neither should
 # be forwarded in that case, since the parent's own unscoped run means the
 # child should be unscoped too.
+#
+# servarr_extra_vars_override (a dict, empty by default) is forwarded as one
+# JSON -e, so a dispatch can pass the child playbook its own variables, such
+# as a scoped credential rotation.
 - name: Compute the --limit/--tags args to forward to the media-stack child
   vars:
     _servarr_limit: "{{ servarr_limit_override | default(ansible_limit) | default('') }}"
     _servarr_tags: "{{ servarr_tags_override | default(ansible_run_tags) | default(['all']) }}"
+    _servarr_extra_vars: "{{ servarr_extra_vars_override | default({}) }}"
   ansible.builtin.set_fact:
     _servarr_extra_args: >-
       {{
@@ -23,4 +28,7 @@
         ~ ' ' ~
         (('--tags ' ~ (_servarr_tags | join(',') | quote))
          if (_servarr_tags != ['all'] and _servarr_tags | length > 0) else '')
+        ~ ' ' ~
+        (('-e ' ~ (_servarr_extra_vars | to_json | quote))
+         if (_servarr_extra_vars | length > 0) else '')
       }}

@@ -37,3 +37,23 @@
         fail_msg: >-
           An unscoped parent run must not forward a --limit/--tags. Got:
           {{ _servarr_extra_args }}
+
+- name: Assert media-stack extra-vars passthrough
+  vars:
+    servarr_limit_override: ""
+    servarr_tags_override: ["all"]
+    servarr_extra_vars_override:
+      media_rotate_credentials: true
+      media_rotate_only: ["unit_a"]
+  block:
+    - name: Compute extra args for the extra-vars fixture
+      ansible.builtin.import_tasks: ../../playbooks/tasks/compute_servarr_extra_args.yml
+
+    - name: Assert the variables were forwarded as one JSON -e
+      ansible.builtin.assert:
+        that:
+          - (_servarr_extra_args | trim).startswith("-e '")
+          - ((_servarr_extra_args | trim)[4:-1] | from_json) == servarr_extra_vars_override
+        fail_msg: >-
+          servarr_extra_vars_override must reach the media-stack child as one
+          JSON -e. Got: {{ _servarr_extra_args }}
