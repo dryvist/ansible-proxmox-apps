@@ -217,6 +217,14 @@ class OpenHandsServiceGate(unittest.TestCase):
         self.assertIs(store["no_log"], True)
         self.assertEqual(store["notify"], "Restart the OpenHands launcher")
 
+    def test_a_key_on_disk_is_never_replaced(self):
+        tasks = _load(SERVICES)
+        read = _task(tasks, "Read the generate-once service secrets")
+        self.assertIn("'file not found' not in", read["failed_when"])
+        self.assertIn("| lower)", read["failed_when"])
+        store = _task(tasks, "Store the generated service secrets")
+        self.assertIs(store["ansible.builtin.copy"]["force"], False)
+
 
 class OpenHandsRouterLLM(unittest.TestCase):
     def test_group_vars_do_not_resolve_the_router_key(self):
