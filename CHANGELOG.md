@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.105.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.104.0...v5.105.0) (2026-12-04)
+
+
+### Features
+
+* **media:** report the child converge's play timings and failures ([#4269](https://github.com/dryvist/ansible-proxmox-apps/issues/4269)) ([3f3a78a](https://github.com/dryvist/ansible-proxmox-apps/commit/3f3a78a75e9b8a66b7e5052c6b1428cafc7051a9))
+
 ## [5.104.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.103.1...v5.104.0) (2026-12-04)
 
 
