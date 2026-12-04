@@ -39,7 +39,7 @@ time, in priority order (first that resolves wins):
    `s3://iac-inventory/ansible_inventory.json` object.
 
 For the canonical resolution order, see the
-[role README](https://github.com/dryvist/homelab-contracts/tree/main/ansible/roles/inventory_resolve).
+[role README](https://github.com/jpe-ansible/homelab-contracts/tree/main/ansible/roles/inventory_resolve).
 
 The resolved document is loaded as `tofu_data` and validated before any play
 runs. It MUST contain at least:
@@ -166,7 +166,7 @@ Deploy Cribl Edge log processor with syslog listeners and Splunk HEC output.
 - Mounts 100GB persistent queue disk at `/opt/cribl/data`
 
 The role is shared with `ansible-proxmox` and ships in the `dryvist.homelab`
-collection from [homelab-contracts](https://github.com/dryvist/homelab-contracts);
+collection from [homelab-contracts](https://github.com/jpe-ansible/homelab-contracts);
 see `ansible/roles/cribl_edge/README.md` there for detailed configuration.
 
 ### cribl_stream

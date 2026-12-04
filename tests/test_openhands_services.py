@@ -217,6 +217,34 @@ class OpenHandsServiceGate(unittest.TestCase):
         self.assertIs(store["no_log"], True)
         self.assertEqual(store["notify"], "Restart the OpenHands launcher")
 
+    def test_a_key_on_disk_is_never_replaced(self):
+        tasks = _load(SERVICES)
+        read = _task(tasks, "Read the generate-once service secrets")
+        self.assertIn("'file not found' not in", read["failed_when"])
+        self.assertIn("| lower)", read["failed_when"])
+        store = _task(tasks, "Store the generated service secrets")
+        self.assertIs(store["ansible.builtin.copy"]["force"], False)
+
+    def test_a_requested_reset_sets_aside_every_store_under_the_key(self):
+        tasks = _load(SERVICES)
+        names = [task.get("name") for task in tasks]
+        reset_name = "Set aside the agent server stores a lost secret key left unreadable, when asked"
+        self.assertLess(names.index(reset_name), names.index("Restart the Agent Canvas launcher before probing it"))
+        reset = _task(tasks, reset_name)
+        self.assertEqual(reset["loop"], ["secrets.json", "settings.json", "profiles", "agent-profiles"])
+        self.assertEqual(reset["ansible.builtin.command"]["removes"], "{{ _home }}/{{ item }}")
+        self.assertEqual(reset["vars"]["_home"], "{{ openhands_state_dir }}/.openhands")
+        self.assertIn(".unreadable-", reset["ansible.builtin.command"]["argv"][-1])
+        for gate in ("openhands_secrets_store_reset | bool", "not ansible_check_mode"):
+            self.assertIn(gate, _condition(reset))
+        self.assertEqual(reset["notify"], "Restart the OpenHands launcher")
+        self.assertIs(_load(ROLE / "defaults" / "main.yml")["openhands_secrets_store_reset"], False)
+        restart = _task(
+            _load(ROLE / "tasks" / "vikunja_task.yml"),
+            "Restart the launcher key agent so it stores GITHUB_TOKEN again after the stores were set aside",
+        )
+        self.assertIn("openhands_stores_set_aside | default({}) is changed", _condition(restart))
+
 
 class OpenHandsRouterLLM(unittest.TestCase):
     def test_group_vars_do_not_resolve_the_router_key(self):
