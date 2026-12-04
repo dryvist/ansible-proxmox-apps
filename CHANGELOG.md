@@ -1,5 +1,15 @@
 # Changelog
 
+## [5.103.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.103.0...v5.103.1) (2026-12-04)
+
+
+### Bug Fixes
+
+* **openhands:** delete retired agent profiles on each converge ([#4256](https://github.com/dryvist/ansible-proxmox-apps/issues/4256)) ([3d010e6](https://github.com/dryvist/ansible-proxmox-apps/commit/3d010e676669733d6c331157749fd8a4d7aa0102))
+* **openhands:** retry the status report's first API call after a restart ([#4254](https://github.com/dryvist/ansible-proxmox-apps/issues/4254)) ([57e54b4](https://github.com/dryvist/ansible-proxmox-apps/commit/57e54b4e1eb6f41cdf549017434cfdd18ee47868))
+* **openhands:** turn off Agent Canvas product telemetry ([#4255](https://github.com/dryvist/ansible-proxmox-apps/issues/4255)) ([7155d2b](https://github.com/dryvist/ansible-proxmox-apps/commit/7155d2b60843bd78c269bf6c749fd4f4c704e100))
+* **status:** remind while a heartbeat alert stays open ([#4250](https://github.com/dryvist/ansible-proxmox-apps/issues/4250)) ([e51d266](https://github.com/dryvist/ansible-proxmox-apps/commit/e51d266bb8ea1231083d699f784511683fbdfa23))
+
 ## [5.103.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.102.1...v5.103.0) (2026-12-03)
 
 
