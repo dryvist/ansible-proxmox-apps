@@ -213,6 +213,24 @@
   loop_control:
     label: "{{ item }}"
 
+- name: Set aside the agent server stores a lost secret key left unreadable, when asked
+  # Every value in them is stored again on this run: the launcher seeds its automation
+  # key on restart, the key agent stores GITHUB_TOKEN, and the role recreates the
+  # profiles and the Vikunja task secrets. The originals stay beside them, renamed.
+  ansible.builtin.command:
+    argv:
+      - mv
+      - --
+      - "{{ _home }}/{{ item }}"
+      - "{{ _home }}/{{ item }}.unreadable-{{ now(utc=true, fmt='%Y%m%dT%H%M%SZ') }}"
+    removes: "{{ _home }}/{{ item }}"
+  loop: [secrets.json, settings.json, profiles, agent-profiles]
+  vars:
+    _home: "{{ openhands_state_dir }}/.openhands"
+  register: openhands_stores_set_aside
+  when: openhands_service_enabled | bool and openhands_secrets_store_reset | bool and not ansible_check_mode
+  notify: Restart the OpenHands launcher
+
 - name: Deploy the launcher key agent
   # Before the launcher unit: the agent runs and writes the key files before the
   # launcher is enabled and started.

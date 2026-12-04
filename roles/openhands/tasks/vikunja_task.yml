@@ -84,6 +84,17 @@
   when: not ansible_check_mode
   no_log: true
 
+- name: Restart the launcher key agent so it stores GITHUB_TOKEN again after the stores were set aside
+  # The agent stores the token each time it renders it, and it renders on start. This is
+  # an explicit task, not a handler: the store write needs the agent server up, and a
+  # handler would run in the flush that restarts the launcher, before it answers.
+  ansible.builtin.systemd_service:
+    name: openhands-secrets-agent.service
+    state: restarted
+  when:
+    - openhands_service_enabled | bool
+    - openhands_stores_set_aside | default({}) is changed
+
 - name: List the automation event sources
   ansible.builtin.uri:
     url: "{{ _openhands_ci_fix_api }}/webhooks"
