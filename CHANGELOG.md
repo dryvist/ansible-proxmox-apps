@@ -1,5 +1,19 @@
 # Changelog
 
+## [5.104.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.103.1...v5.104.0) (2026-12-04)
+
+
+### Features
+
+* **agent:** zcode run j-b94b1a22d7a5d81f ([e2a85e3](https://github.com/dryvist/ansible-proxmox-apps/commit/e2a85e335ead1a998a61e02ac359dd1b76cbd5fc))
+* **openhands:** set aside the agent server stores on request and store every value again ([#4260](https://github.com/dryvist/ansible-proxmox-apps/issues/4260)) ([164d37d](https://github.com/dryvist/ansible-proxmox-apps/commit/164d37d83f9668cf0304b5683f0515b2c8aea7db))
+
+
+### Bug Fixes
+
+* **openhands:** never replace a launcher secret key already on disk ([#4259](https://github.com/dryvist/ansible-proxmox-apps/issues/4259)) ([1e283d3](https://github.com/dryvist/ansible-proxmox-apps/commit/1e283d3225e0434c1a1541a9f5b077c06c616f9b))
+* point homelab-contracts references at jpe-ansible ([#4262](https://github.com/dryvist/ansible-proxmox-apps/issues/4262)) ([e2a85e3](https://github.com/dryvist/ansible-proxmox-apps/commit/e2a85e335ead1a998a61e02ac359dd1b76cbd5fc))
+
 ## [5.103.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.103.0...v5.103.1) (2026-12-04)
 
 
