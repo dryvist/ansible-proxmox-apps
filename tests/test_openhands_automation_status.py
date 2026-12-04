@@ -27,6 +27,12 @@ def test_the_status_tasks_write_nothing():
             assert uri.get("method", "GET") == "GET"
 
 
+def test_the_first_api_call_waits_out_a_restart():
+    first = next(t for t in _tasks("automation_status.yml") if "ansible.builtin.uri" in t)
+    assert first["retries"] >= 30 and first["delay"] >= 10
+    assert first["until"] == f"{first['register']}.status == 200"
+
+
 def test_the_report_hides_secret_fields_and_keeps_the_runs():
     (task,) = [t for t in _tasks("automation_status.yml") if t["name"] == REPORT]
     templar = Templar(loader=DataLoader())
