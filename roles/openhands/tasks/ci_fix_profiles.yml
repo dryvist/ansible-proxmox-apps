@@ -21,6 +21,26 @@
   changed_when: false
   no_log: true
 
+# A name this run uses is kept, so a run that names one of them still works.
+- name: Delete each retired agent profile, then its LLM profile
+  ansible.builtin.uri:
+    url: "{{ _openhands_agent_api }}/{{ item.0 }}/{{ item.1 | urlencode }}"
+    method: DELETE
+    headers:
+      X-Session-API-Key: "{{ _openhands_ci_fix_key.content | b64decode | trim }}"
+    status_code: [200, 204, 404]
+  loop: "{{ ['agent-profiles', 'profiles'] | product(_retired) | list }}"
+  loop_control:
+    label: "{{ item.0 }}/{{ item.1 }}"
+  vars:
+    _retired: >-
+      {{ openhands_profiles_absent | difference([_openhands_ci_fix.profile_public,
+         _openhands_ci_fix.profile_private, openhands_vikunja_task_profile]) }}
+  register: _openhands_profiles_deleted
+  changed_when: _openhands_profiles_deleted.status != 404
+  when: not ansible_check_mode
+  no_log: true
+
 - name: Resolve the configured CI-fix profiles
   ansible.builtin.include_tasks: ci_fix_profile_resolve.yml
   vars:
