@@ -69,7 +69,8 @@ def test_openbao_agent_selects_enterprise_token_path_and_preserves_default_path(
                 "github_runner_enterprise_token_path": "example/enterprise-token"})
     assert 'secret \\"example/org-token\\"' in default_rendered
     assert 'secret \\"example/enterprise-token\\"' in enterprise_rendered
-    assert "{{ .Data.token }}" in enterprise_rendered
+    assert "{{ .Data.data.token }}" in enterprise_rendered
+    assert "{{ .Data.token }}" in default_rendered
 
 
 def test_review_slots_register_review_without_default_labels_or_self_hosted():

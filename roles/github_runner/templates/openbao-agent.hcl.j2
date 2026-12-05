@@ -34,9 +34,12 @@ auto_auth {
 # error_on_missing_key keeps a malformed response loud. A silently empty
 # ACCESS_TOKEN would leave the runners "up" and unable to register, which is
 # the failure mode this whole change exists to remove.
+#
+# The enterprise token is a stored KV v2 secret, so its field sits under
+# .Data.data; the organization token comes from the plugin under .Data.
 {% raw %}
 template {
-  contents             = "ACCESS_TOKEN={{ with secret \"{% endraw %}{{ github_runner_enterprise_token_path if (github_runner_enterprise_name | default('') | length > 0) else github_runner_token_path }}{% raw %}\" }}{{ .Data.token }}{{ end }}\n"
+  contents             = "ACCESS_TOKEN={{ with secret \"{% endraw %}{{ github_runner_enterprise_token_path if (github_runner_enterprise_name | default('') | length > 0) else github_runner_token_path }}{% raw %}\" }}{{ {% endraw %}{{ '.Data.data.token' if (github_runner_enterprise_name | default('') | length > 0) else '.Data.token' }}{% raw %} }}{{ end }}\n"
 {% endraw %}
   destination          = "{{ github_runner_token_env_file }}"
   perms                = "0600"
