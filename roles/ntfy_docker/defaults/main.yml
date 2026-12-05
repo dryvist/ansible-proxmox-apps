@@ -67,10 +67,13 @@ ntfy_docker_inform_topics:
 # see dryvist.homelab.openbao_secrets).
 ntfy_docker_slack_webhooks: "{{ bao_ntfy_secrets | default({}, true) }}"
 
-# Slack text for the all-alerts channel (ntfy-to-slack Go template), so a
-# message there names the topic it came from.
+# Slack text for the all-alerts channel (ntfy-to-slack Go template): topic, title, the message cut to 450
+# characters and the click link, at most 800 characters per post.
 ntfy_docker_slack_alerts_template: >-
-  {% raw %}[{{ .Topic }}] {{ if .Title }}*{{ .Title }}*: {{ end }}{{ .Message }}{% endraw %}
+  {% raw %}{{- printf "[%.40s] " .Topic -}}
+  {{- if .Title -}}{{- printf "*%.150s*: " .Title -}}{{- end -}}
+  {{- printf "%.450s" .Message -}}
+  {{- with .Click -}}{{- printf " <%.120s|Open>" . -}}{{- end -}}{% endraw %}
 
 ntfy_docker_to_slack_version: v3.0.0
 ntfy_docker_to_slack_arch: Linux-x86_64

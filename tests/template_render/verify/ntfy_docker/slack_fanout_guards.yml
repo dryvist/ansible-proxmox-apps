@@ -20,6 +20,11 @@
         that:
           - "'status' in ansible_failed_result.msg"
 
+- name: Load ntfy_docker role defaults for the production alert template
+  ansible.builtin.include_vars:
+    file: ../../../../roles/ntfy_docker/defaults/main.yml
+    name: _ntfy_role_defaults
+
 - name: Render the all-alerts and per-topic env files
   ansible.builtin.template:
     src: "{{ _template_dir }}/ntfy-to-slack.env.j2"
@@ -30,8 +35,7 @@
     - {key: proxmox, value: proxmox}
   vars:
     ntfy_docker_slack_alerts_key: keystone
-    ntfy_docker_slack_alerts_template: >-
-      {% raw %}[{{ .Topic }}] {{ if .Title }}*{{ .Title }}*: {{ end }}{{ .Message }}{% endraw %}
+    ntfy_docker_slack_alerts_template: "{{ _ntfy_role_defaults.ntfy_docker_slack_alerts_template }}"
     ntfy_docker_slack_webhooks:
       keystone: https://hooks.example.test/all
       proxmox: https://hooks.example.test/proxmox
@@ -44,7 +48,11 @@
     that:
       - "'NTFY_TOPIC=proxmox' in _all_env"
       - "'SLACK_WEBHOOK_URL=https://hooks.example.test/all' in _all_env"
-      - "'.Topic }}] ' in _all_env"
+      - "'printf \"[%.40s] \" .Topic' in _all_env"
+      - "'printf \"*%.150s*: \" .Title' in _all_env"
+      - "'printf \"%.450s\" .Message' in _all_env"
+      - "'printf \" <%.120s|Open>\" .' in _all_env"
+      - "40 + 3 + 150 + 4 + 450 + 128 <= 800"
       - "'SLACK_WEBHOOK_URL=https://hooks.example.test/proxmox' in _topic_env"
       - "'POST_PROCESS_TEMPLATE' not in _topic_env"
 
