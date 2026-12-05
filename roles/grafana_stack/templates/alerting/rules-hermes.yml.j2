@@ -14,13 +14,13 @@
 ## delivered, silent, undeliverable and failed, and only "failed" is a
 ## failure — silent and undeliverable are expected, handled outcomes.
 ##
-## Absence vs. value: hermes-gateway-down uses noDataState NoData, so a
-## vanished hermes_gateway_up series stays quiet there; hermes-metrics-absent
-## is the rule that alerts on absence, via noDataState Alerting on
-## count(hermes_gateway_up) with a 15-minute lookback and a 15-minute for.
-## hermes-cron-scheduler-stalled uses noDataState OK so a missing heartbeat
-## does not duplicate the metrics-absent notification. The remaining rules
-## read live values and use noDataState NoData as well.
+## Absence vs. value: hermes-metrics-absent is the one rule that alerts on
+## absence, via noDataState Alerting on count(hermes_gateway_up) with a
+## 15-minute lookback and a 15-minute for. Every other rule reads live values
+## and uses noDataState OK, so a vanished series does not duplicate the
+## metrics-absent notification. Grafana's NoData state is not quiet: it fires
+## a separate DatasourceNoData alert per rule, which turned one missing
+## series into several critical posts.
 ##
 ## hermes_cron_store_skipped_runs carries no _total suffix, so the exporter
 ## ships it as a gauge rather than a counter: the skipped-runs rule takes
@@ -54,7 +54,7 @@ groups:
                 - evaluator: {type: lt, params: [1]}
               refId: B
         for: 5m
-        noDataState: NoData
+        noDataState: OK
         execErrState: Error
         labels: {severity: critical}
         annotations:
@@ -142,7 +142,7 @@ groups:
                 - evaluator: {type: lt, params: [1]}
               refId: B
         for: 5m
-        noDataState: NoData
+        noDataState: OK
         execErrState: Error
         labels: {severity: critical}
         annotations:
@@ -172,7 +172,7 @@ groups:
                 - evaluator: {type: gt, params: [0]}
               refId: B
         for: 30m
-        noDataState: NoData
+        noDataState: OK
         execErrState: Error
         labels: {severity: warning}
         annotations:
@@ -202,7 +202,7 @@ groups:
                 - evaluator: {type: gt, params: [{{ grafana_stack_alert_hermes_max_last_success_age_seconds }}]}
               refId: B
         for: 15m
-        noDataState: NoData
+        noDataState: OK
         execErrState: Error
         labels: {severity: warning}
         annotations:
@@ -232,7 +232,7 @@ groups:
               conditions:
                 - evaluator: {type: gt, params: [0]}
               refId: B
-        noDataState: NoData
+        noDataState: OK
         execErrState: Error
         labels: {severity: warning}
         annotations:
@@ -261,7 +261,7 @@ groups:
                 - evaluator: {type: gt, params: [0]}
               refId: B
         for: 15m
-        noDataState: NoData
+        noDataState: OK
         execErrState: Error
         labels: {severity: warning}
         annotations:
@@ -291,7 +291,7 @@ groups:
                 - evaluator: {type: gt, params: [0]}
               refId: B
         for: 10m
-        noDataState: NoData
+        noDataState: OK
         execErrState: Error
         labels: {severity: warning}
         annotations:
