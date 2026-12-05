@@ -12,6 +12,15 @@
       && repository.private == `PRIVATE`
       && contains({{ _openhands_ci_fix.owners | to_json | replace('"', "'") }}, repository.owner.login)
 
+# The CI-fix prompt lives in the prompt catalog; a prompt already in the fact is kept.
+- name: Read the CI-fix prompt from the pinned prompt catalog
+  ansible.builtin.set_fact:
+    _openhands_ci_fix_prompt: >-
+      {{ lookup('ansible.builtin.url', openhands_prompt_catalog_base ~ '/' ~ openhands_ci_fix_prompt_file,
+                split_lines=false)
+         | regex_replace('(?s)^---\n.*?\n---\n+', '') }}
+  when: _openhands_ci_fix_prompt is not defined
+
 - name: Build the CI-fix automation request bodies
   vars:
     _ids: "{{ _openhands_ci_fix_profile_ids }}"
@@ -26,7 +35,7 @@
       enabled: false
       timeout: 3600
       tags: [ci-fix]
-      prompt: "{{ openhands_ci_fix_prompt }}"
+      prompt: "{{ _openhands_ci_fix_prompt }}"
   ansible.builtin.set_fact:
     _openhands_ci_fix_bodies:
       - >-

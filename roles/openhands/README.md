@@ -101,7 +101,8 @@ or updates two event automations, `ci-fix-public` and `ci-fix-private`, through
 the automation service API. `openhands_ci_fix_event_automations_enabled: false` leaves both out and
 loads only the scheduled automations. A create the service refuses fails the run with the service's own reason. They react to failed `CI Gate` runs on pull
 requests (`openhands_ci_fix_gate_workflows`) from event source
-`openhands_ci_fix_event_source`, and they are created disabled.
+`openhands_ci_fix_event_source`, and they are created disabled. Their prompt text
+is read on the controller from the catalog file `openhands_ci_fix_prompt_file`.
 
 The converge environment supplies `OPENHANDS_CI_FIX_CONFIG`, a JSON object with
 `owners` (repository owners), `profile_public` and `profile_private` (agent
@@ -122,8 +123,8 @@ The same load also creates each entry of `openhands_scheduled_automations` as a
 cron automation (UTC) on the agent profile its `profile` key names. The default
 entry, `repo-fit-audit`, runs Monday 05:23 UTC. It audits one public repository
 of the configured owners per week, read-only, and ends with its findings. Each
-prompt is read on the controller from the prompt catalog at
-`openhands_prompt_catalog_commit` (Renovate bumps it); the role appends the
+prompt is read on the controller from the prompt catalog at the floating major
+reference `openhands_prompt_catalog_ref`; the role appends the
 owners as its last line.
 
 Automations match by name. Only the prompt, profile, timeout, tags and trigger
