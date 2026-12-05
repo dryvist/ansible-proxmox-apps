@@ -1,6 +1,8 @@
 ---
 # Hermes cron outcomes -> hermes_cron_run_outcome{agent,job,outcome}: one sample per run outcome,
 # stamped with the log line's own time (the syslog _time), so count_over_time counts runs.
+# The same parsed stream adds model calls/latency, Hindsight failures and cron delivery
+# suppressions as native Aggregations metrics, grouped by the existing agent label.
 # agent is host/profile. The only in-band profile evidence is the per-run task-scoped
 # workdir line: it publishes hermes_cron_job_profile{agent,job,profile} keyed by the same
 # job label the outcome series carries, so profiles can be joined to their runs. Run-outcome
@@ -72,6 +74,20 @@ functions:
             /^Job '[0-9a-f]{12}': (?:Cron job has nothing to run: |no_agent=True requires a script — )/.test(hermes_message) ||
             /^Job '[^']+' \(ID: [0-9a-f]{12}\): (?:BLOCKED by pre-dispatch config validation|blocked by prompt-injection scanner) — /.test(hermes_message) ||
             /^Cron job '[^']+': assembled prompt blocked by injection scanner — /.test(hermes_message) ? 'failed' : ''
+        - name: hermes_model_call_fields
+          value: >-
+            (/^(?:goal judge: )?API call(?: #\d+:)? model=(\S+) latency=(\d+(?:\.\d+)?)s(?:\s|$)/.exec(hermes_message) || [])
+        - name: model
+          value: hermes_model_call_fields[1] || ''
+        - name: hermes_latency_seconds
+          value: >-
+            hermes_model_call_fields.length === 3 ? Number(hermes_model_call_fields[2]) : undefined
+        - name: operation
+          value: >-
+            ((/^Hindsight (recall|retain) failed: /.exec(hermes_message) || [])[1]) || ''
+        - name: hermes_markup_job
+          value: >-
+            ((/^Job '([^']+)': final response contained unparsed tool-call markup — delivery suppressed$/.exec(hermes_message) || [])[1]) || ''
   - id: eval
     filter: "true"
     disabled: false
@@ -79,18 +95,26 @@ functions:
       add:
         - name: hermes_metric_event
           value: >-
+            hermes_model_call_fields.length === 3 ? 'model_call' :
+            operation ? 'hindsight_failure' :
+            hermes_markup_job ? 'delivery_suppressed' :
             profile ? 'profile' :
             /^Running job '[^']+' \(ID: [0-9a-f]{12}\)$/.test(hermes_message) ? 'start' :
             outcome ? 'outcome' : ''
         - name: job
           value: >-
-            outcome === 'failed' ? (job_name || job_id) : job_id
+            outcome === 'failed' ? (job_name || job_id) : (job_id || hermes_markup_job)
         - name: hermes_info_value
           value: "1"
   # The journal repeats file lines (WARNING and above), so only the file copies count; Suppress then folds the
   # second file copy that errors.log adds. One forwarder connection per host keeps both copies on one worker.
   - id: drop
-    filter: "(hermes_metric_event !== 'start' && hermes_metric_event !== 'outcome' && hermes_metric_event !== 'profile') || (hermes_source !== 'hermes-file' && !/^hermes-profile/.test(hermes_source))"
+    filter: >-
+      (hermes_metric_event !== 'start' && hermes_metric_event !== 'outcome' &&
+      hermes_metric_event !== 'profile' && hermes_metric_event !== 'model_call' &&
+      hermes_metric_event !== 'hindsight_failure' &&
+      hermes_metric_event !== 'delivery_suppressed') ||
+      (hermes_source !== 'hermes-file' && !/^hermes-profile/.test(hermes_source))
     disabled: false
     conf: {}
   - id: suppress
@@ -146,3 +170,55 @@ functions:
         - agent
         - job
         - profile
+  # Native Aggregations emits cumulative counters and a histogram in metrics
+  # mode. Keep the 10 s window and histogram buckets aligned with the existing
+  # OTel-to-VictoriaMetrics pipeline.
+  - id: aggregation
+    filter: "hermes_metric_event === 'model_call'"
+    disabled: false
+    conf:
+      passthrough: false
+      preserveGroupBys: true
+      metricsMode: true
+      cumulative: true
+      flushOnInputClose: false
+      timeWindow: 10s
+      groupbys:
+        - agent
+        - model
+      aggregations:
+        - "count().as(hermes_model_calls_total)"
+        - >-
+          histogram(hermes_latency_seconds, [0.05,0.1,0.25,0.5,1,2.5,5,10,30,60,120])
+          .where(Number.isFinite(hermes_latency_seconds) && hermes_latency_seconds >= 0)
+          .as(hermes_model_call_latency_seconds)
+  - id: aggregation
+    filter: "hermes_metric_event === 'hindsight_failure'"
+    disabled: false
+    conf:
+      passthrough: false
+      preserveGroupBys: true
+      metricsMode: true
+      cumulative: true
+      flushOnInputClose: false
+      timeWindow: 10s
+      groupbys:
+        - agent
+        - operation
+      aggregations:
+        - "count().as(hermes_hindsight_failures_total)"
+  - id: aggregation
+    filter: "hermes_metric_event === 'delivery_suppressed'"
+    disabled: false
+    conf:
+      passthrough: false
+      preserveGroupBys: true
+      metricsMode: true
+      cumulative: true
+      flushOnInputClose: false
+      timeWindow: 10s
+      groupbys:
+        - agent
+        - job
+      aggregations:
+        - "count().as(hermes_cron_delivery_suppressed_total)"
