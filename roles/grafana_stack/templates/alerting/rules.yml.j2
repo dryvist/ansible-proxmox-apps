@@ -14,19 +14,15 @@
 ##   - infra-targets-down    READY  — `up` exists for every job prometheus.yml
 ##                                    actually renders today: prometheus,
 ##                                    blackbox_<module>, traefik, llm_router,
-##                                    hindsight, agentgateway. There is NO
-##                                    node/PVE scrape job yet — a per-PVE-node
-##                                    up/down rule is not written here rather
-##                                    than invented against a job label that
-##                                    does not exist. See rules-hindsight.yml.j2
-##                                    for the Hindsight-specific replica-count
-##                                    rule and its DORMANT-alert notes.
+##                                    hindsight, agentgateway and the node
+##                                    exporter jobs. See rules-hindsight.yml.j2
+##                                    for the Hindsight replica-count rule.
 ##   - wan-latency-high      READY  — probe_duration_seconds{job="blackbox_icmp"}
 ##                                    is scraped today.
 ##   - disk-usage-*          READY  — node_filesystem_avail_bytes /
 ##                                    node_filesystem_size_bytes are scraped
 ##                                    under both PVE and guest exporter jobs
-##                                    (inventory/group_vars/prometheus_group.yml).
+##                                    (inventory/group_vars/prometheus_group/60-scrape-configs.yml).
 ##   - secret-rotation-overdue DORMANT — depends on a node_exporter textfile
 ##                                     collector metric from the secret-age
 ##                                     auditor, a package not yet in develop.
@@ -178,9 +174,7 @@ groups:
                 - evaluator: {type: gt, params: [{{ disk.pct }}]}
               refId: B
         for: 15m
-{% if disk.uid == 'disk-usage-critical' %}
         keepFiringFor: 15m
-{% endif %}
         noDataState: OK
         execErrState: Error
         labels: {severity: {{ disk.severity }}}
