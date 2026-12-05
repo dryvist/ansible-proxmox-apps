@@ -20,3 +20,59 @@ github_runner_review_slots: 3
 # 7-day peaks: a review slot 1.4 GiB, a pooled slot 2.9 GiB.
 github_runner_cpu_limit: "0.85"
 github_runner_memory_limit: "3520m"
+
+# Review and general sets together request at most 48 GiB at their maximums
+# (27 + 21); the heavy set runs one pod and is admitted by the scheduler only
+# when memory is free. The idle floor requests 12 GiB (4 review pods and 2
+# general pods).
+github_runner_arc_scale_sets:
+  - name: arc-review-public
+    release_name: arc-review-public
+    group: runners-public
+    labels: Linux,X64,terraform,terrakube,review
+    min_runners: 2
+    max_runners: 12
+    cpu_request: "250m"
+    memory_request: "1536Mi"
+    cpu_limit: "1"
+    memory_limit: "2Gi"
+  - name: arc-review-private
+    release_name: arc-review-private
+    group: runners-private
+    labels: Linux,X64,terraform,terrakube,review
+    min_runners: 2
+    max_runners: 6
+    cpu_request: "250m"
+    memory_request: "1536Mi"
+    cpu_limit: "1"
+    memory_limit: "2Gi"
+  - name: arc-general-public
+    release_name: arc-general-public
+    group: runners-public
+    labels: self-hosted,Linux,X64,terraform,terrakube,proxmox
+    min_runners: 1
+    max_runners: 5
+    cpu_request: "500m"
+    memory_request: "3Gi"
+    cpu_limit: "2"
+    memory_limit: "3584Mi"
+  - name: arc-general-private
+    release_name: arc-general-private
+    group: runners-private
+    labels: self-hosted,Linux,X64,terraform,terrakube,proxmox
+    min_runners: 1
+    max_runners: 2
+    cpu_request: "500m"
+    memory_request: "3Gi"
+    cpu_limit: "2"
+    memory_limit: "3584Mi"
+  - name: arc-heavy-public
+    release_name: arc-heavy-public
+    group: runners-public
+    labels: self-hosted,Linux,X64,heavy
+    min_runners: 0
+    max_runners: 1
+    cpu_request: "2"
+    memory_request: "8Gi"
+    cpu_limit: "8"
+    memory_limit: "24Gi"
