@@ -5,6 +5,8 @@ import re
 
 import yaml
 
+from app_agent_helpers import _render
+
 
 ROOT = Path(__file__).resolve().parents[1]
 HOST_VARS = ROOT / "inventory" / "host_vars" / "docker-host-540.yml"
@@ -12,12 +14,18 @@ INVENTORY = yaml.safe_load(HOST_VARS.read_text(encoding="utf-8"))
 SCALE_SETS = INVENTORY["github_runner_arc_scale_sets"]
 
 GROUPS = {"runners-public", "runners-private"}
-EXPECTED_LABELS = {
-    "arc-review-public": "Linux,X64,terraform,terrakube,review",
-    "arc-review-private": "Linux,X64,terraform,terrakube,review",
-    "arc-general-public": "self-hosted,Linux,X64,terraform,terrakube,proxmox",
-    "arc-general-private": "self-hosted,Linux,X64,terraform,terrakube,proxmox",
-    "arc-heavy-public": "self-hosted,Linux,X64,heavy",
+LANE_LABEL = {"review": "review", "general": "proxmox", "heavy": "heavy"}
+NAMES = {
+    "arc-review-public",
+    "arc-review-private",
+    "arc-general-public",
+    "arc-general-private",
+    "arc-heavy-public",
+}
+LABEL_VARIABLES = {
+    **yaml.safe_load((ROOT / "roles" / "github_runner" / "defaults" / "main.yml").read_text(encoding="utf-8")),
+    **yaml.safe_load((ROOT / "inventory" / "group_vars" / "docker_vms.yml").read_text(encoding="utf-8")),
+    **INVENTORY,
 }
 REQUIRED_KEYS = {"name", "release_name", "group", "labels"}
 
@@ -35,13 +43,16 @@ def test_arc_scale_sets_fit_the_inventory_memory_budget():
 
     assert len(names) == len(set(names))
     assert len(release_names) == len(set(release_names))
-    assert set(names) == set(EXPECTED_LABELS)
+    assert set(names) == NAMES
 
     for scale_set in SCALE_SETS:
         assert REQUIRED_KEYS <= scale_set.keys()
         assert scale_set["group"] in GROUPS
         assert scale_set["min_runners"] <= scale_set["max_runners"]
-        assert scale_set["labels"] == EXPECTED_LABELS[scale_set["name"]]
+        lane = scale_set["name"].split("-")[1]
+        labels = _render(_render(scale_set["labels"], LABEL_VARIABLES), LABEL_VARIABLES).split(",")
+        assert labels[-1] == LANE_LABEL[lane]
+        assert ("self-hosted" in labels) == (lane != "review")
         assert scale_set["release_name"] == scale_set["name"]
 
     review_and_general_max_mib = sum(

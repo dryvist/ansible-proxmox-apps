@@ -25,51 +25,52 @@ github_runner_memory_limit: "3520m"
 # (27 + 21); the heavy set runs one pod and is admitted by the scheduler only
 # when memory is free. The idle floor requests 12 GiB (4 review pods and 2
 # general pods).
+# One label string per lane, built from the labels the static slots carry.
+github_runner_arc_review_labels: >-
+  {{ (github_runner_labels_common.split(',') | reject('equalto', 'self-hosted')
+      | list + ['review']) | join(',') }}
+github_runner_arc_general_labels: "{{ github_runner_labels_common }},{{ github_runner_labels_pool }}"
+github_runner_arc_heavy_labels: "{{ github_runner_labels_common }},{{ github_runner_heavy_pool_label }}"
+# Labels and pod size of each lane, shared by its public and private set.
+github_runner_arc_review_lane: &arc_review
+  labels: "{{ github_runner_arc_review_labels }}"
+  min_runners: 2
+  cpu_request: "250m"
+  memory_request: "1536Mi"
+  cpu_limit: "1"
+  memory_limit: "2Gi"
+github_runner_arc_general_lane: &arc_general
+  labels: "{{ github_runner_arc_general_labels }}"
+  min_runners: 1
+  cpu_request: "500m"
+  memory_request: "3Gi"
+  cpu_limit: "2"
+  memory_limit: "3584Mi"
 github_runner_arc_scale_sets:
-  - name: arc-review-public
-    release_name: arc-review-public
+  - <<: *arc_review
+    name: &arc_review_public arc-review-public
+    release_name: *arc_review_public
     group: runners-public
-    labels: Linux,X64,terraform,terrakube,review
-    min_runners: 2
     max_runners: 12
-    cpu_request: "250m"
-    memory_request: "1536Mi"
-    cpu_limit: "1"
-    memory_limit: "2Gi"
-  - name: arc-review-private
-    release_name: arc-review-private
+  - <<: *arc_review
+    name: &arc_review_private arc-review-private
+    release_name: *arc_review_private
     group: runners-private
-    labels: Linux,X64,terraform,terrakube,review
-    min_runners: 2
     max_runners: 6
-    cpu_request: "250m"
-    memory_request: "1536Mi"
-    cpu_limit: "1"
-    memory_limit: "2Gi"
-  - name: arc-general-public
-    release_name: arc-general-public
+  - <<: *arc_general
+    name: &arc_general_public arc-general-public
+    release_name: *arc_general_public
     group: runners-public
-    labels: self-hosted,Linux,X64,terraform,terrakube,proxmox
-    min_runners: 1
     max_runners: 5
-    cpu_request: "500m"
-    memory_request: "3Gi"
-    cpu_limit: "2"
-    memory_limit: "3584Mi"
-  - name: arc-general-private
-    release_name: arc-general-private
+  - <<: *arc_general
+    name: &arc_general_private arc-general-private
+    release_name: *arc_general_private
     group: runners-private
-    labels: self-hosted,Linux,X64,terraform,terrakube,proxmox
-    min_runners: 1
     max_runners: 2
-    cpu_request: "500m"
-    memory_request: "3Gi"
-    cpu_limit: "2"
-    memory_limit: "3584Mi"
-  - name: arc-heavy-public
-    release_name: arc-heavy-public
+  - name: &arc_heavy_public arc-heavy-public
+    release_name: *arc_heavy_public
     group: runners-public
-    labels: self-hosted,Linux,X64,heavy
+    labels: "{{ github_runner_arc_heavy_labels }}"
     min_runners: 0
     max_runners: 1
     cpu_request: "2"
