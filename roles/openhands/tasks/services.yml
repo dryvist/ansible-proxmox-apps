@@ -50,6 +50,15 @@
   failed_when: false
   check_mode: false
 
+- name: Write the uv constraints for the services' dependencies
+  ansible.builtin.copy:
+    content: "{{ (openhands_uv_constraints + ['']) | join('\n') }}"
+    dest: "{{ openhands_uv_constraints_file }}"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart the OpenHands launcher
+
 - name: Install the agent server and automation through the PyPI cache
   ansible.builtin.command:
     argv:
@@ -65,6 +74,7 @@
     # The cache fetches a project from upstream on its first request, which can
     # outlast uv's 30-second default.
     UV_HTTP_TIMEOUT: "{{ openhands_uv_http_timeout }}"
+    UV_CONSTRAINT: "{{ openhands_uv_constraints_file }}"
   vars:
     _openhands_installed_versions: >-
       {{ dict(
