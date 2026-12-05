@@ -1,5 +1,22 @@
 # Changelog
 
+## [5.106.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.105.0...v5.106.0) (2026-12-05)
+
+
+### Features
+
+* **agent:** qwen-code run j-eb47780fadab1875 ([5549b86](https://github.com/dryvist/ansible-proxmox-apps/commit/5549b8699016f92c8c347be901acabcaac7ec862))
+* **status-post:** report GPU utilization over the last hour with busy slots ([#4289](https://github.com/dryvist/ansible-proxmox-apps/issues/4289)) ([5549b86](https://github.com/dryvist/ansible-proxmox-apps/commit/5549b8699016f92c8c347be901acabcaac7ec862))
+
+
+### Bug Fixes
+
+* **deps:** update dependency jpe-ansible/homelab-contracts to v5.85.3 ([#4274](https://github.com/dryvist/ansible-proxmox-apps/issues/4274)) ([9b67d6f](https://github.com/dryvist/ansible-proxmox-apps/commit/9b67d6fdc01794277042e6f5de76f5eaaab16f2b))
+* **grafana:** evaluate Hermes alert rules against VictoriaMetrics ([#4276](https://github.com/dryvist/ansible-proxmox-apps/issues/4276)) ([03e94d3](https://github.com/dryvist/ansible-proxmox-apps/commit/03e94d3d1b3d25678cd90b56a020ae2bccc52bd2))
+* **grafana:** stop critical alert flapping and duplicate Hermes pages ([#4279](https://github.com/dryvist/ansible-proxmox-apps/issues/4279)) ([6eaa145](https://github.com/dryvist/ansible-proxmox-apps/commit/6eaa14582c3f4236fb540b87128a91bb8e4a2ab5))
+* **ntfy:** cap Slack fan-out posts at 800 characters ([#4278](https://github.com/dryvist/ansible-proxmox-apps/issues/4278)) ([366bdef](https://github.com/dryvist/ansible-proxmox-apps/commit/366bdef2248cfa0562c5cf74e4f9f9e2b12cd481))
+* **openhands:** hold cryptography below 51 for the OpenHands services ([#4281](https://github.com/dryvist/ansible-proxmox-apps/issues/4281)) ([422ee3a](https://github.com/dryvist/ansible-proxmox-apps/commit/422ee3ae44784530d9fcd6918f0c754115d0eb8f))
+
 ## [5.105.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.104.0...v5.105.0) (2026-12-04)
 
 
