@@ -37,7 +37,8 @@
           - (_hermes_rules | map(attribute='labels.severity') | reject('in', ['critical', 'warning']) | list) == []
           - _hermes_rules | map(attribute='annotations.summary')
             | select('search', 'Hermes cron output channel') | list | length == 9
-          - "'prometheus' in (_hermes_rules | map(attribute='data.0.datasourceUid') | join(' '))"
+          - "'victoriametrics' in (_hermes_rules | map(attribute='data.0.datasourceUid') | join(' '))"
+          - "'prometheus' not in (_hermes_rules | map(attribute='data.0.datasourceUid') | join(' '))"
           - "'__expr__' in (_hermes_rules | map(attribute='data.1.datasourceUid') | join(' '))"
           - >-
             (_hermes_rules | map(attribute='data.1.model.type') | reject('equalto', 'threshold') | list) == []
@@ -144,7 +145,16 @@
       vars:
         grafana_stack_prometheus_url: ""
 
-    - name: Assert the no-datasource render contains no Hermes alert groups
+    - name: Assert the Hermes rules render without an infrastructure Prometheus datasource
       ansible.builtin.assert:
         that:
-          - _hermes_alert_document_no_prom.groups | default([], true) | length == 0
+          - _hermes_alert_document_no_prom.groups | map(attribute='name') | list == ['hermes-agent']
+          - _hermes_alert_document_no_prom.groups[0].rules | length == 9
+          - >-
+            'victoriametrics' in
+            (_hermes_alert_document_no_prom.groups[0].rules
+             | map(attribute='data.0.datasourceUid') | join(' '))
+          - >-
+            'prometheus' not in
+            (_hermes_alert_document_no_prom.groups[0].rules
+             | map(attribute='data.0.datasourceUid') | join(' '))

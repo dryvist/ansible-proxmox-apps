@@ -2,8 +2,9 @@
 ## Grafana unified-alerting file provisioning: Hermes Agent alert rules
 ## (cron scheduler and Slack gateway).
 ## Split out of rules.yml.j2 to keep that file under its token budget
-## (.token-limits.yaml) — same "prometheus" datasource and gating condition,
-## just a separate rule group in the same alert folder.
+## (.token-limits.yaml) — a separate rule group in the same alert folder.
+## Hermes gateway/cron metrics are OTLP-fed to the always-provisioned
+## VictoriaMetrics datasource (`victoriametrics`), not optional infra Prometheus.
 ##
 ## Metric sources: the gateway exports hermes_gateway_up,
 ## hermes_gateway_restart_requested, hermes_cron_scheduler_*,
@@ -25,7 +26,6 @@
 apiVersion: 1
 
 groups:
-{% if grafana_stack_prometheus_url | trim | length > 0 %}
   - orgId: 1
     name: hermes-agent
     folder: {{ grafana_stack_alert_folder }}
@@ -37,7 +37,7 @@ groups:
         data:
           - refId: A
             relativeTimeRange: {from: 300, to: 0}
-            datasourceUid: prometheus
+            datasourceUid: victoriametrics
             model:
               expr: min(hermes_gateway_up)
               instant: true
@@ -67,7 +67,7 @@ groups:
         data:
           - refId: A
             relativeTimeRange: {from: 900, to: 0}
-            datasourceUid: prometheus
+            datasourceUid: victoriametrics
             model:
               expr: count(hermes_gateway_up)
               instant: true
@@ -97,7 +97,7 @@ groups:
         data:
           - refId: A
             relativeTimeRange: {from: 300, to: 0}
-            datasourceUid: prometheus
+            datasourceUid: victoriametrics
             model:
               expr: max(hermes_cron_scheduler_heartbeat_age_seconds)
               instant: true
@@ -128,7 +128,7 @@ groups:
         data:
           - refId: A
             relativeTimeRange: {from: 300, to: 0}
-            datasourceUid: prometheus
+            datasourceUid: victoriametrics
             model:
               expr: min(hermes_cron_store_writable)
               instant: true
@@ -158,7 +158,7 @@ groups:
         data:
           - refId: A
             relativeTimeRange: {from: 300, to: 0}
-            datasourceUid: prometheus
+            datasourceUid: victoriametrics
             model:
               expr: max(hermes_cron_jobs_overdue)
               instant: true
@@ -188,7 +188,7 @@ groups:
         data:
           - refId: A
             relativeTimeRange: {from: 300, to: 0}
-            datasourceUid: prometheus
+            datasourceUid: victoriametrics
             model:
               expr: max(hermes_cron_scheduler_last_success_age_seconds)
               instant: true
@@ -219,7 +219,7 @@ groups:
         data:
           - refId: A
             relativeTimeRange: {from: 3600, to: 0}
-            datasourceUid: prometheus
+            datasourceUid: victoriametrics
             model:
               expr: max(delta(hermes_cron_store_skipped_runs[1h]))
               instant: true
@@ -247,7 +247,7 @@ groups:
         data:
           - refId: A
             relativeTimeRange: {from: 300, to: 0}
-            datasourceUid: prometheus
+            datasourceUid: victoriametrics
             model:
               expr: max(hermes_gateway_restart_requested)
               instant: true
@@ -277,7 +277,7 @@ groups:
         data:
           - refId: A
             relativeTimeRange: {from: 300, to: 0}
-            datasourceUid: prometheus
+            datasourceUid: victoriametrics
             model:
               expr: count(hermes_cron_run_outcome{outcome="failed"})
               instant: true
@@ -300,4 +300,3 @@ groups:
             {{ '{{' }} $values.A {{ '}}' }} Hermes cron run series report
             outcome="failed" (hermes_cron_run_outcome). Runbook: check the
             Hermes cron output channel.
-{% endif %}
