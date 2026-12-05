@@ -13,10 +13,10 @@ SCALE_SETS = INVENTORY["github_runner_arc_scale_sets"]
 
 GROUPS = {"runners-public", "runners-private"}
 EXPECTED_LABELS = {
-    "arc-review-public": "Linux,X64,review",
-    "arc-review-private": "Linux,X64,review",
-    "arc-general-public": "self-hosted,Linux,X64,proxmox",
-    "arc-general-private": "self-hosted,Linux,X64,proxmox",
+    "arc-review-public": "Linux,X64,terraform,terrakube,review",
+    "arc-review-private": "Linux,X64,terraform,terrakube,review",
+    "arc-general-public": "self-hosted,Linux,X64,terraform,terrakube,proxmox",
+    "arc-general-private": "self-hosted,Linux,X64,terraform,terrakube,proxmox",
     "arc-heavy-public": "self-hosted,Linux,X64,heavy",
 }
 REQUIRED_KEYS = {"name", "release_name", "group", "labels"}
