@@ -2,8 +2,9 @@
 ## Grafana unified-alerting file provisioning: Hermes Agent alert rules
 ## (cron scheduler and Slack gateway).
 ## Split out of rules.yml.j2 to keep that file under its token budget
-## (.token-limits.yaml) — same "prometheus" datasource and gating condition,
-## just a separate rule group in the same alert folder.
+## (.token-limits.yaml) — a separate rule group in the same alert folder.
+## Hermes gateway/cron metrics are OTLP-fed to the always-provisioned
+## VictoriaMetrics datasource (`victoriametrics`), not optional infra Prometheus.
 ##
 ## Metric sources: the gateway exports hermes_gateway_up,
 ## hermes_gateway_restart_requested, hermes_cron_scheduler_*,
@@ -17,7 +18,9 @@
 ## vanished hermes_gateway_up series stays quiet there; hermes-metrics-absent
 ## is the rule that alerts on absence, via noDataState Alerting on
 ## count(hermes_gateway_up) with a 15-minute lookback and a 15-minute for.
-## The remaining rules read live values and use noDataState NoData as well.
+## hermes-cron-scheduler-stalled uses noDataState OK so a missing heartbeat
+## does not duplicate the metrics-absent notification. The remaining rules
+## read live values and use noDataState NoData as well.
 ##
 ## hermes_cron_store_skipped_runs carries no _total suffix, so the exporter
 ## ships it as a gauge rather than a counter: the skipped-runs rule takes
@@ -25,7 +28,6 @@
 apiVersion: 1
 
 groups:
-{% if grafana_stack_prometheus_url | trim | length > 0 %}
   - orgId: 1
     name: hermes-agent
     folder: {{ grafana_stack_alert_folder }}
@@ -37,7 +39,7 @@ groups:
         data:
           - refId: A
             relativeTimeRange: {from: 300, to: 0}
-            datasourceUid: prometheus
+            datasourceUid: victoriametrics
             model:
               expr: min(hermes_gateway_up)
               instant: true
@@ -67,7 +69,7 @@ groups:
         data:
           - refId: A
             relativeTimeRange: {from: 900, to: 0}
-            datasourceUid: prometheus
+            datasourceUid: victoriametrics
             model:
               expr: count(hermes_gateway_up)
               instant: true
@@ -86,10 +88,7 @@ groups:
         execErrState: Error
         labels: {severity: critical}
         annotations:
-          summary: >-
-            No hermes_gateway_up series has been scraped for 15 minutes, so
-            the Hermes gateway is unobservable. Runbook: check the Hermes
-            cron output channel.
+          summary: "No hermes_gateway_up series for 15m; the gateway is unobservable. Runbook: check the Hermes cron output channel."
 
       - uid: hermes-cron-scheduler-stalled
         title: Hermes cron scheduler stalled
@@ -97,7 +96,7 @@ groups:
         data:
           - refId: A
             relativeTimeRange: {from: 300, to: 0}
-            datasourceUid: prometheus
+            datasourceUid: victoriametrics
             model:
               expr: max(hermes_cron_scheduler_heartbeat_age_seconds)
               instant: true
@@ -112,15 +111,15 @@ groups:
                 - evaluator: {type: gt, params: [{{ grafana_stack_alert_hermes_scheduler_max_heartbeat_age_seconds }}]}
               refId: B
         for: 10m
-        noDataState: NoData
+        noDataState: OK
         execErrState: Error
         labels: {severity: critical}
         annotations:
-          summary: >-
-            The Hermes cron scheduler heartbeat is {{ '{{' }} $values.A {{ '}}' }}
-            seconds old (hermes_cron_scheduler_heartbeat_age_seconds), above
-            {{ grafana_stack_alert_hermes_scheduler_max_heartbeat_age_seconds }}.
-            Runbook: check the Hermes cron output channel.
+          summary: "Hermes cron scheduler heartbeat is stale. Runbook: check the Hermes cron output channel."
+          description: >-
+            hermes_cron_scheduler_heartbeat_age_seconds is
+            {{ '{{' }} $values.A {{ '}}' }} seconds old, above the configured
+            {{ grafana_stack_alert_hermes_scheduler_max_heartbeat_age_seconds }}-second threshold.
 
       - uid: hermes-cron-store-unwritable
         title: Hermes cron store unwritable
@@ -128,7 +127,7 @@ groups:
         data:
           - refId: A
             relativeTimeRange: {from: 300, to: 0}
-            datasourceUid: prometheus
+            datasourceUid: victoriametrics
             model:
               expr: min(hermes_cron_store_writable)
               instant: true
@@ -158,7 +157,7 @@ groups:
         data:
           - refId: A
             relativeTimeRange: {from: 300, to: 0}
-            datasourceUid: prometheus
+            datasourceUid: victoriametrics
             model:
               expr: max(hermes_cron_jobs_overdue)
               instant: true
@@ -188,7 +187,7 @@ groups:
         data:
           - refId: A
             relativeTimeRange: {from: 300, to: 0}
-            datasourceUid: prometheus
+            datasourceUid: victoriametrics
             model:
               expr: max(hermes_cron_scheduler_last_success_age_seconds)
               instant: true
@@ -219,7 +218,7 @@ groups:
         data:
           - refId: A
             relativeTimeRange: {from: 3600, to: 0}
-            datasourceUid: prometheus
+            datasourceUid: victoriametrics
             model:
               expr: max(delta(hermes_cron_store_skipped_runs[1h]))
               instant: true
@@ -247,7 +246,7 @@ groups:
         data:
           - refId: A
             relativeTimeRange: {from: 300, to: 0}
-            datasourceUid: prometheus
+            datasourceUid: victoriametrics
             model:
               expr: max(hermes_gateway_restart_requested)
               instant: true
@@ -277,7 +276,7 @@ groups:
         data:
           - refId: A
             relativeTimeRange: {from: 300, to: 0}
-            datasourceUid: prometheus
+            datasourceUid: victoriametrics
             model:
               expr: count(hermes_cron_run_outcome{outcome="failed"})
               instant: true
@@ -300,4 +299,3 @@ groups:
             {{ '{{' }} $values.A {{ '}}' }} Hermes cron run series report
             outcome="failed" (hermes_cron_run_outcome). Runbook: check the
             Hermes cron output channel.
-{% endif %}

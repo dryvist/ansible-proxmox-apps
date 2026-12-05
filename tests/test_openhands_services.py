@@ -67,6 +67,21 @@ class OpenHandsServiceInstall(unittest.TestCase):
         )
         self.assertEqual(defaults["openhands_uv_http_timeout"], 300)
 
+    def test_uv_holds_cryptography_below_51_for_the_services(self):
+        defaults = _load(ROLE / "defaults" / "main.yml")
+        self.assertIn("cryptography<51", defaults["openhands_uv_constraints"])
+        tasks = _load(SERVICES)
+        names = [task.get("name") for task in tasks]
+        write = _task(tasks, "Write the uv constraints for the services' dependencies")
+        self.assertEqual(write["ansible.builtin.copy"]["dest"], "{{ openhands_uv_constraints_file }}")
+        self.assertEqual(write["notify"], "Restart the OpenHands launcher")
+        install_name = "Install the agent server and automation through the PyPI cache"
+        self.assertLess(names.index(write["name"]), names.index(install_name))
+        install = _task(tasks, install_name)
+        self.assertEqual(install["environment"]["UV_CONSTRAINT"], "{{ openhands_uv_constraints_file }}")
+        unit = UNIT.read_text(encoding="utf-8")
+        self.assertIn("Environment=UV_CONSTRAINT={{ openhands_uv_constraints_file }}", unit)
+
     def test_install_reinstalls_only_when_a_pin_is_not_installed(self):
         tasks = _load(SERVICES)
         read = _task(tasks, "Read the installed service releases")

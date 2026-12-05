@@ -37,7 +37,8 @@
           - (_hermes_rules | map(attribute='labels.severity') | reject('in', ['critical', 'warning']) | list) == []
           - _hermes_rules | map(attribute='annotations.summary')
             | select('search', 'Hermes cron output channel') | list | length == 9
-          - "'prometheus' in (_hermes_rules | map(attribute='data.0.datasourceUid') | join(' '))"
+          - "'victoriametrics' in (_hermes_rules | map(attribute='data.0.datasourceUid') | join(' '))"
+          - "'prometheus' not in (_hermes_rules | map(attribute='data.0.datasourceUid') | join(' '))"
           - "'__expr__' in (_hermes_rules | map(attribute='data.1.datasourceUid') | join(' '))"
           - >-
             (_hermes_rules | map(attribute='data.1.model.type') | reject('equalto', 'threshold') | list) == []
@@ -61,11 +62,14 @@
           - _metrics_absent_rule.for == '15m'
           - _metrics_absent_rule.noDataState == 'Alerting'
           - _metrics_absent_rule.labels.severity == 'critical'
+          - _metrics_absent_rule.annotations.summary | length <= 120
           - "'max(hermes_cron_scheduler_heartbeat_age_seconds)' in _stalled_expr"
           - _stalled_rule.data[1].model.conditions[0].evaluator.params
             == [grafana_stack_alert_hermes_scheduler_max_heartbeat_age_seconds]
           - _stalled_rule.for == '10m'
+          - _stalled_rule.noDataState == 'OK'
           - _stalled_rule.labels.severity == 'critical'
+          - _stalled_rule.annotations.summary | length <= 120
           - "'min(hermes_cron_store_writable)' in _unwritable_expr"
           - _unwritable_rule.data[1].model.conditions[0].evaluator.params
             == [1]
@@ -144,7 +148,16 @@
       vars:
         grafana_stack_prometheus_url: ""
 
-    - name: Assert the no-datasource render contains no Hermes alert groups
+    - name: Assert the Hermes rules render without an infrastructure Prometheus datasource
       ansible.builtin.assert:
         that:
-          - _hermes_alert_document_no_prom.groups | default([], true) | length == 0
+          - _hermes_alert_document_no_prom.groups | map(attribute='name') | list == ['hermes-agent']
+          - _hermes_alert_document_no_prom.groups[0].rules | length == 9
+          - >-
+            'victoriametrics' in
+            (_hermes_alert_document_no_prom.groups[0].rules
+             | map(attribute='data.0.datasourceUid') | join(' '))
+          - >-
+            'prometheus' not in
+            (_hermes_alert_document_no_prom.groups[0].rules
+             | map(attribute='data.0.datasourceUid') | join(' '))
