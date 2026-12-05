@@ -78,11 +78,7 @@ class MoleculeBranchPolicy(unittest.TestCase):
         return self.all_scenarios()
 
     def allowed_skips(self, github):
-        checks = self.workflow["jobs"]["checks"]
-        policy = next(
-            step["with"]["allowed-skips"] for step in checks["steps"]
-            if step.get("name") == "Check all results"
-        )
+        policy = self.workflow["jobs"]["gate"]["with"]["caller_allowed_skips"]
         return {item.strip() for item in self.expression(policy, github).split(",") if item.strip()}
 
     def assert_full_matrix(self, actual):
@@ -103,8 +99,8 @@ class MoleculeBranchPolicy(unittest.TestCase):
     def test_main_promotion_requires_molecule_in_the_gate(self):
         github = self.events["main_pull_request"]
         self.assertNotIn("molecule", self.allowed_skips(github))
-        self.assertIn("molecule", self.workflow["jobs"]["checks"]["needs"])
-        self.assertIn("changes", self.workflow["jobs"]["checks"]["needs"])
+        self.assertIn("molecule", self.workflow["jobs"]["gate"]["needs"])
+        self.assertIn("changes", self.workflow["jobs"]["gate"]["needs"])
 
     def test_agent_platform_conformance_is_required_for_every_event(self):
         job_id = "agent-platform-conformance"
@@ -116,7 +112,7 @@ class MoleculeBranchPolicy(unittest.TestCase):
         self.assertRegex(job["uses"].rsplit("@", 1)[1], r"^v[0-9]+$")
         self.assertEqual(job["permissions"], {"contents": "read"})
         self.assertNotIn("if", job)
-        self.assertIn(job_id, self.workflow["jobs"]["checks"]["needs"])
+        self.assertIn(job_id, self.workflow["jobs"]["gate"]["needs"])
         develop_pr = deepcopy(self.events["main_pull_request"])
         develop_pr["event"]["pull_request"]["base"]["ref"] = "develop"
         main_push = deepcopy(self.events["develop_push"])
@@ -149,8 +145,8 @@ class MoleculeBranchPolicy(unittest.TestCase):
             "JacobPEvans/.github/.github/workflows/_ci-gate.yml",
         )
         self.assertRegex(gate["uses"].rsplit("@", 1)[1], r"^v[0-9]+$")
-        self.assertEqual(gate["needs"], ["checks"])
-        self.assertEqual(gate["if"], "${{ !cancelled() && needs.checks.result == 'success' }}")
+        self.assertEqual(gate["if"], "${{ !cancelled() }}")
+        self.assertEqual(gate["with"]["caller_jobs"], "${{ toJSON(needs) }}")
 
     def test_fork_main_pr_runs_full_matrix_and_only_waives_live_e2e(self):
         github = deepcopy(self.events["main_pull_request"])
@@ -222,7 +218,7 @@ class MoleculeBranchPolicy(unittest.TestCase):
 
         self.assertTrue(heavy_jobs <= self.allowed_skips(develop_pr))
         self.assertNotIn("tiny", self.workflow["jobs"]["scope"].get("if", ""))
-        self.assertNotIn("tiny", self.workflow["jobs"]["checks"].get("if", ""))
+        self.assertNotIn("tiny", self.workflow["jobs"]["gate"].get("if", ""))
 
     def test_main_push_runs_every_scenario(self):
         github = deepcopy(self.events["develop_push"])
