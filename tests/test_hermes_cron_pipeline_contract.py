@@ -55,8 +55,10 @@ const perRun = unique.filter(event => {
 });
 console.log(JSON.stringify({
   events,
-  unique: perRun.map(({agent, job, job_id, job_name, outcome, profile, hermes_metric_event}) =>
-    ({agent, job, job_id, job_name, outcome, profile, hermes_metric_event}))
+  unique: perRun.map(({agent, job, job_id, job_name, outcome, profile, hermes_metric_event,
+                       model, hermes_latency_seconds, operation}) =>
+    ({agent, job, job_id, job_name, outcome, profile, hermes_metric_event,
+      model, hermes_latency_seconds, operation}))
 }));
 """
 
@@ -85,6 +87,9 @@ def test_pipeline_is_native_and_exports_only_the_contract_labels():
         "publish_metrics",
         "publish_metrics",
         "publish_metrics",
+        "aggregation",
+        "aggregation",
+        "aggregation",
     ]
 
     suppress = functions[4]["conf"]
@@ -116,6 +121,29 @@ def test_pipeline_is_native_and_exports_only_the_contract_labels():
     ]
     assert profile["conf"]["dimensions"] == ["agent", "job", "profile"]
     assert outcome["conf"]["dimensions"] == profile["conf"]["dimensions"][:2] + ["outcome"]
+    aggregations = {
+        function["filter"]: function["conf"] for function in functions[9:]
+    }
+    assert set(aggregations) == {
+        "hermes_metric_event === 'model_call'",
+        "hermes_metric_event === 'hindsight_failure'",
+        "hermes_metric_event === 'delivery_suppressed'",
+    }
+    for conf in aggregations.values():
+        assert conf["metricsMode"] is True
+        assert conf["cumulative"] is True
+        assert conf["passthrough"] is False
+        assert conf["groupbys"][0] == "agent"
+    model_calls = aggregations["hermes_metric_event === 'model_call'"]
+    assert model_calls["groupbys"] == ["agent", "model"]
+    assert model_calls["aggregations"][0] == "count().as(hermes_model_calls_total)"
+    assert ".as(hermes_model_call_latency_seconds)" in model_calls["aggregations"][1]
+    hindsight = aggregations["hermes_metric_event === 'hindsight_failure'"]
+    assert hindsight["groupbys"] == ["agent", "operation"]
+    assert hindsight["aggregations"] == ["count().as(hermes_hindsight_failures_total)"]
+    suppressed = aggregations["hermes_metric_event === 'delivery_suppressed'"]
+    assert suppressed["groupbys"] == ["agent", "job"]
+    assert suppressed["aggregations"] == ["count().as(hermes_cron_delivery_suppressed_total)"]
 
 
 def test_sanitized_hermes_lines_produce_contract_events_after_native_suppress():
@@ -198,6 +226,22 @@ def test_sanitized_hermes_lines_produce_contract_events_after_native_suppress():
     # the health job's profile event and its delivered outcome share job bcdef0123456.
     assert all(event["job"] == event["job_id"] for event in profiles)
     assert {event["job"] for event in outcomes} & {event["job"] for event in profiles} == {"bcdef0123456"}
+
+    # The journal copy of a model call folds into one; worker and goal-judge calls both count.
+    model_calls = [event for event in unique if event["hermes_metric_event"] == "model_call"]
+    assert Counter(
+        (event["agent"], event["model"], event["hermes_latency_seconds"]) for event in model_calls
+    ) == {
+        ("hermes-example/root", "Qwen3-Coder-30B-A3B", 1.4): 1,
+        ("hermes-example/profile-example", "Qwen3-Coder-30B-A3B", 0.2): 1,
+    }
+    hindsight = [event for event in unique if event["hermes_metric_event"] == "hindsight_failure"]
+    assert Counter((event["agent"], event["operation"]) for event in hindsight) == {
+        ("hermes-example/root", "recall"): 1,
+        ("hermes-example/profile-example", "retain"): 1,
+    }
+    suppressed = [event for event in unique if event["hermes_metric_event"] == "delivery_suppressed"]
+    assert [(event["agent"], event["job"]) for event in suppressed] == [("hermes-example/root", "job-example")]
     assert all(event["hermes_info_value"] == 1 for event in profile_copies)
 
     ignored = [
