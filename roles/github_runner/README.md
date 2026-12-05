@@ -57,7 +57,8 @@ also mint from its own registration set by listing it in
 `github_runner_enterprise_name` selects enterprise registration for the main
 pool. `github_runner_enterprise_token_path` names the OpenBao path for its
 classic personal access token with the `manage_runners:enterprise` scope.
-The agent reads the token from this path at runtime. An empty enterprise name
+The agent reads the field named by
+`github_runner_enterprise_token_field` from this path at runtime. An empty enterprise name
 keeps organization registration through `github_runner_org` and the existing
 token path. Per-organization pools retain organization registration.
 

@@ -66,10 +66,11 @@ def test_openbao_agent_selects_enterprise_token_path_and_preserves_default_path(
     default_rendered = _render(AGENT, variables)
     enterprise_rendered = _render(
         AGENT, {**variables, "github_runner_enterprise_name": "example-enterprise",
-                "github_runner_enterprise_token_path": "example/enterprise-token"})
+                "github_runner_enterprise_token_path": "example/enterprise-token",
+                "github_runner_enterprise_token_field": "EXAMPLE_FIELD"})
     assert 'secret \\"example/org-token\\"' in default_rendered
     assert 'secret \\"example/enterprise-token\\"' in enterprise_rendered
-    assert "{{ .Data.data.token }}" in enterprise_rendered
+    assert "{{ .Data.data.EXAMPLE_FIELD }}" in enterprise_rendered
     assert "{{ .Data.token }}" in default_rendered
 
 
