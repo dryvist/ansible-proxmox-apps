@@ -215,7 +215,7 @@ def test_a_registry_caller_is_an_active_role_with_no_row_or_switch():
     logins = [_login("nightly", False), _login("scout", True), {"app": "zammad", "agent": "scout", "caller": True}]
 
     without = _render(defaults["vikunja_agent_roles_active"], enabled)
-    with_caller = _render(defaults["vikunja_agent_roles_active"], enabled | {"agent_app_logins": logins})
+    with_caller = _render(defaults["vikunja_agent_roles_active"], enabled | {"agent_callers_app_logins": logins})
     assert "scout" not in ROLE_NAMES
     assert with_caller[:-1] == without
     caller = with_caller[-1]
