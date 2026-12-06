@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.108.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.108.0...v5.108.1) (2026-12-06)
+
+
+### Bug Fixes
+
+* **github-runner:** keep the enterprise name key from the env document ([#4315](https://github.com/dryvist/ansible-proxmox-apps/issues/4315)) ([8d3e80c](https://github.com/dryvist/ansible-proxmox-apps/commit/8d3e80c8ed7ce80489b6c3e91a9e27f660bf9020))
+
 ## [5.108.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.107.1...v5.108.0) (2026-12-06)
 
 
