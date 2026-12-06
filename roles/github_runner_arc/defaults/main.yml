@@ -70,7 +70,9 @@ github_runner_arc_listener_metrics_service_name: arc-listener-metrics
 github_runner_arc_listener_metrics_node_port: 30880
 
 # ---------------------------------------------------------------------------
-# Default runner count and resource bounds for the ARC scale set.
+# Default runner count and resource bounds for the ARC scale set. The sum of
+# every scale set's max_runners times the memory limit stays inside 80% of the
+# host's memory: memory, not CPU, is the bound on the runner hosts.
 # ---------------------------------------------------------------------------
 github_runner_arc_min_runners: 1
 github_runner_arc_max_runners: 3
@@ -85,13 +87,16 @@ github_runner_arc_scale_sets:
     labels: "{{ github_runner_arc_labels }}"
     min_runners: "{{ github_runner_arc_min_runners }}"
     max_runners: "{{ github_runner_arc_max_runners }}"
-# Default directory path for dind sidecar storage.
+# Directory reserved for dind sidecar storage; no task in this role reads it.
 github_runner_arc_dind_storage_path: "{{ github_runner_arc_data_dir }}/dind-storage"
 
 # ---------------------------------------------------------------------------
 # Organization mode reads the dedicated ARC GitHub App fields from OpenBao at
-# secret/{{ github_runner_arc_app_secret_path }}. Enterprise mode reads the
-# access token from github_runner_arc_token_env_file.
+# secret/{{ github_runner_arc_app_secret_path }}. The App is dedicated to ARC
+# and holds one permission, self-hosted runners: its key sits in a namespace
+# beside privileged dind pods, so it must not be a key that can write to
+# repositories. Enterprise mode reads the access token from
+# github_runner_arc_token_env_file.
 # ---------------------------------------------------------------------------
 github_runner_arc_app_secret_path: apps/github-runner-arc
 github_runner_arc_token_env_file: "{{ github_runner_token_env_file | default('', true) }}"
