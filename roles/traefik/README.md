@@ -22,6 +22,10 @@ so hostnames are e.g. `plex.pve.<apex>`, and the cert covers `*.pve.<apex>`.
   optional `health_check_port` for pooled routes — see below).
   Every router requests the wildcard via `tls.domains`, so Traefik issues it once
   and serves it for all hosts.
+- A route may set `local_first: true` and map backend addresses to nodes with
+  `backend_nodes`. When at least one backend belongs to the current node, a
+  failover service prefers that local subset and keeps the complete pool as its
+  fallback. Without a local match, the route keeps its ordinary load balancer.
 - **Credentials** — the dedicated `acme` AWS user's keys are written to a
   **root-only `EnvironmentFile`** (`/etc/traefik/acme.env`, `0600`) consumed by the
   systemd unit; never in the world-readable config or on the process args. Setting
