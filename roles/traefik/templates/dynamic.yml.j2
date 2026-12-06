@@ -163,7 +163,50 @@ http:
 
   services:
 {% for route in traefik_routes %}
-{% if route.failover_fallback %}
+{% if route.local_first | default(false) and route.local_servers | default([]) | length > 0 %}
+{# Local-first services keep the router's name while steering to this host's
+   backend pool first. The full pool remains eligible when every local backend
+   fails its route health check. #}
+    {{ route.name }}:
+      failover:
+        service: {{ route.name }}-local
+        fallback: {{ route.name }}-fallback
+        healthCheck: {}
+{% for pool in [{'suffix': 'local', 'servers': route.local_servers}, {'suffix': 'fallback', 'servers': route.servers}] %}
+    {{ route.name }}-{{ pool.suffix }}:
+      loadBalancer:
+        passHostHeader: true
+{% if route.strategy | default('') | length > 0 %}
+        strategy: "{{ route.strategy }}"
+{% endif %}
+{% if route.sticky | default(false) %}
+        sticky:
+          cookie:
+            name: "{{ route.name }}_lb"
+            secure: true
+            httpOnly: true
+{% endif %}
+        servers:
+{% for url in pool.servers %}
+          - url: "{{ url }}"
+{% endfor %}
+{% if route.health_check | default(false) %}
+        healthCheck:
+          scheme: "{{ route.health_check_scheme | default(route.scheme | default('http')) }}"
+          path: "{{ route.health_check_path | default('/') }}"
+{% if route.health_check_port | default(0) %}
+          port: {{ route.health_check_port }}
+{% endif %}
+          interval: "{{ route.health_check_interval | default('10s') }}"
+          timeout: "{{ route.health_check_timeout | default('5s') }}"
+{% endif %}
+{% if route.response_header_timeout | default('') %}
+        serversTransport: {{ route.name }}
+{% elif route.insecure_tls | default(false) %}
+        serversTransport: insecure-backend
+{% endif %}
+{% endfor %}
+{% elif route.failover_fallback %}
 {# A route carrying failover_fallback publishes a `failover` service under its
    OWN name (so the router's `service: {{ route.name }}` needs no change) that
    points at two ordinary loadBalancer services suffixed -primary/-fallback.
