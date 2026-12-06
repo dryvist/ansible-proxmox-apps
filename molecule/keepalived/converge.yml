@@ -14,14 +14,22 @@
   vars:
     keepalived_manage_services: false
     # Stand-in for the tofu inventory load_tofu.yml provides live.
-    tofu_data:
-      ingress_vip: "192.168.5.2"
-      ingress_hosts:
-        - "192.168.5.101"
-        - "192.168.5.107"
-      constants:
-        ingress_ports:
-          keepalived_vrid: 51
+    tofu_data: >-
+      {{ {
+           'ingress_vip': '192.168.5.2',
+           'ingress_hosts': ['192.168.5.101', '192.168.5.107'],
+           'constants': {'ingress_ports': {'keepalived_vrid': 51}},
+           'ingress_vips_by_vlan': {
+             'vlan5': '192.168.5.2',
+             'vlan20': '192.0.2.2'
+           },
+           'ingress_legs': {
+             'vlan20': {
+               groups['all'][0]: {'address': '192.0.2.101', 'interface': 'eth1'},
+               groups['all'][1]: {'address': '192.0.2.107', 'interface': 'eth1'}
+             }
+           }
+         } }}
 
   tasks:
     - name: Include keepalived role
