@@ -80,28 +80,31 @@
     daemon_reload: true
   when: not ansible_check_mode or cribl_stream_github_actions_agent_unit_file.stat.exists
 
+- name: Find legacy GitHub Actions collector directories
+  ansible.builtin.find:
+    paths: "{{ cribl_stream_install_dir }}/local/cribl/collectors"
+    patterns: "github_actions_*"
+    file_type: directory
+  register: cribl_stream_github_actions_legacy_dirs
+
 - name: Remove legacy GitHub Actions collector directories
   ansible.builtin.file:
-    path: >-
-      {{ cribl_stream_install_dir ~ '/local/cribl/collectors/github_actions_'
-         ~ (item | lower | regex_replace('[^a-z0-9_]', '_')) }}
+    path: "{{ item.path }}"
     state: absent
-  loop: "{{ cribl_stream_github_actions_owners }}"
+  loop: "{{ cribl_stream_github_actions_legacy_dirs.files }}"
   loop_control:
-    label: "{{ item }}"
-  notify: Restart cribl stream
-
-- name: Remove the legacy runner collector directory
-  ansible.builtin.file:
-    path: "{{ cribl_stream_install_dir }}/local/cribl/collectors/github_actions_runners"
-    state: absent
+    label: "{{ item.path | basename }}"
   notify: Restart cribl stream
 
 - name: Read existing Cribl collection jobs for GitHub Actions
   ansible.builtin.slurp:
     src: "{{ cribl_stream_install_dir }}/local/cribl/jobs.yml"
   register: cribl_stream_github_actions_jobs_live
-  failed_when: false
+  # A missing jobs.yml is a first run; any other read error must stop the play
+  # so the copy below never overwrites jobs it could not read.
+  failed_when: >-
+    cribl_stream_github_actions_jobs_live.failed | default(false)
+    and 'not found' not in (cribl_stream_github_actions_jobs_live.msg | default(''))
   no_log: true
 
 - name: Merge GitHub Actions jobs into the shared Cribl jobs file
@@ -111,7 +114,7 @@
           | from_yaml | default({}, true))
          | combine((lookup('ansible.builtin.template',
                           cribl_stream_role_dir ~ '/templates/jobs/github_actions.yml.j2')
-                   | from_yaml), recursive=true) }}
+                   | from_yaml)) }}
   no_log: true
 
 - name: Deploy the merged GitHub Actions collection jobs
