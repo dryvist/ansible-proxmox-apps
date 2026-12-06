@@ -36,7 +36,7 @@ when it is 0. The role merges the JSON object in `VIKUNJA_AGENT_PROJECT_SETS`
 over those lists, rejects unknown set names, and gives each enabled role bot
 exactly the direct project shares and rights in its `project_permissions` map.
 
-Every caller that the shared registry gives app logins (`agent_app_logins`
+Every caller that the shared registry gives app logins (`agent_callers_app_logins`
 from `dryvist.homelab.agent_callers`, rows with `app: vikunja` and
 `caller: true`) is an active role too, with no row, switch or variable in this
 repository: the play loads the registry, and `vikunja_agent_caller_scope`
