@@ -93,6 +93,8 @@ vikunja_agent_windows_password: >-
   {{ (vikunja_agent_tier_secret_values | default({}, true)).get('vikunja_agent_windows_password', '') }}
 vikunja_agent_openhands_password: >-
   {{ (vikunja_agent_tier_secret_values | default({}, true)).get('vikunja_agent_openhands_password', '') }}
+vikunja_agent_duet_password: >-
+  {{ (vikunja_agent_tier_secret_values | default({}, true)).get('vikunja_agent_duet_password', '') }}
 
 # Token scopes are shared by role families; each role row selects one map.
 vikunja_agent_role_workstation_permissions:
@@ -195,6 +197,22 @@ vikunja_agent_roles:
     project_permissions:
       openhands: 1
     permissions: "{{ vikunja_agent_role_comment_permissions }}"
+  # Claude Duet, the operator's chief-of-staff assistant: the workstation's
+  # project reach, with no delete action of any kind.
+  - role: duet
+    project_permissions:
+      windows: 0
+      jobs: 0
+      hermes_board: 0
+      donna_board: 0
+      domain: 1
+      work: 1
+      inbox: 1
+    # The workstation scopes with every delete action dropped: link, never unlink.
+    permissions: >-
+      {{ dict(vikunja_agent_role_workstation_permissions.keys()
+              | zip(vikunja_agent_role_workstation_permissions.values()
+                    | map('reject', 'search', '^delete') | map('list'))) }}
 
 # A role's bot user, store leaves and field names all follow from its name,
 # so no row states them. Consumers loop over this list, never the rows above.

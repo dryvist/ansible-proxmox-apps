@@ -17,6 +17,7 @@ ROLE_NAMES = {
     "nightly",
     "windows",
     "openhands",
+    "duet",
 }
 PROJECT_SET_NAMES = {
     "domain",
@@ -193,3 +194,20 @@ def test_openhands_role_reads_one_task_and_comments_on_it():
     assert _render(set_value, defaults) == []
     assert _render(set_value, defaults | {"openhands_vikunja_task_project_id": 0}) == []
     assert _render(set_value, defaults | {"openhands_vikunja_task_project_id": 90}) == [90]
+
+
+def test_duet_role_matches_workstation_reach_without_any_delete():
+    defaults = _vikunja_defaults()
+    rows = {row["role"]: row for row in defaults["vikunja_agent_roles"]}
+    duet = rows["duet"]
+
+    assert duet["project_permissions"] == rows["workstation"]["project_permissions"]
+    permissions = _role_permissions(duet, defaults)
+    workstation = _role_permissions(rows["workstation"], defaults)
+    assert permissions["mcp"] == ["access"]
+    assert not any(a.startswith("delete") for actions in permissions.values() for a in actions)
+    assert permissions == {
+        group: [a for a in actions if not a.startswith("delete")]
+        for group, actions in workstation.items()
+        if any(not a.startswith("delete") for a in actions)
+    }

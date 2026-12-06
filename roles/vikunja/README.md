@@ -26,8 +26,9 @@ loop to named identities with
 ## Agent roles
 
 The per-caller roles are `workstation`, `hermes`, `pepper`, `untrusted`,
-`machines`, `jobs`, `inbox`, `acceptance`, `triage`, `nightly`, `windows` and
-`openhands`. `vikunja_agent_roles_enabled` is the on/off list and defaults to
+`machines`, `jobs`, `inbox`, `acceptance`, `triage`, `nightly`, `windows`,
+`openhands` and `duet` (Claude Duet: the workstation's project reach with no
+delete action). `vikunja_agent_roles_enabled` is the on/off list and defaults to
 empty. The `vikunja_agent_project_sets` map names `domain`, `work`, `inbox`,
 `windows`, `jobs`, `hermes_board`, `donna_board`, `acceptance` and `openhands`;
 each list defaults to empty, except `openhands`, which is
