@@ -1,5 +1,22 @@
 # Changelog
 
+## [5.107.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.106.0...v5.107.0) (2026-12-06)
+
+
+### Features
+
+* **cribl_stream:** derive Hermes model-call and Hindsight metrics from logs ([#4292](https://github.com/dryvist/ansible-proxmox-apps/issues/4292)) ([41d13dd](https://github.com/dryvist/ansible-proxmox-apps/commit/41d13dd81698f1019ac89a524ad6cc1e630231d7))
+* **cribl_stream:** enable the GitHub Actions metrics collector by default ([#4293](https://github.com/dryvist/ansible-proxmox-apps/issues/4293)) ([7eeb065](https://github.com/dryvist/ansible-proxmox-apps/commit/7eeb0657365929e58f90ac40d661cdc35c7f2808))
+* **github_runner_arc:** enterprise target and a list of scale sets ([#4301](https://github.com/dryvist/ansible-proxmox-apps/issues/4301)) ([1b2e914](https://github.com/dryvist/ansible-proxmox-apps/commit/1b2e914689ceb3cf121b0acbebbb42ccf69cc52b))
+* **github_runner:** register the main pool at enterprise scope when configured ([#4298](https://github.com/dryvist/ansible-proxmox-apps/issues/4298)) ([b8f1716](https://github.com/dryvist/ansible-proxmox-apps/commit/b8f1716fe90366c0b3836c0407594609552869d3))
+* **github-runner-arc:** declare the scale sets for the second CI guest ([#4304](https://github.com/dryvist/ansible-proxmox-apps/issues/4304)) ([b2bb1c5](https://github.com/dryvist/ansible-proxmox-apps/commit/b2bb1c57327181256b68ba34d6fb5965951f828d))
+
+
+### Bug Fixes
+
+* **github-runner:** fit fifteen slots on the second CI guest inside the capacity gate ([#4302](https://github.com/dryvist/ansible-proxmox-apps/issues/4302)) ([0d1e9a8](https://github.com/dryvist/ansible-proxmox-apps/commit/0d1e9a8ffefb2aa40921cc592d5ea9c68da06814))
+* **prometheus_stack:** give slow media scrapes 55 seconds ([#4299](https://github.com/dryvist/ansible-proxmox-apps/issues/4299)) ([b437914](https://github.com/dryvist/ansible-proxmox-apps/commit/b43791413e1911d7711eb7d1a6583ad50a64307f))
+
 ## [5.106.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.105.0...v5.106.0) (2026-12-05)
 
 
