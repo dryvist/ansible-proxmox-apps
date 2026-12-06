@@ -1,5 +1,6 @@
 """Exercise production DNS ownership, router normalization, and ACME selection."""
 
+import json
 from pathlib import Path
 import unittest
 
@@ -11,6 +12,9 @@ from test_openbao_denied_vs_absent_writes import _all, _find, _render
 ROOT = Path(__file__).resolve().parents[1]
 DNS = "roles/technitium_dns/tasks/main/ingress_and_apex.yml"
 DNS_EXPLICIT_INGRESS = "roles/technitium_dns/tasks/main/explicit_ingress_names.yml"
+DNS_SPLIT_HORIZON = "roles/technitium_dns/tasks/split_horizon.yml"
+DNS_INGRESS_DEFAULTS = "roles/technitium_dns/defaults/main/02-ingress-and-apex.yml"
+DNS_APP_DEFAULTS = "roles/technitium_dns/defaults/main/03-forwarders-and-query-log.yml"
 
 
 class ClusterIngress(unittest.TestCase):
@@ -182,6 +186,128 @@ class ClusterIngress(unittest.TestCase):
         routes = _render(task["ansible.builtin.set_fact"]["traefik_routes"], variables, wrap=False)
         self.assertEqual(routes[0]["fqdn"], "cluster.example.com")
         self.assertEqual(routes[0]["host_aliases"], ["proxmox.example.com"])
+
+    def test_split_horizon_record_data_renders_vlan_and_default_targets(self):
+        initialize = _find(DNS_SPLIT_HORIZON, "Initialize Split Horizon record data with the current ingress target")
+        add_vlan = _find(DNS_SPLIT_HORIZON, "Add each ingress VLAN CIDR and VIP to Split Horizon record data")
+        writer = _find(DNS_SPLIT_HORIZON, "Create or update Split Horizon APP records when data differs")
+        variables = {
+            "technitium_dns_ingress_target_ip": "203.0.113.10",
+            "tofu_data": {
+                "ingress_vips_by_vlan": {
+                    "vlan20": "192.0.2.20",
+                    "vlan30": "198.51.100.30",
+                },
+                "vlan_cidrs": {
+                    "vlan20": "192.0.2.0/24",
+                    "vlan30": "198.51.100.0/24",
+                },
+            },
+        }
+        record_data = {
+            key: [_render(value, variables, wrap=False) for value in values]
+            for key, values in initialize["ansible.builtin.set_fact"][
+                "technitium_dns_split_horizon_record_data"
+            ].items()
+        }
+        for vlan, vip in variables["tofu_data"]["ingress_vips_by_vlan"].items():
+            vlan_variables = dict(
+                variables,
+                technitium_dns_split_horizon_record_data=record_data,
+                item={"key": vlan, "value": vip},
+            )
+            record_data = _render(
+                add_vlan["ansible.builtin.set_fact"]["technitium_dns_split_horizon_record_data"],
+                vlan_variables,
+                wrap=False,
+            )
+        writer_variables = dict(
+            variables,
+            technitium_dns_split_horizon_record_data=record_data,
+            technitium_dns_role="primary",
+            technitium_dns_split_horizon_app_name="Split Horizon",
+            item={"item": "llm", "json": {"response": {"records": []}}},
+        )
+        rendered = _render(
+            writer["ansible.builtin.uri"]["body"]["recordData"],
+            writer_variables,
+            wrap=False,
+        )
+        self.assertEqual(
+            json.loads(rendered),
+            {
+                "192.0.2.0/24": ["192.0.2.20"],
+                "198.51.100.0/24": ["198.51.100.30"],
+                "private": ["203.0.113.10"],
+                "public": ["203.0.113.10"],
+            },
+        )
+        desired_data = json.loads(rendered)
+
+        def writes_for(live_data):
+            # The live APP record as the records/get response carries it; the
+            # task's own vars parse it before `when` compares the data.
+            live_record = {
+                "type": "APP",
+                "rData": {
+                    "appName": "Split Horizon",
+                    "classPath": "SplitHorizon.SimpleAddress",
+                    "recordData": json.dumps(live_data),
+                },
+            }
+            write_variables = dict(
+                writer_variables,
+                item={"item": "llm", "json": {"response": {"records": [live_record]}}},
+            )
+            for name, expression in writer["vars"].items():
+                write_variables[name] = _render(expression, write_variables, wrap=False)
+            return _all(writer["when"], write_variables)
+
+        self.assertFalse(writes_for(desired_data))
+        self.assertTrue(writes_for({**desired_data, "public": ["198.51.100.99"]}))
+        body = writer["ansible.builtin.uri"]["body"]
+        self.assertEqual(body["type"], "APP")
+        self.assertEqual(body["appName"], "{{ technitium_dns_split_horizon_app_name }}")
+        self.assertEqual(body["classPath"], "SplitHorizon.SimpleAddress")
+
+    def test_split_horizon_is_inert_until_multiple_vips_are_published(self):
+        include = _find(DNS, "Configure Split Horizon app and records for multiple ingress VLANs")
+        alias_task = _find(DNS, "Create Traefik ingress alias A records")
+        variables = dict(
+            self.variables,
+            technitium_dns_apply=True,
+            technitium_dns_ingress_aliases=["llm", "grafana"],
+            tofu_data={"ingress_vips_by_vlan": {"vlan20": "192.0.2.20"}},
+        )
+        self.assertFalse(_all(include["when"], variables))
+        self.assertEqual(_render(alias_task["loop"], variables, wrap=False), ["llm", "grafana"])
+
+        variables["tofu_data"]["ingress_vips_by_vlan"]["vlan30"] = "198.51.100.30"
+        self.assertTrue(_all(include["when"], variables))
+        self.assertEqual(_render(alias_task["loop"], variables, wrap=False), ["grafana"])
+
+    def test_split_horizon_app_defaults_build_the_mirrored_vendor_zip_url(self):
+        defaults = yaml.safe_load((ROOT / DNS_APP_DEFAULTS).read_text(encoding="utf-8"))
+        variables = {
+            "technitium_dns_query_log_app_mirror_endpoint": "https://s3.example.net/artifacts",
+            "technitium_dns_split_horizon_app_version": "11.0",
+            "technitium_dns_split_horizon_app_filename": "SplitHorizonApp-11.0.zip",
+        }
+        self.assertEqual(defaults["technitium_dns_split_horizon_app_name"], "Split Horizon")
+        self.assertEqual(defaults["technitium_dns_split_horizon_app_version"], "11.0")
+        self.assertEqual(
+            _render(defaults["technitium_dns_split_horizon_app_filename"], variables, wrap=False),
+            "SplitHorizonApp-11.0.zip",
+        )
+        self.assertEqual(
+            _render(defaults["technitium_dns_split_horizon_app_url"], variables, wrap=False),
+            "https://s3.example.net/artifacts/technitium/SplitHorizonApp-11.0.zip",
+        )
+        ingress_defaults = yaml.safe_load((ROOT / DNS_INGRESS_DEFAULTS).read_text(encoding="utf-8"))
+        self.assertEqual(ingress_defaults["technitium_dns_split_horizon_names"], ["llm"])
+
+        installer = _find(DNS_SPLIT_HORIZON, "Install the Split Horizon app from the internal object-storage mirror")
+        self.assertIn("technitium_dns_split_horizon_app_url", installer["ansible.builtin.uri"]["url"])
 
 
 if __name__ == "__main__":
