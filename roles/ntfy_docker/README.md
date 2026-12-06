@@ -1,5 +1,12 @@
 # ntfy Docker role
 
+## Semaphore message template
+
+The role ships the named ntfy message template semaphore, deployed to
+config/templates/semaphore.yml and mounted read-only at /etc/ntfy/templates.
+A Slack-format webhook POSTs to <topic>?template=semaphore and ntfy renders
+the body's attachment titles and texts as the message at high priority.
+
 ## Zammad alert subscriber
 
 The subscriber uses a stable key derived from topic and title. It records the first
