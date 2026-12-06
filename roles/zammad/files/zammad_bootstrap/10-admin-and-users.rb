@@ -85,6 +85,7 @@ service_users = [
   [agent_write_email, 'Service', 'Agent Write', agent_role],
   [triage_email, 'Zammad', 'Triage', agent_role],
   [clerk_email, 'Zammad', 'Clerk', agent_role],
+  [duet_email, 'Claude', 'Duet', agent_role],
 ].map do |email, first, last, desired_roles|
   u = User.find_by(email: email.downcase)
   if u.nil?
