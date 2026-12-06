@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.108.3](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.108.2...v5.108.3) (2026-12-06)
+
+
+### Bug Fixes
+
+* **cribl_stream:** deploy GitHub Actions collection jobs in jobs.yml ([#4325](https://github.com/dryvist/ansible-proxmox-apps/issues/4325)) ([b06c13d](https://github.com/dryvist/ansible-proxmox-apps/commit/b06c13d1580e34aed435553be23c4c979fea1dbe))
+
 ## [5.108.2](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.108.1...v5.108.2) (2026-12-06)
 
 
