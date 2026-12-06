@@ -27,6 +27,9 @@
     that:
       # The origin listens on loopback only: the local cloudflared is its one client.
       - _traefik_static_yaml.entryPoints.tunnel.address == "127.0.0.1:8480"
+      # It keeps cloudflared's X-Forwarded-* (the real client) instead of
+      # rewriting them to 127.0.0.1, and trusts no other source.
+      - _traefik_static_yaml.entryPoints.tunnel.forwardedHeaders.trustedIPs == ["127.0.0.1/32"]
       # Same service under the public name, on the tunnel entryPoint only, no TLS.
       - _r['plex-tunnel'].rule == "Host(`plex.pub.example.com`)"
       - _r['plex-tunnel'].service == "plex"
