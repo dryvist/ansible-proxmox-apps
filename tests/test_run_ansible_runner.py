@@ -55,7 +55,7 @@ class RunAnsibleShimContract(unittest.TestCase):
     def test_exact_defaults_and_shared_runner_exec(self):
         source = RUNNER.read_text(encoding="utf-8")
         self.assertIn(
-            "# renovate: datasource=github-releases depName=jpe-ansible/homelab-contracts",
+            "# The floating major tag follows every green homelab-contracts main commit.",
             source,
         )
         operations = [
@@ -64,7 +64,7 @@ class RunAnsibleShimContract(unittest.TestCase):
             if line.strip() and not line.lstrip().startswith("#")
         ]
         ref_line = operations[-2]
-        self.assertRegex(ref_line, r"^HOMELAB_CONTRACTS_REF=v[0-9]+\.[0-9]+\.[0-9]+$")
+        self.assertRegex(ref_line, r"^HOMELAB_CONTRACTS_REF=v[0-9]+$")
         contracts_ref = ref_line.split("=", maxsplit=1)[1]
         self.assertEqual(
             operations,
