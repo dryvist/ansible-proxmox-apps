@@ -39,7 +39,9 @@ def test_vikunja_agent_tiers_have_exact_identity_and_project_access():
         assert tier["openbao_mount"] == "agent-tier"
         assert tier["openbao_path"] == tier_id
         assert password_field not in group_vars
-        assert "vikunja_agent_tier_secret_values" in defaults[password_field]
+        # No per-agent password variable: every login reads the one map by field name.
+        assert password_field not in defaults
+    assert "vikunja_agent_tier_secret_values" in defaults["vikunja_agent_passwords"]
 
     assert all(user["username"].startswith("svc-mcp-") for user in defaults["vikunja_mcp_token_users"])
     assert {user["kv_field"] for user in defaults["vikunja_mcp_token_users"][:2]} == {
