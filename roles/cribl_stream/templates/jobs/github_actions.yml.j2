@@ -1,0 +1,143 @@
+{% for owner in cribl_stream_github_actions_owners %}
+github_actions_{{ owner | lower | regex_replace('[^a-z0-9_]', '_') }}:
+  type: collection
+  workerAffinity: true
+  collector:
+    type: rest
+    conf:
+      type: rest
+      discovery:
+        discoverType: http
+        discoverUrl: >-
+          {{ cribl_stream_github_actions_api_base_url ~ '/orgs/' ~
+          owner ~ '/repos?per_page=' ~ cribl_stream_github_actions_repo_page_size }}
+        discoverMethod: get
+        discoverRequestHeaders:
+          - name: Accept
+            value: "'application/vnd.github+json'"
+          - name: X-GitHub-Api-Version
+            value: "'2022-11-28'"
+        discoverDataField: __resultOut
+        enableDiscoverCode: true
+        discoverCode: |
+          if (Array.isArray(__e)) {
+            __e['__resultOut'] = __e
+              .filter(repo => !repo.archived)
+              .map(repo => ({ org: repo.owner.login, name: repo.name }));
+          } else {
+            __e['__resultOut'] = [];
+          }
+        pagination:
+          type: response_header_link
+          nextRelationAttribute: next
+          maxPages: {{ cribl_stream_github_actions_max_discovery_pages }}
+      collectUrl: "{{ cribl_stream_github_actions_graphql_url }}"
+      collectMethod: post_with_body
+      collectBody: >-
+        `{"query":"query($owner:String!,$name:String!){
+        repository(owner:$owner,name:$name){
+        name owner{login}
+        defaultBranchRef{name target{... on Commit{
+        history(first:{{ cribl_stream_github_actions_commit_page_size }}){nodes{oid
+        checkSuites(first:{{ cribl_stream_github_actions_suite_page_size }}){nodes{...SuiteData}}}}}}}
+        developRef:ref(qualifiedName:\"refs/heads/develop\"){name target{... on Commit{
+        history(first:{{ cribl_stream_github_actions_commit_page_size }}){nodes{oid
+        checkSuites(first:{{ cribl_stream_github_actions_suite_page_size }}){nodes{...SuiteData}}}}}}}
+        pullRequests(first:{{ cribl_stream_github_actions_open_pr_page_size }},states:OPEN,
+        orderBy:{field:CREATED_AT,direction:ASC}){nodes{number createdAt baseRefName headRefName
+        headRefOid author{login} autoMergeRequest{enabledAt} mergeable commits(last:1){nodes{commit{
+        oid statusCheckRollup{state} checkSuites(first:{{ cribl_stream_github_actions_suite_page_size }}){
+        nodes{...SuiteData}}}}}}}
+        }} fragment SuiteData on CheckSuite{databaseId createdAt status conclusion commit{oid}
+        workflowRun{databaseId id runAttempt event createdAt updatedAt workflow{name}}
+        checkRuns(first:{{ cribl_stream_github_actions_check_run_page_size }}){nodes{
+        databaseId id name status conclusion createdAt startedAt completedAt}}}",
+        "variables":{"owner":"{{ owner }}","name":"${name}"}}`
+      collectRequestHeaders:
+        - name: Accept
+          value: "'application/vnd.github+json'"
+        - name: Content-Type
+          value: "'application/json'"
+        - name: X-GitHub-Api-Version
+          value: "'2022-11-28'"
+      authentication: login
+      loginUrl: "{{ cribl_stream_github_actions_agent_proxy_url }}/v1/github/token"
+      username: ""
+      password: ""
+      loginBody: >-
+        `{"org_name":"{{ owner }}","permissions":{
+        "metadata":"read","pull_requests":"read",
+        "actions":"read","checks":"read","statuses":"read"}}`
+      tokenRespAttribute: data.token
+      authHeaderExpr: '`Bearer ${token}`'
+      authRequestHeaders:
+        - name: Content-Type
+          value: "'application/json'"
+      timeout: 60
+      rejectUnauthorized: true
+      disableTimeFilter: true
+  input:
+    type: collection
+    sendToRoutes: false
+    connections:
+      - output: splunk_hec_github_actions
+        pipeline: github_actions
+      - output: victoriametrics_rw
+        pipeline: github_actions_metrics
+  schedule:
+    enabled: {{ cribl_stream_github_actions_enabled | lower }}
+    cronSchedule: "{{ cribl_stream_github_actions_schedule }}"
+    timezone: UTC
+    run:
+      mode: run
+{% endfor %}
+github_actions_runners:
+  type: collection
+  workerAffinity: true
+  collector:
+    type: rest
+    conf:
+      type: rest
+      discovery:
+        discoverType: none
+      collectUrl: >-
+        {{ cribl_stream_github_actions_api_base_url ~ '/orgs/' ~
+        cribl_stream_github_actions_runners_org ~ '/actions/runners?per_page=' ~
+        cribl_stream_github_actions_repo_page_size }}
+      collectMethod: get
+      pagination:
+        type: response_header_link
+        nextRelationAttribute: next
+        maxPages: 0
+      collectRequestHeaders:
+        - name: Accept
+          value: "'application/vnd.github+json'"
+        - name: X-GitHub-Api-Version
+          value: "'2022-11-28'"
+      authentication: login
+      loginUrl: "{{ cribl_stream_github_actions_agent_proxy_url }}/v1/github-admin/token/exporter-dryvist"
+      username: ""
+      password: ""
+      loginBody: "`{}`"
+      tokenRespAttribute: data.token
+      authHeaderExpr: '`Bearer ${token}`'
+      authRequestHeaders:
+        - name: Content-Type
+          value: "'application/json'"
+      timeout: 60
+      rejectUnauthorized: true
+      disableTimeFilter: true
+  input:
+    type: collection
+    sendToRoutes: false
+    connections:
+      - output: splunk_hec_github_actions
+        pipeline: github_actions
+      - output: victoriametrics_rw
+        pipeline: github_actions_metrics
+  schedule:
+    enabled: {{ cribl_stream_github_actions_enabled | lower }}
+    cronSchedule: "{{ cribl_stream_github_actions_schedule }}"
+    timezone: UTC
+    run:
+      mode: run
