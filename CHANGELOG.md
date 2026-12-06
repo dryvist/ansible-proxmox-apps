@@ -1,5 +1,13 @@
 # Changelog
 
+## [5.107.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.107.0...v5.107.1) (2026-12-06)
+
+
+### Bug Fixes
+
+* **github_runner_arc:** state the memory bound as requests, not limits ([#4306](https://github.com/dryvist/ansible-proxmox-apps/issues/4306)) ([efbfd8f](https://github.com/dryvist/ansible-proxmox-apps/commit/efbfd8fc72e2e5290199d1bae29b7405a2139407))
+* **github-runner:** size the capacity gate from the declared guest memory ([#4303](https://github.com/dryvist/ansible-proxmox-apps/issues/4303)) ([5284d1f](https://github.com/dryvist/ansible-proxmox-apps/commit/5284d1fb8c316c6ec00d958647b52385f4b69862))
+
 ## [5.107.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.106.0...v5.107.0) (2026-12-06)
 
 

@@ -55,15 +55,14 @@ def test_arc_scale_sets_fit_the_inventory_memory_budget():
         assert ("self-hosted" in labels) == (lane != "review")
         assert scale_set["release_name"] == scale_set["name"]
 
-    review_and_general_max_mib = sum(
+    max_request_mib = sum(
         scale_set["max_runners"] * _memory_mib(scale_set["memory_request"])
         for scale_set in SCALE_SETS
-        if scale_set["name"].startswith(("arc-review-", "arc-general-"))
     )
     idle_floor_mib = sum(
         scale_set["min_runners"] * _memory_mib(scale_set["memory_request"])
         for scale_set in SCALE_SETS
     )
 
-    assert review_and_general_max_mib <= 48 * 1024
+    assert max_request_mib <= (60 - 2) * 1024
     assert idle_floor_mib <= 12 * 1024
