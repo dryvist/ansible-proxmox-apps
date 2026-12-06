@@ -1,5 +1,20 @@
 # Changelog
 
+## [5.110.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.109.0...v5.110.0) (2026-12-06)
+
+
+### Features
+
+* **agent:** opencode-qwen run j-56c380f490ece2a9 ([19f690b](https://github.com/dryvist/ansible-proxmox-apps/commit/19f690bf79dfefb6b93e37f61dd2ccc5a5c8869c))
+* **technitium:** add apex-domain conditional forwarder support ([#4335](https://github.com/dryvist/ansible-proxmox-apps/issues/4335)) ([19f690b](https://github.com/dryvist/ansible-proxmox-apps/commit/19f690bf79dfefb6b93e37f61dd2ccc5a5c8869c))
+
+## [5.109.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.108.3...v5.109.0) (2026-12-06)
+
+
+### Features
+
+* per-VLAN ingress for keepalived, Traefik local-first and Split Horizon ([#4334](https://github.com/dryvist/ansible-proxmox-apps/issues/4334)) ([18ceabb](https://github.com/dryvist/ansible-proxmox-apps/commit/18ceabbe92e323ee7cdc6f513b41f9b9155555f2))
+
 ## [5.108.3](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.108.2...v5.108.3) (2026-12-06)
 
 
