@@ -94,7 +94,7 @@ def test_zammad_agent_write_defaults_and_exact_access_are_single_sourced():
     defaults = _defaults("zammad")
     assert defaults["zammad_agent_write_groups"] == ["{{ zammad_groups[0] }}"]
     bootstrap = (ROOT / "roles/zammad/files/zammad_bootstrap/20-groups-and-tokens.rb").read_text()
-    assert "scoped_user_ids = [agent_write_user.id, triage_user.id, clerk_user.id]" in bootstrap
+    assert "scoped_user_ids = [agent_write_user.id, triage_user.id, clerk_user.id, duet_user.id]" in bootstrap
     assert "reject { |u| scoped_user_ids.include?(u.id) }" in bootstrap
     assert "JSON.parse(ENV.fetch('ZAMMAD_AGENT_WRITE_GROUPS'))" in bootstrap
     assert "%w[create change read]" in bootstrap
@@ -165,6 +165,29 @@ def test_zammad_tracker_agents_get_their_own_users_tokens_and_exact_group_access
     assert "[clerk_email, 'Zammad', 'Clerk', agent_role]" in users
     bootstrap = (ROOT / "roles/zammad/files/zammad_bootstrap/20-groups-and-tokens.rb").read_text()
     assert "triage_user => groups.to_h { |group_name| [Group.find_by!(name: group_name).name, %w[read]] }" in bootstrap
-    assert "JSON.parse(ENV.fetch('ZAMMAD_CLERK_GROUPS'))" in bootstrap
+    assert "%w[ZAMMAD_CLERK_GROUPS ZAMMAD_DUET_GROUPS]" in bootstrap
+    assert "clerk_user => writer_access.call(writer_group_names['ZAMMAD_CLERK_GROUPS'])" in bootstrap
+    assert "duet_user => writer_access.call(writer_group_names['ZAMMAD_DUET_GROUPS'])" in bootstrap
     assert "['zammad-triage', triage_user, triage_api_token" in bootstrap
     assert "['zammad-clerk', clerk_user, clerk_api_token" in bootstrap
+    assert "['zammad-duet', duet_user, duet_api_token, { 'permission' => %w[ticket.agent] }]" in bootstrap
+
+
+def test_zammad_duet_user_writes_every_incident_group_and_publishes_to_its_tier_leaf():
+    defaults = _defaults("zammad")
+    assert defaults["zammad_duet_groups"] == "{{ zammad_groups }}"
+    assert defaults["zammad_duet_api_token"] == "{{ lookup('env', 'ZAMMAD_DUET_API_TOKEN') }}"
+    assert defaults["zammad_duet_token_publish_openbao"] is False
+    users = (ROOT / "roles/zammad/files/zammad_bootstrap/10-admin-and-users.rb").read_text()
+    assert "[duet_email, 'Claude', 'Duet', agent_role]" in users
+    task = next(
+        task
+        for task in _yaml(ROOT / "roles/zammad/tasks/main.yml")
+        if task.get("name") == "Publish svc-zammad-duet Zammad connection to OpenBao"
+    )
+    assert task["when"] == "zammad_duet_token_publish_openbao | bool"
+    assert task["no_log"] is True
+    assert task["vars"]["zammad_token_openbao_mount"] == "agent-tier"
+    assert task["vars"]["zammad_token_openbao_path"] == "zammad-duet"
+    assert task["vars"]["zammad_token_openbao_key"] == "ZAMMAD_DUET_TOKEN"
+    assert task["vars"]["zammad_publish_token"] == "{{ zammad_duet_api_token }}"

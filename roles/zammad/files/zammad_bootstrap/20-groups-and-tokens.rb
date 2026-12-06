@@ -42,7 +42,8 @@ agent_write_user = service_users.find { |u| u.email == agent_write_email } or ra
 # The tracker agents' users are matched by email too and get only their own grants below.
 triage_user = service_users.find { |u| u.email == triage_email } or raise "svc-zammad-triage missing"
 clerk_user = service_users.find { |u| u.email == clerk_email } or raise "svc-zammad-clerk missing"
-scoped_user_ids = [agent_write_user.id, triage_user.id, clerk_user.id]
+duet_user = service_users.find { |u| u.email == duet_email } or raise "svc-zammad-duet missing"
+scoped_user_ids = [agent_write_user.id, triage_user.id, clerk_user.id, duet_user.id]
 groups.each do |gname|
   group = Group.find_by(name: gname)
   if group.nil?
@@ -75,15 +76,21 @@ unless current_agent_write_access == desired_agent_write_access
   changed = true
 end
 
-# zammad-triage reads every incident group and writes none. zammad-clerk writes only its
-# declared groups, with the same ticket actions as the app-agent writer.
-clerk_group_names = JSON.parse(ENV.fetch('ZAMMAD_CLERK_GROUPS'))
-unless clerk_group_names.is_a?(Array) && clerk_group_names.all? { |name| name.is_a?(String) }
-  raise 'ZAMMAD_CLERK_GROUPS must be a JSON array of group names'
+# zammad-triage reads every incident group and writes none. zammad-clerk and zammad-duet
+# write only their declared groups, with the same ticket actions as the app-agent writer.
+writer_group_names = %w[ZAMMAD_CLERK_GROUPS ZAMMAD_DUET_GROUPS].to_h do |key|
+  names = JSON.parse(ENV.fetch(key))
+  raise "#{key} must be a JSON array of group names" unless names.is_a?(Array) && names.all? { |name| name.is_a?(String) }
+
+  [key, names]
+end
+writer_access = lambda do |names|
+  names.to_h { |group_name| [Group.find_by!(name: group_name).name, %w[create change read]] }
 end
 {
   triage_user => groups.to_h { |group_name| [Group.find_by!(name: group_name).name, %w[read]] },
-  clerk_user => clerk_group_names.to_h { |group_name| [Group.find_by!(name: group_name).name, %w[create change read]] },
+  clerk_user => writer_access.call(writer_group_names['ZAMMAD_CLERK_GROUPS']),
+  duet_user => writer_access.call(writer_group_names['ZAMMAD_DUET_GROUPS']),
 }.each do |user, access|
   current = user.group_names_access_map.transform_values { |values| Array(values).sort }
   next if current == access.transform_values(&:sort)
@@ -133,6 +140,7 @@ service_tokens = [
   ['agent-write', agent_write_user, agent_write_api_token, agent_write_prefs],
   ['zammad-triage', triage_user, triage_api_token, { 'permission' => %w[ticket.agent] }],
   ['zammad-clerk', clerk_user, clerk_api_token, { 'permission' => %w[ticket.agent] }],
+  ['zammad-duet', duet_user, duet_api_token, { 'permission' => %w[ticket.agent] }],
 ]
 # The token column is unique, so a declared value can only be set while no
 # other api row holds it. Give any such holder row a random token and keep the
