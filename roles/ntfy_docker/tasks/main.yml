@@ -27,6 +27,14 @@
     group: root
     mode: "0755"
 
+- name: Create ntfy templates directory
+  ansible.builtin.file:
+    path: "{{ ntfy_docker_data_dir }}/config/templates"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
 - name: Create ntfy auth directory
   ansible.builtin.file:
     path: "{{ ntfy_docker_auth_dir }}"
@@ -48,6 +56,17 @@
     group: root
     mode: "0644"
   notify: Restart ntfy
+
+# ansible.builtin.copy, not template: the file's braces are Go template syntax
+# ntfy renders at request time and they must reach the host unchanged. ntfy
+# rereads template files on each request, so no restart notify follows.
+- name: Deploy ntfy semaphore message template
+  ansible.builtin.copy:
+    src: ntfy-templates/semaphore.yml
+    dest: "{{ ntfy_docker_data_dir }}/config/templates/semaphore.yml"
+    owner: root
+    group: root
+    mode: "0644"
 
 - name: Deploy ntfy docker-compose template
   ansible.builtin.template:

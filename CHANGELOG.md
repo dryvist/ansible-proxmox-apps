@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.108.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.107.1...v5.108.0) (2026-12-06)
+
+
+### Features
+
+* **ntfy_docker:** add a semaphore message template ([#4311](https://github.com/dryvist/ansible-proxmox-apps/issues/4311)) ([11abc57](https://github.com/dryvist/ansible-proxmox-apps/commit/11abc57da4cd470b8c7998dd01f4c2d60a048188))
+
 ## [5.107.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.107.0...v5.107.1) (2026-12-06)
 
 
