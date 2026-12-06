@@ -27,9 +27,15 @@ entryPoints:
 {% endif %}
 {% if traefik_public_ingress %}
 {# Public ingress origin. Loopback only: the local cloudflared is the one
-   client, and nothing on the network can reach these routers directly. #}
+   client, and nothing on the network can reach these routers directly.
+   cloudflared sets X-Forwarded-For to the real client, so trust forwarded
+   headers from loopback only; without this Traefik overwrites them with
+   127.0.0.1 and every app sees one client. #}
   {{ traefik_public_entrypoint }}:
     address: "127.0.0.1:{{ traefik_public_ingress.origin_port }}"
+    forwardedHeaders:
+      trustedIPs:
+        - "127.0.0.1/32"
 {% endif %}
 {% if traefik_dashboard_enabled and traefik_dashboard_breakglass_enabled %}
 {# Break-glass dashboard listener. Private port, basicAuth only, no Host rule

@@ -64,11 +64,13 @@
       failed_when: false
       when: cloudflared_manage_services | bool
 
-    # Single static binary from the official GitHub release (HTTPS), the same
-    # pattern as the traefik role.
+    # Single static binary from the official GitHub release, checksum-verified
+    # as in the glance role: get_url fails on a mismatch, so a moved tag stops
+    # the converge instead of installing an unreviewed binary.
     - name: Install the pinned cloudflared binary
       ansible.builtin.get_url:
         url: "{{ cloudflared_release_url }}"
+        checksum: "sha256:{{ cloudflared_release_sha256 }}"
         dest: "{{ cloudflared_bin_path }}"
         owner: root
         group: root
