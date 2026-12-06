@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.108.2](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.108.1...v5.108.2) (2026-12-06)
+
+
+### Bug Fixes
+
+* **grafana_stack:** fetch dashboards at floating v1 ([#4327](https://github.com/dryvist/ansible-proxmox-apps/issues/4327)) ([e31484c](https://github.com/dryvist/ansible-proxmox-apps/commit/e31484cd21efa9d97fd7919c3fd01966f25ee486))
+
 ## [5.108.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.108.0...v5.108.1) (2026-12-06)
 
 
