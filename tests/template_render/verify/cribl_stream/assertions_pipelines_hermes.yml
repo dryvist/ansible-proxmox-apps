@@ -10,7 +10,8 @@
     that:
       - _hermes_pipeline.output == 'victoriametrics_rw'
       - _hermes_fn_ids == ['eval', 'eval', 'eval', 'drop', 'suppress', 'suppress',
-        'publish_metrics', 'publish_metrics', 'publish_metrics']
+        'publish_metrics', 'publish_metrics', 'publish_metrics',
+        'aggregation', 'aggregation', 'aggregation']
       - _hermes_pipeline.functions[4].conf.keyExpr == '`${hermes_host}:${hermes_timestamp}:${hermes_message}`'
       - _hermes_pipeline.functions[4].conf.numAllowed == 1
       - _hermes_pipeline.functions[4].conf.dropEvents is true
@@ -29,6 +30,11 @@
       - _hermes_pipeline.functions[8].conf.fields[0].outFieldExpr == "'hermes_cron_job_profile'"
       - _hermes_pipeline.functions[8].conf.fields[0].metricType == 'gauge'
       - _hermes_pipeline.functions[8].conf.dimensions == ['agent', 'job', 'profile']
+      - _hermes_pipeline.functions[9:] | map(attribute='filter') | list ==
+        ["hermes_metric_event === 'model_call'", "hermes_metric_event === 'hindsight_failure'",
+         "hermes_metric_event === 'delivery_suppressed'"]
+      - _hermes_pipeline.functions[9:] | map(attribute='conf.metricsMode') | unique | list == [true]
+      - _hermes_pipeline.functions[9:] | map(attribute='conf.groupbys') | map('first') | unique | list == ['agent']
       - _hermes_input.connections | selectattr('pipeline', 'equalto', 'ai_stamp')
         | map(attribute='output') | list == ['splunk_hec']
       - _hermes_input.connections | selectattr('pipeline', 'equalto', 'hermes_cron_to_metrics')
@@ -41,4 +47,5 @@
       Hermes cron metrics must be a separate native pipeline connection to
       VictoriaMetrics, preserve ai_stamp's existing Splunk output in both HEC
       modes, use Suppress keyed only on host + Hermes timestamp + message,
-      and publish only the contracted labels plus the job info gauge.
+      publish only the contracted labels plus the job info gauge, and derive
+      the log metrics with native per-agent Aggregations.

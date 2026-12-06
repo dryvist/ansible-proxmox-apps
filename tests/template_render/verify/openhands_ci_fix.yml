@@ -143,6 +143,7 @@
           ci-public: "00000000-0000-0000-0000-000000000001"
           ci-private: "00000000-0000-0000-0000-000000000002"
         openhands_scheduled_automations: []
+        _openhands_ci_fix_prompt: "Example CI-fix prompt."
 
     - name: Assert the CI-fix bodies carry the visibility, owners and profile
       ansible.builtin.assert:
@@ -160,7 +161,8 @@
             in _openhands_ci_fix_bodies[0].trigger.filter
           - _openhands_ci_fix_bodies[1].agent_profile_id == '00000000-0000-0000-0000-000000000002'
           - not _openhands_ci_fix_bodies[0].enabled
-          - _openhands_ci_fix_bodies[0].prompt == openhands_ci_fix_prompt
+          - _openhands_ci_fix_bodies[0].prompt == 'Example CI-fix prompt.'
+          - openhands_ci_fix_prompt_file == 'automation/openhands-ci-fix.md'
         fail_msg: "the CI-fix bodies did not render as expected"
         quiet: true
 
@@ -180,6 +182,7 @@
         openhands_ci_fix_event_automations_enabled: false
         openhands_vikunja_task_enabled: true
         openhands_vikunja_task_project_id: 42
+        _openhands_ci_fix_prompt: "Example CI-fix prompt."
         _openhands_scheduled_prompts:
           vikunja-task-to-pr: "Example prompt.\n"
 
@@ -214,6 +217,7 @@
           ci-private: "00000000-0000-0000-0000-000000000002"
         openhands_scheduled_automations: []
         openhands_ci_fix_event_automations_enabled: false
+        _openhands_ci_fix_prompt: "Example CI-fix prompt."
 
     - name: Assert no CI-fix body is built while they are switched off
       ansible.builtin.assert:
@@ -233,6 +237,7 @@
           ci-public: "00000000-0000-0000-0000-000000000001"
           ci-private: "00000000-0000-0000-0000-000000000002"
         openhands_scheduled_automations: []
+        _openhands_ci_fix_prompt: "Example CI-fix prompt."
 
     - name: Plan the CI-fix writes with no existing automations
       ansible.builtin.include_tasks:
@@ -294,6 +299,7 @@
         _openhands_ci_fix_profile_ids:
           ci-public: "00000000-0000-0000-0000-000000000001"
           ci-private: "00000000-0000-0000-0000-000000000002"
+        _openhands_ci_fix_prompt: "Example CI-fix prompt."
         _openhands_scheduled_prompts:
           repo-fit-audit: "Audit one repository.\n"
 
@@ -312,7 +318,7 @@
           - _audit.tags == ['scheduled']
           - '_audit.prompt == "Audit one repository.\nOwners: example-org, example-org-2"'
           - openhands_scheduled_automations[0].prompt_file == 'automation/openhands-repo-fit-audit.md'
-          - openhands_prompt_catalog_commit is match('^[0-9a-f]{40}$')
+          - openhands_prompt_catalog_ref is match('^v[0-9]+$')
           - "'/github_raw/jpe-ai-agents/ai-llm-prompts/' in openhands_prompt_catalog_base"
           - "'raw.githubusercontent.com' not in openhands_prompt_catalog_base"
         fail_msg: "the scheduled automation body did not render as expected"

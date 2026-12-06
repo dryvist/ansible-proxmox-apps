@@ -59,10 +59,24 @@ github_runner_replicas: 3
 # the fragmentation the pool exists to remove: `terraform` (tofu-proxmox
 # servarr-config-drift) and `terrakube` (tofu-github).
 github_runner_labels_common: "self-hosted,Linux,X64,terraform,terrakube"
+# Register the main pool at enterprise scope when the env document key
+# GITHUB_RUNNER_ENTERPRISE_NAME is set (the name stays out of this public
+# inventory); unset or blank keeps today's organization scope and the Default
+# group, and a set name moves the pool to github_runner_enterprise_group.
+github_runner_enterprise_name: >-
+  {{ (hostvars['localhost'].openbao_platform_env_doc | default({}))
+     ['GITHUB_RUNNER_ENTERPRISE_NAME'] | default('', true) }}
+github_runner_enterprise_token_path: ext-critical/data/github/enterprise/wo
+github_runner_enterprise_token_field: GITHUB_ENTERPRISE_MANAGE_RUNNERS_PAT
+# Group-level default for the enterprise pool; a host can override it by
+# setting github_runner_enterprise_group in its own host_vars.
+github_runner_enterprise_group: runners-public
 # The Default group is the sole X64 pool.  Its GitHub-side policy allows all
 # organization repositories and public repositories; keep repository names out
 # of this public inventory.
-github_runner_group: "Default"
+github_runner_group: >-
+  {{ 'Default' if github_runner_enterprise_name | trim == ''
+     else github_runner_enterprise_group }}
 # Optional organization review pools: a list of {org, replicas, group} from
 # the env document key GITHUB_RUNNER_REVIEW_ORGS (a JSON list). replicas
 # defaults to 2 and group to pr-agent. Org names stay out of this inventory.

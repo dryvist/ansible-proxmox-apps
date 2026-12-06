@@ -9,7 +9,9 @@ from app_agent_helpers import _render
 
 ROLE = Path(__file__).resolve().parents[1] / "roles" / "github_runner"
 ENV = (ROLE / "templates" / "runner.env.j2").read_text(encoding="utf-8")
+AGENT = (ROLE / "templates" / "openbao-agent.hcl.j2").read_text(encoding="utf-8")
 DEFAULTS = yaml.safe_load((ROLE / "defaults" / "main.yml").read_text(encoding="utf-8"))
+MAIN_TASKS = yaml.safe_load((ROLE / "tasks" / "main.yml").read_text(encoding="utf-8"))
 
 
 def _env(slot, review_slots, **extra):
@@ -17,6 +19,59 @@ def _env(slot, review_slots, **extra):
                              "github_runner_bao_addr": "https://bao.example.invalid",
                              "github_runner_slot": slot, "github_runner_review_slots": review_slots, **extra})
     return [line for line in rendered.splitlines() if line and not line.startswith("#")]
+
+
+def test_main_pool_defaults_to_the_organization_registration_environment():
+    lines = _env(1, 0)
+    assert "RUNNER_SCOPE=org" in lines
+    assert "ORG_NAME=example" in lines
+
+
+def test_main_pool_uses_enterprise_registration_environment_when_configured():
+    lines = _env(1, 0, github_runner_enterprise_name="example-enterprise")
+    assert "RUNNER_SCOPE=ent" in lines
+    assert "ENTERPRISE_NAME=example-enterprise" in lines
+    assert not any(line.startswith("ORG_NAME=") for line in lines)
+
+
+def test_per_organization_pool_keeps_organization_registration_when_enterprise_is_configured():
+    lines = _env(1, 0, github_runner_enterprise_name="example-enterprise",
+                 github_runner_pool={"kind": "general", "org": "example"})
+    assert "RUNNER_SCOPE=org" in lines
+    assert "ORG_NAME=example" in lines
+    assert not any(line.startswith("ENTERPRISE_NAME=") for line in lines)
+
+
+def test_enterprise_registration_requires_an_enterprise_token_path():
+    conditions = MAIN_TASKS[0]["ansible.builtin.assert"]["that"]
+    token_path_condition = next(condition for condition in conditions
+                                if "github_runner_enterprise_token_path" in condition)
+    missing_path = _render("{{ " + token_path_condition + " }}",
+                           {**DEFAULTS, "github_runner_enterprise_name": "example-enterprise"})
+    configured_path = _render("{{ " + token_path_condition + " }}",
+                              {**DEFAULTS, "github_runner_enterprise_name": "example-enterprise",
+                               "github_runner_enterprise_token_path": "example/enterprise-token"})
+    assert missing_path is False
+    assert configured_path is True
+
+
+def test_openbao_agent_selects_enterprise_token_path_and_preserves_default_path():
+    variables = {**DEFAULTS, "ansible_managed": "test fixture",
+                 "github_runner_bao_addr": "https://bao.example.invalid",
+                 "github_runner_approle_dir": "/etc/github-runner/approle",
+                 "github_runner_token_path": "example/org-token",
+                 "github_runner_token_env_file": "/etc/github-runner/access-token.env",
+                 "github_runner_kv_mount": "secret",
+                 "github_runner_e2e_env_file": "/etc/github-runner/e2e.env"}
+    default_rendered = _render(AGENT, variables)
+    enterprise_rendered = _render(
+        AGENT, {**variables, "github_runner_enterprise_name": "example-enterprise",
+                "github_runner_enterprise_token_path": "example/enterprise-token",
+                "github_runner_enterprise_token_field": "EXAMPLE_FIELD"})
+    assert 'secret \\"example/org-token\\"' in default_rendered
+    assert 'secret \\"example/enterprise-token\\"' in enterprise_rendered
+    assert "{{ .Data.data.EXAMPLE_FIELD }}" in enterprise_rendered
+    assert "{{ .Data.token }}" in default_rendered
 
 
 def test_review_slots_register_review_without_default_labels_or_self_hosted():

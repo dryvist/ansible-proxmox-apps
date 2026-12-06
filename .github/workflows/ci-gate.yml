@@ -33,7 +33,7 @@ permissions:
 
 jobs:
   agent-platform-conformance:
-    uses: dryvist/.github/.github/workflows/agent-platform-conformance.yml@198f25d695819a48e73f5a7723b47c5bd4839a7c
+    uses: dryvist/.github/.github/workflows/agent-platform-conformance.yml@v1
     permissions:
       contents: read
 
@@ -344,30 +344,30 @@ jobs:
     uses: ./.github/workflows/_e2e-tests.yml
 
   gate:
-    name: Merge Gate
     # `scope` is a dependency and is NOT in allowed-skips. It decides whether
     # the deployment checks run, so a failure there skips them — and a skip the
     # gate forgives is a green board with nothing having run. The job that
     # decides what to skip can never itself be skippable.
     needs: [ci, changes, scope, agent-platform-conformance, lane-alias-parity, data-contract, inventory-contract, secrets-contract, molecule, template-render, nautobot-seed, status-stack-autokuma-render, agent-sandbox-limited-render, e2e]
-    if: ${{ always() && !cancelled() }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - name: Check all results
-        uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # release/v1
-        with:
-          # Main-target PRs and main pushes require the complete Molecule
-          # matrix. Develop uses the shared focused selection and retains
-          # the classifier and local contracts in this gate.
-          allowed-skips: >-
-            ${{ (github.event_name == 'pull_request' &&
-            github.event.pull_request.base.ref == 'develop' &&
-            'data-contract, inventory-contract, secrets-contract, molecule, template-render, nautobot-seed, status-stack-autokuma-render, agent-sandbox-limited-render, e2e') ||
-            ((github.event_name == 'pull_request' &&
-            github.event.pull_request.base.ref == 'main' &&
-            github.event.pull_request.head.repo.full_name != github.repository) &&
-            'e2e') ||
-            ((github.event_name == 'push' && github.ref == 'refs/heads/develop') &&
-            'e2e, molecule, template-render, nautobot-seed, status-stack-autokuma-render, agent-sandbox-limited-render') || '' }}
-          jobs: ${{ toJSON(needs) }}
+    if: ${{ !cancelled() }}
+    permissions:
+      actions: write
+      contents: read
+      pull-requests: read
+    uses: JacobPEvans/.github/.github/workflows/_ci-gate.yml@v1
+    with:
+      profile: docs
+      caller_jobs: ${{ toJSON(needs) }}
+      # Main-target PRs and main pushes require the complete Molecule
+      # matrix. Develop uses the shared focused selection and retains
+      # the classifier and local contracts in this gate.
+      caller_allowed_skips: >-
+        ${{ (github.event_name == 'pull_request' &&
+        github.event.pull_request.base.ref == 'develop' &&
+        'data-contract, inventory-contract, secrets-contract, molecule, template-render, nautobot-seed, status-stack-autokuma-render, agent-sandbox-limited-render, e2e') ||
+        ((github.event_name == 'pull_request' &&
+        github.event.pull_request.base.ref == 'main' &&
+        github.event.pull_request.head.repo.full_name != github.repository) &&
+        'e2e') ||
+        ((github.event_name == 'push' && github.ref == 'refs/heads/develop') &&
+        'e2e, molecule, template-render, nautobot-seed, status-stack-autokuma-render, agent-sandbox-limited-render') || '' }}

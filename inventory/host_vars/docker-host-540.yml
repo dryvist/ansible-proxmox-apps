@@ -19,4 +19,61 @@ github_runner_review_slots: 3
 # (validate_pool_limits.yml) next to the organization review pools. Measured
 # 7-day peaks: a review slot 1.4 GiB, a pooled slot 2.9 GiB.
 github_runner_cpu_limit: "0.85"
-github_runner_memory_limit: "3584m"
+github_runner_memory_limit: "3520m"
+
+# Review and general sets together request at most 48 GiB at their maximums
+# (27 + 21); the heavy set runs one pod and is admitted by the scheduler only
+# when memory is free. The idle floor requests 12 GiB (4 review pods and 2
+# general pods).
+# One label string per lane, built from the labels the static slots carry.
+github_runner_arc_review_labels: >-
+  {{ (github_runner_labels_common.split(',') | reject('equalto', 'self-hosted')
+      | list + ['review']) | join(',') }}
+github_runner_arc_general_labels: "{{ github_runner_labels_common }},{{ github_runner_labels_pool }}"
+github_runner_arc_heavy_labels: "{{ github_runner_labels_common }},{{ github_runner_heavy_pool_label }}"
+# Labels and pod size of each lane, shared by its public and private set.
+github_runner_arc_review_lane: &arc_review
+  labels: "{{ github_runner_arc_review_labels }}"
+  min_runners: 2
+  cpu_request: "250m"
+  memory_request: "1536Mi"
+  cpu_limit: "1"
+  memory_limit: "2Gi"
+github_runner_arc_general_lane: &arc_general
+  labels: "{{ github_runner_arc_general_labels }}"
+  min_runners: 1
+  cpu_request: "500m"
+  memory_request: "3Gi"
+  cpu_limit: "2"
+  memory_limit: "3584Mi"
+github_runner_arc_scale_sets:
+  - <<: *arc_review
+    name: &arc_review_public arc-review-public
+    release_name: *arc_review_public
+    group: runners-public
+    max_runners: 12
+  - <<: *arc_review
+    name: &arc_review_private arc-review-private
+    release_name: *arc_review_private
+    group: runners-private
+    max_runners: 6
+  - <<: *arc_general
+    name: &arc_general_public arc-general-public
+    release_name: *arc_general_public
+    group: runners-public
+    max_runners: 5
+  - <<: *arc_general
+    name: &arc_general_private arc-general-private
+    release_name: *arc_general_private
+    group: runners-private
+    max_runners: 2
+  - name: &arc_heavy_public arc-heavy-public
+    release_name: *arc_heavy_public
+    group: runners-public
+    labels: "{{ github_runner_arc_heavy_labels }}"
+    min_runners: 0
+    max_runners: 1
+    cpu_request: "2"
+    memory_request: "8Gi"
+    cpu_limit: "8"
+    memory_limit: "24Gi"

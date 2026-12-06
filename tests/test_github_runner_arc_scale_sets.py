@@ -1,0 +1,59 @@
+"""ARC defaults and tasks support organization and enterprise scale sets."""
+
+from pathlib import Path
+
+import yaml
+
+from app_agent_helpers import _render
+
+
+ROOT = Path(__file__).resolve().parents[1]
+ROLE = ROOT / "roles" / "github_runner_arc"
+DEFAULTS = yaml.safe_load((ROLE / "defaults" / "main.yml").read_text(encoding="utf-8"))
+TASKS = yaml.safe_load((ROLE / "tasks" / "arc.yml").read_text(encoding="utf-8"))
+
+
+def _render_default(name, **extra):
+    return _render_value(DEFAULTS[name], **extra)
+
+
+def _render_value(value, **extra):
+    return _render(value, {**DEFAULTS, "github_runner_arc_org": "example", **extra})
+
+
+def test_organization_defaults_render_the_url_and_single_default_scale_set():
+    url = _render_default("github_runner_arc_config_url", github_runner_arc_enterprise_name="")
+    scale_sets = DEFAULTS["github_runner_arc_scale_sets"]
+
+    assert url == "https://github.com/example"
+    assert len(scale_sets) == 1
+    assert _render_value(scale_sets[0]["name"]) == "arc-runner-set"
+    assert _render_value(scale_sets[0]["release_name"]) == "arc-runner-set"
+
+
+def test_enterprise_defaults_render_the_enterprise_url():
+    assert (
+        _render_default(
+            "github_runner_arc_config_url",
+            github_runner_arc_enterprise_name="example-enterprise",
+        )
+        == "https://github.com/enterprises/example-enterprise"
+    )
+
+
+def test_scale_set_chart_loops_and_token_references_are_hidden():
+    matching = [
+        task
+        for task in TASKS
+        if str(task.get("kubernetes.core.helm", {}).get("chart_ref", "")).endswith(
+            "gha-runner-scale-set"
+        )
+    ]
+
+    assert len(matching) == 1
+    assert matching[0]["loop"] == "{{ github_runner_arc_scale_sets }}"
+
+    for task in TASKS:
+        serialized = yaml.safe_dump(task)
+        if "github_token" in serialized or "ACCESS_TOKEN" in serialized:
+            assert task.get("no_log") is True

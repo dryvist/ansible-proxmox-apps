@@ -1,28 +1,28 @@
 ---
 # =============================================================================
-# Actions Runner Controller (gha-runner-scale-set) pilot.
+# Actions Runner Controller (gha-runner-scale-set) configuration.
 #
-# Off by default. Enable per-host with a host_var — never a hardcoded
-# hostname here or in any playbook. The host this targets first is a host_var
-# in inventory, not a name in this role.
+# Disabled by default. Inventory host variables enable it on selected hosts.
 # =============================================================================
 github_runner_arc_enabled: false
 
-# Reuse the same org/group/label identity the systemd fleet already declares
-# per host group, so a workflow's `runs-on` matches both fleets unchanged
-# during the pilot.
+# Reuse the organization, group, and label values from the systemd runner
+# fleet so workflow `runs-on` values can match both fleets.
 github_runner_arc_org: "{{ github_runner_org | default('', true) }}"
+github_runner_arc_enterprise_name: "{{ github_runner_enterprise_name | default('', true) }}"
+github_runner_arc_config_url: >-
+  {{ ('https://github.com/enterprises/' ~ github_runner_arc_enterprise_name)
+     if github_runner_arc_enterprise_name | length > 0
+     else ('https://github.com/' ~ github_runner_arc_org) }}
 github_runner_arc_group: "{{ github_runner_group | default('', true) }}"
 github_runner_arc_labels: "{{ github_runner_labels | default('self-hosted,Linux,X64,proxmox') }}"
 
 # ---------------------------------------------------------------------------
 # k3s (single-node; xanmanning.k3s Galaxy role, pinned in requirements.yml).
 #
-# Data dir off the boot disk. This role does NOT re-run the data-disk
-# migration itself (github_runner's data_disk.yml already proved and mounted
-# it on every runner host) — it only asserts the path it is about to use
-# actually resolves to a non-root filesystem, so a host that has not had the
-# data disk migration run fails loudly here rather than filling its boot disk.
+# The github_runner data_disk.yml task mounts the data disk. This role checks
+# that its configured data directory resolves to a non-root filesystem before
+# using it, so a missing mount does not fill the boot disk.
 # ---------------------------------------------------------------------------
 github_runner_arc_data_dir: /var/lib/docker/k3s
 # renovate: datasource=github-releases depName=k3s-io/k3s
@@ -45,13 +45,8 @@ github_runner_arc_chart_version: "0.14.2"
 github_runner_arc_controller_release_name: arc-controller
 github_runner_arc_controller_namespace: arc-systems
 github_runner_arc_scale_set_release_name: arc-runner-set
-# Also the runs-on target name workflows use to reach THIS pool specifically.
-# "self-hosted" still matches too — GitHub adds it as an implicit label on
-# every self-hosted runner, ARC-managed or not. The full custom label set
-# (github_runner_arc_labels, same value as the systemd fleet's
-# github_runner_labels) is passed through scaleSetLabels below, so a
-# workflow targeting the systemd fleet's exact label list matches ARC
-# runners too during the pilot.
+# Default name for the ARC scale set. GitHub also adds the implicit
+# "self-hosted" label to every self-hosted runner.
 github_runner_arc_scale_set_name: arc-runner-set
 github_runner_arc_scale_set_namespace: arc-runners
 github_runner_arc_secret_name: github-runner-arc-app
@@ -75,8 +70,9 @@ github_runner_arc_listener_metrics_service_name: arc-listener-metrics
 github_runner_arc_listener_metrics_node_port: 30880
 
 # ---------------------------------------------------------------------------
-# Autoscaling — 80%-of-host budget, RAM-bound on both estate hosts (12 GB
-# each). See the design note this pilot came from for the sizing math.
+# Default runner count and resource bounds for the ARC scale set. The sum of
+# every scale set's max_runners times the memory limit stays inside 80% of the
+# host's memory: memory, not CPU, is the bound on the runner hosts.
 # ---------------------------------------------------------------------------
 github_runner_arc_min_runners: 1
 github_runner_arc_max_runners: 3
@@ -84,25 +80,26 @@ github_runner_arc_runner_cpu_request: "1"
 github_runner_arc_runner_memory_request: "3Gi"
 github_runner_arc_runner_cpu_limit: "2"
 github_runner_arc_runner_memory_limit: "4Gi"
-# dind sidecar's own /var/lib/docker, backed by a local-path StorageClass
-# whose provisioner path sits on the same off-root data dir as k3s's own.
+github_runner_arc_scale_sets:
+  - name: "{{ github_runner_arc_scale_set_name }}"
+    release_name: "{{ github_runner_arc_scale_set_release_name }}"
+    group: "{{ github_runner_arc_group }}"
+    labels: "{{ github_runner_arc_labels }}"
+    min_runners: "{{ github_runner_arc_min_runners }}"
+    max_runners: "{{ github_runner_arc_max_runners }}"
+# Directory reserved for dind sidecar storage; no task in this role reads it.
 github_runner_arc_dind_storage_path: "{{ github_runner_arc_data_dir }}/dind-storage"
 
 # ---------------------------------------------------------------------------
-# GitHub App credentials — a DEDICATED App, never the estate's main one. ARC's
-# listener mints its own installation tokens directly against GitHub, so its
-# key must never sit in a namespace next to privileged dind pods, and that
-# key mints repo-write tokens if leaked. The operator creates this App with
-# exactly one org permission: Self-hosted runners (read/write).
-#
-# Read from OpenBao KV (secret/{{ github_runner_arc_app_secret_path }}),
-# promoted there like every other externally-created app credential
-# (dryvist.secrets_management/roles/openbao openbao_promoted_app_secrets — see that role's PR for the
-# three env vars an operator populates once). Never generated, never minted:
-# this is the raw App key, which no OpenBao engine can hand back out once
-# consumed.
+# Organization mode reads the dedicated ARC GitHub App fields from OpenBao at
+# secret/{{ github_runner_arc_app_secret_path }}. The App is dedicated to ARC
+# and holds one permission, self-hosted runners: its key sits in a namespace
+# beside privileged dind pods, so it must not be a key that can write to
+# repositories. Enterprise mode reads the access token from
+# github_runner_arc_token_env_file.
 # ---------------------------------------------------------------------------
 github_runner_arc_app_secret_path: apps/github-runner-arc
+github_runner_arc_token_env_file: "{{ github_runner_token_env_file | default('', true) }}"
 github_runner_arc_app_id: "{{ bao_apps_secrets.github_runner_arc_app_id | default('', true) }}"
 github_runner_arc_installation_id: >-
   {{ bao_apps_secrets.github_runner_arc_installation_id | default('', true) }}
