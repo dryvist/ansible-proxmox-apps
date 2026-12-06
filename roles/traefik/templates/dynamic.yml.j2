@@ -17,6 +17,12 @@
 {% set kiosk_networks = traefik_wall_kiosk_networks | default([]) %}
 {% set kiosk_clientip_rules = [] %}
 {% for _n in kiosk_networks %}{% set _ = kiosk_clientip_rules.append('ClientIP(`' ~ _n ~ '`)') %}{% endfor %}
+{# Public ingress: the rows that get a tunnel twin, decided once so the router
+   and its root redirect below can never disagree. A row with source ranges is
+   never published (tofu refuses it); excluding it here keeps an allowlisted
+   route from gaining an unfiltered twin if one ever slips past. #}
+{% set tunnel_route_names = [] %}
+{% if traefik_public_ingress %}{% for _t in traefik_routes if _t.public_fqdn | default('') | length > 0 and _t.source_ranges | default([]) | length == 0 %}{% set _ = tunnel_route_names.append(_t.name) %}{% endfor %}{% endif %}
 http:
   routers:
 {% if traefik_openbao_oauth_callback_enabled and openbao_routes | length > 0 %}
@@ -118,14 +124,12 @@ http:
             sans:
               - "*.{{ traefik_base_domain }}"
 {% endif %}
-{% if traefik_public_ingress and route.public_fqdn | default('') | length > 0 and route.source_ranges | default([]) | length == 0 %}
+{% if route.name in tunnel_route_names %}
 {# Public ingress: the same service under the row's public name, reached only
    through the loopback entryPoint the local cloudflared dials. Cloudflare
    Access is the gate, so authelia is dropped; strip-remote-headers stays,
    because nothing here sets those headers. No TLS: cloudflared terminates it
-   at Cloudflare's edge and speaks plain HTTP over loopback. A row with source
-   ranges is never published (tofu refuses it); the guard keeps an
-   allowlisted route from gaining an unfiltered twin if one ever slips past. #}
+   at Cloudflare's edge and speaks plain HTTP over loopback. #}
     {{ route.name }}-tunnel:
       rule: "Host(`{{ route.public_fqdn }}`){{ _path_clause }}"
 {% if _priority > 0 %}
@@ -379,7 +383,7 @@ http:
       redirectRegex:
         regex: "^https?://[^/]+/?$"
         replacement: "https://{{ route.fqdn }}{{ route.root_redirect }}"
-{% if traefik_public_ingress and route.public_fqdn | default('') | length > 0 %}
+{% if route.name in tunnel_route_names %}
     {{ route.name }}-tunnel-root-redirect:
       redirectRegex:
         regex: "^https?://[^/]+/?$"
