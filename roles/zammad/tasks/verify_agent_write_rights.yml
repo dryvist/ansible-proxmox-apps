@@ -36,16 +36,14 @@
     quiet: true
   no_log: true
 
-- name: Resolve expected role and token permissions from the bootstrap source
+- name: Resolve expected role permissions from the bootstrap source and token scopes from the bot row
   ansible.builtin.set_fact:
     zammad_agent_write_expected_role_permission_names: >-
       {{ lookup('file', role_path ~ '/files/zammad_bootstrap/10-admin-and-users.rb')
          | regex_findall('agent_role_permission_names = %w\[([^]]+)\]')
          | first | split | sort }}
     zammad_agent_write_expected_token_permission_names: >-
-      {{ lookup('file', role_path ~ '/files/zammad_bootstrap/20-groups-and-tokens.rb')
-         | regex_findall("agent_write_prefs = [{] 'permission' => %w\[([^]]+)\] [}]")
-         | first | split | sort }}
+      {{ (zammad_service_bots | selectattr('name', 'equalto', 'agent-write') | first).permissions | sort }}
     zammad_agent_write_effective_role_permission_names: >-
       {{ zammad_agent_write_readback.agent_role_permissions | sort }}
     zammad_agent_write_token_row_permission_names: >-

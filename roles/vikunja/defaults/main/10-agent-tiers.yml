@@ -1,12 +1,11 @@
 ---
-# Agent passwords are resolved from each tier's exact OpenBao leaf by
-# tasks/read_agent_tier_values.yml before account creation or token login.
-vikunja_agent_read_password: >-
-  {{ (vikunja_agent_tier_secret_values | default({}, true)).get('vikunja_agent_read_password', '') }}
-vikunja_agent_write_password: >-
-  {{ (vikunja_agent_tier_secret_values | default({}, true)).get('vikunja_agent_write_password', '') }}
-vikunja_agent_clerk_password: >-
-  {{ (vikunja_agent_tier_secret_values | default({}, true)).get('vikunja_agent_clerk_password', '') }}
+# Every agent login password, keyed by its row's password_field, so a new agent
+# needs no variable of its own. The tier and role passwords come from their exact
+# OpenBao login leaves (tasks/read_agent_tier_values.yml) before account creation
+# or token login; the share-only clerk tier's comes from its service user.
+vikunja_agent_passwords: >-
+  {{ (vikunja_agent_tier_secret_values | default({}, true))
+     | combine({'vikunja_clerk_share_password': vikunja_clerk_share_password}) }}
 
 # Project IDs visible to the app-agent accounts. Shares use Vikunja's Read (0)
 # or Read & Write (1) permission; parent/child checks run before sharing.
@@ -66,33 +65,6 @@ vikunja_agent_tiers:
     permissions: "{{ vikunja_hermes_clerk_permissions }}"
     share_permission: 1
     project_allowlist: "{{ vikunja_clerk_project_allowlist }}"
-
-# Per-calling-role bot passwords are loaded from their exact login leaves by
-# tasks/read_agent_tier_values.yml before account creation or token login.
-vikunja_agent_workstation_password: >-
-  {{ (vikunja_agent_tier_secret_values | default({}, true)).get('vikunja_agent_workstation_password', '') }}
-vikunja_agent_hermes_password: >-
-  {{ (vikunja_agent_tier_secret_values | default({}, true)).get('vikunja_agent_hermes_password', '') }}
-vikunja_agent_pepper_password: >-
-  {{ (vikunja_agent_tier_secret_values | default({}, true)).get('vikunja_agent_pepper_password', '') }}
-vikunja_agent_untrusted_password: >-
-  {{ (vikunja_agent_tier_secret_values | default({}, true)).get('vikunja_agent_untrusted_password', '') }}
-vikunja_agent_machines_password: >-
-  {{ (vikunja_agent_tier_secret_values | default({}, true)).get('vikunja_agent_machines_password', '') }}
-vikunja_agent_jobs_password: >-
-  {{ (vikunja_agent_tier_secret_values | default({}, true)).get('vikunja_agent_jobs_password', '') }}
-vikunja_agent_inbox_password: >-
-  {{ (vikunja_agent_tier_secret_values | default({}, true)).get('vikunja_agent_inbox_password', '') }}
-vikunja_agent_acceptance_password: >-
-  {{ (vikunja_agent_tier_secret_values | default({}, true)).get('vikunja_agent_acceptance_password', '') }}
-vikunja_agent_triage_password: >-
-  {{ (vikunja_agent_tier_secret_values | default({}, true)).get('vikunja_agent_triage_password', '') }}
-vikunja_agent_nightly_password: >-
-  {{ (vikunja_agent_tier_secret_values | default({}, true)).get('vikunja_agent_nightly_password', '') }}
-vikunja_agent_windows_password: >-
-  {{ (vikunja_agent_tier_secret_values | default({}, true)).get('vikunja_agent_windows_password', '') }}
-vikunja_agent_openhands_password: >-
-  {{ (vikunja_agent_tier_secret_values | default({}, true)).get('vikunja_agent_openhands_password', '') }}
 
 # Token scopes are shared by role families; each role row selects one map.
 vikunja_agent_role_workstation_permissions:
@@ -196,8 +168,21 @@ vikunja_agent_roles:
       openhands: 1
     permissions: "{{ vikunja_agent_role_comment_permissions }}"
 
+# Every caller the shared registry gives app logins (agent_app_logins from
+# dryvist.homelab.agent_callers, rows with app vikunja and caller true) is an
+# active role with no row or switch here: the workstation's project reach, and
+# the workstation token with every delete action dropped (link, never unlink).
+vikunja_agent_caller_scope:
+  project_permissions: >-
+    {{ (vikunja_agent_roles | selectattr('role', 'equalto', 'workstation') | first).project_permissions }}
+  permissions: >-
+    {{ dict(vikunja_agent_role_workstation_permissions.keys()
+            | zip(vikunja_agent_role_workstation_permissions.values()
+                  | map('reject', 'search', '^delete') | map('list'))) }}
+
 # A role's bot user, store leaves and field names all follow from its name,
-# so no row states them. Consumers loop over this list, never the rows above.
+# so no row states them; a caller's come from its shared registry row.
+# Consumers loop over this list, never the rows above.
 vikunja_agent_roles_active: >-
   {%- set _rows = [] -%}
   {%- for _row in vikunja_agent_roles if _row.role in vikunja_agent_roles_enabled -%}
@@ -209,6 +194,17 @@ vikunja_agent_roles_active: >-
         'openbao_login_path': 'vikunja-' ~ _row.role ~ '-login',
         'token_field': 'VIKUNJA_AGENT_' ~ (_row.role | upper) ~ '_TOKEN',
       } | combine(_row)) -%}
+  {%- endfor -%}
+  {%- for _login in agent_app_logins | default([]) if _login.app == 'vikunja' and _login.caller -%}
+  {%- set _discard = _rows.append({
+        'role': _login.agent,
+        'username': 'svc-agent-' ~ _login.agent,
+        'password_field': _login.secret_field,
+        'openbao_mount': vikunja_agent_tiers[0].openbao_mount,
+        'openbao_path': _login.tier,
+        'openbao_login_path': _login.login_path,
+        'token_field': _login.token_field,
+      } | combine(vikunja_agent_caller_scope)) -%}
   {%- endfor -%}
   {{ _rows }}
 

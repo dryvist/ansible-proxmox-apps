@@ -42,9 +42,9 @@ zammad_health_delay: 10
 # -e '{"zammad_token_publish_openbao": true}' once a write-capable OpenBao
 # AppRole (BAO_ADDR/BAO_TOKEN) is in the CONTROLLER environment.
 zammad_token_publish_openbao: false
-# Gate for the app-agent write token publish (agent-tier/zammad-write) alone.
-# Follows zammad_token_publish_openbao unless set, so that flag still enables
-# all three publishes.
+# Gate for the agent-tier token publishes (agent-tier/zammad-write and every
+# registry caller's leaf). Follows zammad_token_publish_openbao unless set, so
+# that flag still enables them all.
 zammad_agent_token_publish_openbao: "{{ zammad_token_publish_openbao }}"
 # Keep clerk-token publication disabled until its OpenBao grant is installed.
 zammad_clerk_token_publish_openbao: false
@@ -62,14 +62,8 @@ zammad_seed_incidents: false
 
 zammad_token_openbao_addr: "{{ lookup('env', 'BAO_ADDR') | default('', true) }}"
 zammad_token_openbao_token: "{{ lookup('env', 'BAO_TOKEN') | default('', true) }}"
-zammad_token_openbao_mount: "secret"
-zammad_token_openbao_path: "ai/mcp/zammad"
-zammad_url_openbao_key: "ZAMMAD_MCP_URL"
-zammad_token_openbao_key: "ZAMMAD_MCP_TOKEN"
-# Which token publish_mcp.yml writes. Defaults to the Hermes MCP token so the
-# original call site is unchanged; the svc-splunk include overrides it. Named
-# generically because publish_mcp.yml is now included once per consumer.
-zammad_publish_token: "{{ zammad_hermes_api_token }}"
+# Where each bot's token is published, and under which key, is on its row in
+# 03-service-bots.yml; publish_mcp.yml takes them from the row.
 # MCP connection URL — the Zammad API base. The MCP server needs /api/v1 IN the
 # URL value (nix-ai catalog finding). Reuses the role's own ingress FQDN so it
 # can't drift from the host Zammad advertises for links.

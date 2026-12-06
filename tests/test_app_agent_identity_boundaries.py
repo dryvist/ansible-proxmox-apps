@@ -47,7 +47,7 @@ def test_vikunja_tiers_single_source_identity_access_and_publication():
     tiers = defaults["vikunja_agent_tiers"]
     assert {tier["id"] for tier in tiers} == {"vikunja-read", "vikunja-write", "vikunja-clerk"}
     assert {tier["username"] for tier in tiers} == {"svc-agent-ro", "svc-agent-rw", "svc-agent-clerk"}
-    assert all(tier["password_field"] in defaults for tier in tiers)
+    assert all(tier["password_field"].startswith("vikunja_agent_") for tier in tiers)
     assert all(tier["token_tier"] in {"read-only", "read-write"} for tier in tiers)
     assert all(tier["openbao_mount"] == "agent-tier" for tier in tiers)
     assert all(tier["openbao_path"] == tier["id"] for tier in tiers)
@@ -90,15 +90,21 @@ def test_vikunja_shared_leaf_publishes_only_interactive_url_and_tokens():
     }
 
 
+def _zammad_bots() -> dict:
+    return {bot["name"]: bot for bot in _defaults("zammad")["zammad_service_bots"]}
+
+
 def test_zammad_agent_write_defaults_and_exact_access_are_single_sourced():
     defaults = _defaults("zammad")
     assert defaults["zammad_agent_write_groups"] == ["{{ zammad_groups[0] }}"]
+    assert _zammad_bots()["agent-write"]["access"] == {
+        "groups": "{{ zammad_agent_write_groups }}",
+        "rights": ["create", "change", "read"],
+    }
     bootstrap = (ROOT / "roles/zammad/files/zammad_bootstrap/20-groups-and-tokens.rb").read_text()
-    assert "scoped_user_ids = [agent_write_user.id, triage_user.id, clerk_user.id]" in bootstrap
+    assert "scoped_bots = service_bots.select { |bot| bot['access'] }" in bootstrap
     assert "reject { |u| scoped_user_ids.include?(u.id) }" in bootstrap
-    assert "JSON.parse(ENV.fetch('ZAMMAD_AGENT_WRITE_GROUPS'))" in bootstrap
-    assert "%w[create change read]" in bootstrap
-    assert "group_names_access_map = agent_write_access" in bootstrap
+    assert "user.group_names_access_map = access" in bootstrap
     verification = _yaml(ROOT / "roles/zammad/tasks/verify_agent_write_rights.yml")
     assert all(task.get("no_log") is True for task in verification)
     assert any(task.get("ansible.builtin.assert") for task in verification)
@@ -106,16 +112,13 @@ def test_zammad_agent_write_defaults_and_exact_access_are_single_sourced():
 
 def test_zammad_clerk_token_publishes_to_private_tier_leaf():
     defaults = _defaults("zammad")
-    task = next(
-        task
-        for task in _yaml(ROOT / "roles/zammad/tasks/main.yml")
-        if task.get("name") == "Publish svc-zammad-clerk Zammad connection to OpenBao"
-    )
-    assert task["when"] == "zammad_clerk_token_publish_openbao | bool"
-    assert task["no_log"] is True
-    assert task["vars"]["zammad_token_openbao_path"] == "zammad-clerk"
-    assert task["vars"]["zammad_token_openbao_key"] == "ZAMMAD_CLERK_TOKEN"
-    assert task["vars"]["zammad_publish_token"] == "{{ zammad_clerk_api_token }}"
+    assert _zammad_bots()["zammad-clerk"]["publish"] == {
+        "enabled": "{{ zammad_clerk_token_publish_openbao }}",
+        "mount": "agent-tier",
+        "path": "zammad-clerk",
+        "key": "ZAMMAD_CLERK_TOKEN",
+    }
+    assert _zammad_bots()["zammad-clerk"]["token"] == "{{ zammad_clerk_api_token }}"
     assert defaults["zammad_clerk_token_publish_openbao"] is False
 
 
@@ -160,11 +163,12 @@ def test_zammad_tracker_agents_get_their_own_users_tokens_and_exact_group_access
     assert "Acceptance" not in defaults["zammad_agent_write_groups"]
     assert defaults["zammad_triage_api_token"] == "{{ lookup('env', 'ZAMMAD_TRIAGE_API_TOKEN') }}"
     assert defaults["zammad_clerk_api_token"] == "{{ lookup('env', 'ZAMMAD_CLERK_API_TOKEN') }}"
-    users = (ROOT / "roles/zammad/files/zammad_bootstrap/10-admin-and-users.rb").read_text()
-    assert "[triage_email, 'Zammad', 'Triage', agent_role]" in users
-    assert "[clerk_email, 'Zammad', 'Clerk', agent_role]" in users
-    bootstrap = (ROOT / "roles/zammad/files/zammad_bootstrap/20-groups-and-tokens.rb").read_text()
-    assert "triage_user => groups.to_h { |group_name| [Group.find_by!(name: group_name).name, %w[read]] }" in bootstrap
-    assert "JSON.parse(ENV.fetch('ZAMMAD_CLERK_GROUPS'))" in bootstrap
-    assert "['zammad-triage', triage_user, triage_api_token" in bootstrap
-    assert "['zammad-clerk', clerk_user, clerk_api_token" in bootstrap
+    bots = _zammad_bots()
+    assert (bots["zammad-triage"]["firstname"], bots["zammad-triage"]["lastname"]) == ("Zammad", "Triage")
+    assert (bots["zammad-clerk"]["firstname"], bots["zammad-clerk"]["lastname"]) == ("Zammad", "Clerk")
+    assert bots["zammad-triage"]["access"] == {"groups": "{{ zammad_groups }}", "rights": ["read"]}
+    assert bots["zammad-clerk"]["access"] == {
+        "groups": "{{ zammad_clerk_groups }}",
+        "rights": ["create", "change", "read"],
+    }
+    assert bots["zammad-triage"]["permissions"] == bots["zammad-clerk"]["permissions"] == ["ticket.agent"]

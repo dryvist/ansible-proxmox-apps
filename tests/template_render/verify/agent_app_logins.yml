@@ -1,0 +1,181 @@
+---
+# A registry caller with app logins (agent_app_logins from
+# dryvist.homelab.agent_callers) gets a Vikunja agent role and a Zammad bot from
+# the role defaults alone, with no per-caller setting, and every existing agent
+# and bot renders exactly as it does without callers. The caller here is a
+# fixture name that appears nowhere else in the repository, so nothing can be
+# keyed on a real caller's name. The rows mirror the registry's shape; the
+# released collection is not needed.
+- name: Verify registry callers get app logins with no per-caller config
+  hosts: localhost
+  connection: local
+  gather_facts: false
+
+  vars:
+    ansible_become: false
+    tofu_data:
+      domain: test.example
+    # Inventory supplies these; the defaults read them from the environment.
+    zammad_hermes_api_token: fixture-hermes
+    zammad_ai_api_token: fixture-ai
+    zammad_splunk_api_token: fixture-splunk
+    zammad_ntfy_api_token: fixture-ntfy
+    zammad_cribl_api_token: fixture-cribl
+    zammad_triage_api_token: fixture-triage
+    zammad_clerk_api_token: fixture-clerk
+    # The deployed on/off list, so every role the inventory enables is compared.
+    _enabled_roles: >-
+      {{ (lookup('file', playbook_dir ~ '/../../../inventory/group_vars/vikunja_group.yml')
+          | from_yaml).vikunja_agent_roles_enabled }}
+    _fixture_logins:
+      - {app: vikunja, agent: nightly, caller: false, tier: vikunja-nightly, credential: password,
+         login_path: vikunja-nightly-login, secret_field: vikunja_agent_nightly_password,
+         token_field: VIKUNJA_AGENT_NIGHTLY_TOKEN}
+      - {app: vikunja, agent: scout, caller: true, tier: vikunja-scout, credential: password,
+         login_path: vikunja-scout-login, secret_field: vikunja_agent_scout_password,
+         token_field: VIKUNJA_AGENT_SCOUT_TOKEN}
+      - {app: zammad, agent: write, caller: false, tier: zammad-write, credential: generated,
+         login_path: '', secret_field: zammad_agent_write_api_token, token_field: ZAMMAD_AGENT_WRITE_TOKEN}
+      - {app: zammad, agent: clerk, caller: false, tier: zammad-clerk, credential: minted,
+         login_path: '', secret_field: '', token_field: ZAMMAD_AGENT_CLERK_TOKEN}
+      - {app: zammad, agent: scout, caller: true, tier: zammad-scout, credential: generated,
+         login_path: '', secret_field: zammad_agent_scout_api_token, token_field: ZAMMAD_AGENT_SCOUT_TOKEN}
+      - {app: youtrack, agent: scout, caller: true, tier: youtrack-scout, credential: minted,
+         login_path: '', secret_field: '', token_field: YOUTRACK_AGENT_SCOUT_TOKEN}
+    _fixture_tier_values:
+      zammad_agent_write_api_token: fixture-agent-write
+      zammad_agent_scout_api_token: fixture-scout
+
+  vars_files:
+    - "../../../roles/vikunja/defaults/main/00-base.yml"
+    - "../../../roles/vikunja/defaults/main/10-agent-tiers.yml"
+    - "../../../roles/vikunja/defaults/main/15-openhands.yml"
+    - "../../../roles/vikunja/defaults/main/16-clerk.yml"
+    - "../../../roles/zammad/defaults/main/00-install-db-ai.yml"
+    - "../../../roles/zammad/defaults/main/01-github-sso-content.yml"
+    - "../../../roles/zammad/defaults/main/02-smtp-signing-health.yml"
+    - "../../../roles/zammad/defaults/main/03-service-bots.yml"
+
+  tasks:
+    # Task vars outrank the defaults loaded above, which set the enabled list to [].
+    - name: Render the Vikunja active roles with a registry caller
+      ansible.builtin.set_fact:
+        _vikunja_with: "{{ vikunja_agent_roles_active | to_json | from_json }}"
+        _workstation: >-
+          {{ (vikunja_agent_roles | selectattr('role', 'equalto', 'workstation') | first)
+             | combine({'permissions': vikunja_agent_role_workstation_permissions}) }}
+      vars:
+        vikunja_agent_roles_enabled: "{{ _enabled_roles }}"
+        agent_app_logins: "{{ _fixture_logins }}"
+
+    - name: Render the Vikunja active roles with no registry loaded
+      ansible.builtin.set_fact:
+        _vikunja_without: "{{ vikunja_agent_roles_active | to_json | from_json }}"
+      vars:
+        vikunja_agent_roles_enabled: "{{ _enabled_roles }}"
+
+    - name: Resolve a caller's password by its registry field with no variable of its own
+      ansible.builtin.set_fact:
+        _scout_password: "{{ vikunja_agent_passwords.get('vikunja_agent_scout_password', '') }}"
+      vars:
+        vikunja_agent_tier_secret_values:
+          vikunja_agent_scout_password: fixture-scout-password
+        vikunja_service_users: []
+
+    - name: The caller is an active Vikunja role after every existing one, unchanged
+      ansible.builtin.assert:
+        quiet: true
+        that:
+          - _vikunja_with | length == _enabled_roles | length + 1
+          - _vikunja_with[:-1] == _vikunja_without
+          - _vikunja_without | map(attribute='role') | list == _enabled_roles
+          - >-
+            _vikunja_without | map(attribute='username') | list
+            == _enabled_roles | map('regex_replace', '^', 'svc-agent-') | list
+          - >-
+            _vikunja_without | map(attribute='token_field') | list
+            == _enabled_roles | map('upper') | map('regex_replace', '^', 'VIKUNJA_AGENT_')
+               | map('regex_replace', '$', '_TOKEN') | list
+          - _scout_password == 'fixture-scout-password'
+        fail_msg: >-
+          Adding a registry caller changed or dropped an existing Vikunja agent role,
+          or the caller is not the one added row: {{ _vikunja_with | map(attribute='role') | list }}.
+
+    - name: The caller's Vikunja role takes its names from its registry row and the workstation reach minus deletes
+      vars:
+        _scout: "{{ _vikunja_with[-1] }}"
+      ansible.builtin.assert:
+        quiet: true
+        that:
+          - _scout.role == 'scout'
+          - _scout.username == 'svc-agent-scout'
+          - _scout.password_field == 'vikunja_agent_scout_password'
+          - _scout.openbao_mount == 'agent-tier'
+          - _scout.openbao_path == 'vikunja-scout'
+          - _scout.openbao_login_path == 'vikunja-scout-login'
+          - _scout.token_field == 'VIKUNJA_AGENT_SCOUT_TOKEN'
+          - _scout.project_permissions == _workstation.project_permissions
+          - _scout.permissions.mcp == ['access']
+          - _scout.permissions.keys() | sort == _workstation.permissions.keys() | sort
+          - >-
+            _scout.permissions | dict2items | map(attribute='value') | flatten
+            | select('search', '^delete') | list | length == 0
+          - >-
+            _scout.permissions.tasks_assignees == ['create', 'read_all']
+            and _scout.permissions.tasks == _workstation.permissions.tasks
+        fail_msg: "The registry caller's Vikunja role is wrong: {{ _scout }}."
+
+    - name: Render the Zammad bots with a registry caller
+      ansible.builtin.set_fact:
+        _zammad_with: "{{ zammad_bots | to_json | from_json }}"
+        _zammad_logins: "{{ zammad_agent_tier_logins | map(attribute='tier') | list }}"
+        _zammad_groups: "{{ zammad_groups }}"
+      vars:
+        agent_app_logins: "{{ _fixture_logins }}"
+        zammad_agent_tier_secret_values: "{{ _fixture_tier_values }}"
+
+    - name: Render the Zammad bots with no registry loaded
+      ansible.builtin.set_fact:
+        _zammad_without: "{{ zammad_bots | to_json | from_json }}"
+      vars:
+        zammad_agent_tier_secret_values: "{{ _fixture_tier_values }}"
+
+    - name: The caller is a Zammad bot after every existing one, unchanged
+      ansible.builtin.assert:
+        quiet: true
+        that:
+          - _zammad_with[:-1] == _zammad_without
+          - >-
+            _zammad_without | map(attribute='name') | list
+            == ['hermes', 'ai', 'splunk', 'ntfy', 'cribl', 'agent-write', 'zammad-triage', 'zammad-clerk']
+          - >-
+            _zammad_without | map(attribute='email') | list
+            == ['hermes@test.example', 'ai@test.example', 'splunk@test.example', 'ntfy@test.example',
+                'cribl@test.example', 'svc-agent-write@test.example', 'svc-zammad-triage@test.example',
+                'svc-zammad-clerk@test.example']
+          - (_zammad_without | selectattr('name', 'equalto', 'agent-write') | first).token == 'fixture-agent-write'
+          # Only store-generated logins are read from a tier leaf; the minted clerk keeps its own source.
+          - _zammad_logins == ['zammad-write', 'zammad-scout']
+        fail_msg: >-
+          Adding a registry caller changed or dropped an existing Zammad bot, or the
+          caller is not the one added row: {{ _zammad_with | map(attribute='name') | list }}.
+
+    - name: The caller's Zammad bot writes every group with ticket.agent only and publishes per its row
+      vars:
+        _scout: "{{ _zammad_with[-1] }}"
+      ansible.builtin.assert:
+        quiet: true
+        that:
+          - _scout.name == 'zammad-scout'
+          - _scout.email == 'svc-zammad-scout@test.example'
+          - (_scout.firstname, _scout.lastname) == ('Zammad', 'Scout')
+          - _scout.customer is not defined
+          - _scout.token == 'fixture-scout'
+          - _scout.permissions == ['ticket.agent']
+          - _scout.access.groups == _zammad_groups
+          - _scout.access.rights == ['create', 'change', 'read']
+          - _scout.publish.mount == 'agent-tier'
+          - _scout.publish.path == 'zammad-scout'
+          - _scout.publish.key == 'ZAMMAD_AGENT_SCOUT_TOKEN'
+          - _scout.publish.url_key is not defined
+        fail_msg: "The registry caller's Zammad bot is wrong: {{ _scout | combine({'token': 'redacted'}) }}."

@@ -193,3 +193,56 @@ def test_openhands_role_reads_one_task_and_comments_on_it():
     assert _render(set_value, defaults) == []
     assert _render(set_value, defaults | {"openhands_vikunja_task_project_id": 0}) == []
     assert _render(set_value, defaults | {"openhands_vikunja_task_project_id": 90}) == [90]
+
+
+def _login(agent, caller):
+    return {
+        "app": "vikunja",
+        "agent": agent,
+        "caller": caller,
+        "tier": f"vikunja-{agent}",
+        "credential": "password",
+        "login_path": f"vikunja-{agent}-login",
+        "secret_field": f"vikunja_agent_{agent}_password",
+        "token_field": f"VIKUNJA_AGENT_{agent.upper()}_TOKEN",
+    }
+
+
+def test_a_registry_caller_is_an_active_role_with_no_row_or_switch():
+    # A fixture caller name, so nothing can be keyed on a real caller's name.
+    defaults = _vikunja_defaults()
+    enabled = defaults | {"vikunja_agent_roles_enabled": sorted(ROLE_NAMES)}
+    logins = [_login("nightly", False), _login("scout", True), {"app": "zammad", "agent": "scout", "caller": True}]
+
+    without = _render(defaults["vikunja_agent_roles_active"], enabled)
+    with_caller = _render(defaults["vikunja_agent_roles_active"], enabled | {"agent_app_logins": logins})
+    assert "scout" not in ROLE_NAMES
+    assert with_caller[:-1] == without
+    caller = with_caller[-1]
+    assert {key: caller[key] for key in caller if key not in ("permissions", "project_permissions")} == {
+        "role": "scout",
+        "username": "svc-agent-scout",
+        "password_field": "vikunja_agent_scout_password",
+        "openbao_mount": defaults["vikunja_agent_tiers"][0]["openbao_mount"],
+        "openbao_path": "vikunja-scout",
+        "openbao_login_path": "vikunja-scout-login",
+        "token_field": "VIKUNJA_AGENT_SCOUT_TOKEN",
+    }
+    assert {key: caller[key] for key in ("permissions", "project_permissions")} == defaults["vikunja_agent_caller_scope"]
+
+
+def test_the_caller_scope_is_the_workstation_reach_without_any_delete():
+    defaults = _vikunja_defaults()
+    scope = defaults["vikunja_agent_caller_scope"]
+    workstation_row = {row["role"]: row for row in defaults["vikunja_agent_roles"]}["workstation"]
+    workstation = _role_permissions(workstation_row, defaults)
+
+    assert _render(scope["project_permissions"], defaults) == workstation_row["project_permissions"]
+    permissions = _role_permissions(scope, defaults)
+    assert permissions["mcp"] == ["access"]
+    assert permissions == {
+        group: [action for action in actions if not action.startswith("delete")]
+        for group, actions in workstation.items()
+    }
+    assert any(action.startswith("delete") for actions in workstation.values() for action in actions)
+    assert not any(action.startswith("delete") for actions in permissions.values() for action in actions)

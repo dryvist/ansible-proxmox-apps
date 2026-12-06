@@ -36,6 +36,16 @@ when it is 0. The role merges the JSON object in `VIKUNJA_AGENT_PROJECT_SETS`
 over those lists, rejects unknown set names, and gives each enabled role bot
 exactly the direct project shares and rights in its `project_permissions` map.
 
+Every caller that the shared registry gives app logins (`agent_app_logins`
+from `dryvist.homelab.agent_callers`, rows with `app: vikunja` and
+`caller: true`) is an active role too, with no row, switch or variable in this
+repository: the play loads the registry, and `vikunja_agent_caller_scope`
+gives each such caller the workstation's project reach and the workstation
+token with every delete action dropped. Its bot user is `svc-agent-<caller>`,
+and its store leaves and field names come from its registry row. A login
+password is read from `vikunja_agent_passwords` by the row's `password_field`,
+so a new agent needs no password variable of its own.
+
 ## OpenHands trigger
 
 The role provisions the `openhands` bot for the hand-created trigger project:

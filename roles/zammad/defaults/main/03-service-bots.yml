@@ -1,0 +1,146 @@
+---
+# --- Token-only service bots --------------------------------------------------
+# One row per Agent-role, token-only Zammad user (no password login, so the
+# activity stream attributes every write to the real actor). The bootstrap
+# loops over zammad_bots (ZAMMAD_SERVICE_BOTS): it creates or reconciles each
+# user, its incident-group access and its own API token row; the role publishes
+# every row that has `publish`. Row fields:
+#   name         the API token row's name, unique
+#   email        the user's login and email
+#   firstname, lastname
+#   customer     true adds the Customer role: the bot files tickets with no
+#                customer field, so Zammad makes its user the ticket customer
+#   token        the value the bootstrap seeds into the token row
+#   permissions  the token's scopes. ticket.agent is the smallest scope that
+#                creates, updates and searches tickets; Zammad has no finer split
+#   access       exact group rights, {groups, rights}; without it the user gets
+#                full access to every incident group
+#   publish      where the role publishes the token: enabled, mount, path, key,
+#                and url_key to publish the API URL beside it
+zammad_service_bots:
+  # The autonomous Hermes agent; its token is also the shared MCP connection.
+  - name: hermes
+    email: "{{ zammad_hermes_email }}"
+    firstname: Hermes
+    lastname: Agent
+    customer: true
+    token: "{{ zammad_hermes_api_token }}"
+    permissions: [ticket.agent, knowledge_base.editor]
+    publish:
+      enabled: "{{ zammad_token_publish_openbao }}"
+      mount: secret
+      path: ai/mcp/zammad
+      url_key: ZAMMAD_MCP_URL
+      key: ZAMMAD_MCP_TOKEN
+  # Interactive AI sessions (Claude Code, Codex, ...).
+  - name: ai
+    email: "{{ zammad_ai_email }}"
+    firstname: AI
+    lastname: Assistant
+    token: "{{ zammad_ai_api_token }}"
+    permissions: [ticket.agent, knowledge_base.editor]
+  # The Splunk `zammad` alert action, published on its own path so the Splunk
+  # credential rotates without touching the Hermes MCP one.
+  - name: splunk
+    email: "{{ zammad_splunk_email }}"
+    firstname: Splunk
+    lastname: Alerting
+    customer: true
+    token: "{{ zammad_splunk_api_token }}"
+    permissions: [ticket.agent]
+    publish:
+      enabled: "{{ zammad_token_publish_openbao }}"
+      mount: secret
+      path: ai/mcp/splunk
+      url_key: SPLUNK_ZAMMAD_URL
+      key: SPLUNK_ZAMMAD_TOKEN
+  - name: ntfy
+    email: "{{ zammad_ntfy_email }}"
+    firstname: ntfy
+    lastname: Alerting
+    customer: true
+    token: "{{ zammad_ntfy_api_token }}"
+    permissions: [ticket.agent]
+  - name: cribl
+    email: "{{ zammad_cribl_email }}"
+    firstname: Cribl
+    lastname: Alerting
+    customer: true
+    token: "{{ zammad_cribl_api_token }}"
+    permissions: [ticket.agent]
+  # The LiteLLM write-tier caller: only its declared groups and ticket actions.
+  - name: agent-write
+    email: "{{ zammad_agent_write_email }}"
+    firstname: Service
+    lastname: Agent Write
+    token: "{{ zammad_agent_write_api_token }}"
+    permissions: [ticket.agent]
+    access:
+      groups: "{{ zammad_agent_write_groups }}"
+      rights: [create, change, read]
+    publish:
+      enabled: "{{ zammad_agent_token_publish_openbao }}"
+      mount: agent-tier
+      path: zammad-write
+      key: ZAMMAD_AGENT_WRITE_TOKEN
+  # Reads every incident group and writes none.
+  - name: zammad-triage
+    email: "{{ zammad_triage_email }}"
+    firstname: Zammad
+    lastname: Triage
+    token: "{{ zammad_triage_api_token }}"
+    permissions: [ticket.agent]
+    access:
+      groups: "{{ zammad_groups }}"
+      rights: [read]
+  - name: zammad-clerk
+    email: "{{ zammad_clerk_email }}"
+    firstname: Zammad
+    lastname: Clerk
+    token: "{{ zammad_clerk_api_token }}"
+    permissions: [ticket.agent]
+    access:
+      groups: "{{ zammad_clerk_groups }}"
+      rights: [create, change, read]
+    publish:
+      enabled: "{{ zammad_clerk_token_publish_openbao }}"
+      mount: agent-tier
+      path: zammad-clerk
+      key: ZAMMAD_CLERK_TOKEN
+
+# The registry's zammad logins whose token the store generates on an agent-tier
+# leaf (agent_app_logins from dryvist.homelab.agent_callers). The role reads
+# each one before the bootstrap (tasks/read_agent_tier_values.yml).
+zammad_agent_tier_logins: >-
+  {{ agent_app_logins | default([])
+     | selectattr('app', 'equalto', 'zammad')
+     | selectattr('credential', 'equalto', 'generated') | list }}
+
+# Every caller the registry gives app logins (rows with app zammad and caller
+# true) gets its own bot with no row or switch here: svc-zammad-<caller>,
+# create, change and read in every incident group, ticket.agent only (no admin,
+# no knowledge base, no delete), and its store-generated token published back
+# to its own agent-tier leaf under the registry's field name.
+zammad_caller_bots: >-
+  {%- set _bots = [] -%}
+  {%- for _login in zammad_agent_tier_logins if _login.caller -%}
+  {%- set _discard = _bots.append({
+        'name': 'zammad-' ~ _login.agent,
+        'email': 'svc-zammad-' ~ _login.agent ~ '@' ~ tofu_data.domain,
+        'firstname': 'Zammad',
+        'lastname': _login.agent | title,
+        'token': (zammad_agent_tier_secret_values | default({}, true)).get(_login.secret_field, ''),
+        'permissions': ['ticket.agent'],
+        'access': {'groups': zammad_groups, 'rights': ['create', 'change', 'read']},
+        'publish': {
+          'enabled': zammad_agent_token_publish_openbao,
+          'mount': 'agent-tier',
+          'path': _login.tier,
+          'key': _login.token_field,
+        },
+      }) -%}
+  {%- endfor -%}
+  {{ _bots }}
+
+# Consumers loop over this list, never the two above.
+zammad_bots: "{{ zammad_service_bots + zammad_caller_bots }}"
