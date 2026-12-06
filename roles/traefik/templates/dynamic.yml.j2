@@ -40,7 +40,8 @@ http:
 {% for _host in ([route.fqdn] + (route.host_aliases | default([]))) | unique %}
 {% set _ = _hosts.append('Host(`' ~ _host ~ '`)') %}
 {% endfor %}
-{% set _rule = ('(' ~ (_hosts | join(' || ')) ~ ')' if _hosts | length > 1 else _hosts[0]) ~ (" && PathPrefix(`" ~ route.path_prefix ~ "`)" if route.path_prefix | default('') | length > 0 else "") %}
+{% set _path_clause = " && PathPrefix(`" ~ route.path_prefix ~ "`)" if route.path_prefix | default('') | length > 0 else "" %}
+{% set _rule = ('(' ~ (_hosts | join(' || ')) ~ ')' if _hosts | length > 1 else _hosts[0]) ~ _path_clause %}
 {% set _priority = route.priority | default(0) | int %}
 {# Traefik's own default priority (left unset) is the rule string's length --
    longer rules win ties. Computed here so the kiosk router below can always
@@ -116,6 +117,28 @@ http:
           - main: "{{ traefik_base_domain }}"
             sans:
               - "*.{{ traefik_base_domain }}"
+{% endif %}
+{% if traefik_public_ingress and route.public_fqdn | default('') | length > 0 and route.source_ranges | default([]) | length == 0 %}
+{# Public ingress: the same service under the row's public name, reached only
+   through the loopback entryPoint the local cloudflared dials. Cloudflare
+   Access is the gate, so authelia is dropped; strip-remote-headers stays,
+   because nothing here sets those headers. No TLS: cloudflared terminates it
+   at Cloudflare's edge and speaks plain HTTP over loopback. A row with source
+   ranges is never published (tofu refuses it); the guard keeps an
+   allowlisted route from gaining an unfiltered twin if one ever slips past. #}
+    {{ route.name }}-tunnel:
+      rule: "Host(`{{ route.public_fqdn }}`){{ _path_clause }}"
+{% if _priority > 0 %}
+      priority: {{ _priority }}
+{% endif %}
+      service: {{ route.name }}
+      entryPoints:
+        - {{ traefik_public_entrypoint }}
+      middlewares:
+        - strip-remote-headers
+{% if route.root_redirect | default('') | length > 0 %}
+        - {{ route.name }}-tunnel-root-redirect
+{% endif %}
 {% endif %}
 {% endfor %}
 {% if traefik_dashboard_enabled %}
@@ -313,6 +336,12 @@ http:
       redirectRegex:
         regex: "^https?://[^/]+/?$"
         replacement: "https://{{ route.fqdn }}{{ route.root_redirect }}"
+{% if traefik_public_ingress and route.public_fqdn | default('') | length > 0 %}
+    {{ route.name }}-tunnel-root-redirect:
+      redirectRegex:
+        regex: "^https?://[^/]+/?$"
+        replacement: "https://{{ route.public_fqdn }}{{ route.root_redirect }}"
+{% endif %}
 {% endif %}
 {% endfor %}
 {% if traefik_dashboard_enabled %}
