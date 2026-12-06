@@ -22,14 +22,15 @@ on:
 # The called workflow's jobs request exactly these scopes (fix commit, pull
 # request comment through the issues API, run logs); a caller that grants
 # less fails at graph validation.
-permissions:
-  actions: read
-  contents: write
-  issues: write
-  pull-requests: write
+permissions: {}
 
 jobs:
   fix:
+    permissions:
+      actions: read
+      contents: write
+      issues: write
+      pull-requests: write
     if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'failure'
     uses: JacobPEvans/.github-ai/.github/workflows/cc-ci-fix.yml@v2
     secrets:
@@ -53,3 +54,11 @@ jobs:
       repo_context: "Ansible playbooks and roles for applications on Proxmox VMs/containers"
       ci_structure: "ansible-lint.yml (ansible-lint + ansible-playbook --syntax-check)"
       extra_tools: "Bash(ansible-lint:*),Bash(ansible-playbook:*)"
+
+  queue-watchdog:
+    permissions:
+      actions: write
+      contents: read
+    uses: JacobPEvans/.github/.github/workflows/_queue-watchdog.yml@v1
+    with:
+      queue_timeout_minutes: 10
