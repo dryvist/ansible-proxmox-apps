@@ -1,12 +1,5 @@
 # Changelog
 
-## [5.109.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.108.3...v5.109.0) (2026-12-06)
-
-
-### Features
-
-* per-VLAN ingress for keepalived, Traefik local-first and Split Horizon ([#4334](https://github.com/dryvist/ansible-proxmox-apps/issues/4334)) ([18ceabb](https://github.com/dryvist/ansible-proxmox-apps/commit/18ceabbe92e323ee7cdc6f513b41f9b9155555f2))
-
 ## [5.108.3](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.108.2...v5.108.3) (2026-12-06)
 
 
