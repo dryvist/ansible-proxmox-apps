@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.111.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.110.0...v5.111.0) (2026-12-06)
+
+
+### Features
+
+* **technitium_dns:** pin the Split Horizon app zip sha256 ([#4343](https://github.com/dryvist/ansible-proxmox-apps/issues/4343)) ([f6212f0](https://github.com/dryvist/ansible-proxmox-apps/commit/f6212f0602e67912800a588884b7a174472ca96c))
+
 ## [5.110.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.109.0...v5.110.0) (2026-12-06)
 
 
