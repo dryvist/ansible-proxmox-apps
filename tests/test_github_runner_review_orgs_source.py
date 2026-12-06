@@ -77,8 +77,10 @@ class RunnerReviewOrgsSource(unittest.TestCase):
         pattern = keep["vars"]["_kept_keys"].strip()
         self.assertRegex("GITHUB_RUNNER_REVIEW_ORGS", pattern)
         self.assertRegex("GITHUB_RUNNER_EXTRA_ORGS", pattern)
+        self.assertRegex("GITHUB_RUNNER_ENTERPRISE_NAME", pattern)
         self.assertIsNone(re.match(pattern, "GITHUB_RUNNER_REVIEW_ORGS_EXTRA"))
         self.assertIsNone(re.match(pattern, "GITHUB_RUNNER_EXTRA_ORGS_EXTRA"))
+        self.assertIsNone(re.match(pattern, "GITHUB_RUNNER_ENTERPRISE_NAME_EXTRA"))
 
     def test_register_owners_survive_the_load_play(self):
         raw = {"OPENBAO_GITHUB_RUNNER_REGISTER_OWNERS": " example-org, example-other ",
