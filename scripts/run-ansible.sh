@@ -24,8 +24,8 @@ export RUN_ANSIBLE_LIMIT_LOCALHOST="${RUN_ANSIBLE_LIMIT_LOCALHOST:-1}"
 export RUN_ANSIBLE_RECAP_CHECK="${RUN_ANSIBLE_RECAP_CHECK:-1}"
 export RUN_ANSIBLE_LOG_DIR="${RUN_ANSIBLE_LOG_DIR:-$(git rev-parse --show-toplevel)/.ansible-run-logs}"
 
-# renovate: datasource=github-releases depName=jpe-ansible/homelab-contracts
-HOMELAB_CONTRACTS_REF=v5.87.0
+# The floating major tag follows every green homelab-contracts main commit.
+HOMELAB_CONTRACTS_REF=v5
 # git+https resolves the tag over git, not the GitHub REST API, so runs are not
 # subject to its unauthenticated rate limit.
 exec nix run "git+https://github.com/jpe-ansible/homelab-contracts?ref=refs/tags/${HOMELAB_CONTRACTS_REF}&shallow=1#run-ansible" -- "$@"
