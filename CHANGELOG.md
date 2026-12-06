@@ -1,5 +1,13 @@
 # Changelog
 
+## [5.110.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.109.0...v5.110.0) (2026-12-06)
+
+
+### Features
+
+* **agent:** opencode-qwen run j-56c380f490ece2a9 ([19f690b](https://github.com/dryvist/ansible-proxmox-apps/commit/19f690bf79dfefb6b93e37f61dd2ccc5a5c8869c))
+* **technitium:** add apex-domain conditional forwarder support ([#4335](https://github.com/dryvist/ansible-proxmox-apps/issues/4335)) ([19f690b](https://github.com/dryvist/ansible-proxmox-apps/commit/19f690bf79dfefb6b93e37f61dd2ccc5a5c8869c))
+
 ## [5.109.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.108.3...v5.109.0) (2026-12-06)
 
 
