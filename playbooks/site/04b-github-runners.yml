@@ -72,11 +72,18 @@
     - name: Converge github_runner_arc (isolated — failure does not abort downstream plays)
       when: github_runner_arc_enabled | default(false) | bool
       block:
+        # apply carries the play's runner tags into the role, so the scheduled
+        # runner converge (--tags github_runner) runs the scale sets too.
         - name: Include github_runner_arc role
           ansible.builtin.include_role:
             name: github_runner_arc
+            apply:
+              tags: [github_runner, ci]
       rescue:
         - name: Record isolated failure and continue
-          ansible.builtin.include_tasks: ../tasks/record_isolated_failure.yml
+          ansible.builtin.include_tasks:
+            file: ../tasks/record_isolated_failure.yml
+            apply:
+              tags: [github_runner, ci]
           vars:
             _isolated_play_name: github_runner_arc
