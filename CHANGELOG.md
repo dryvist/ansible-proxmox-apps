@@ -1,5 +1,18 @@
 # Changelog
 
+## [5.112.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.111.0...v5.112.0) (2026-12-07)
+
+
+### Features
+
+* **agent:** opencode-qwen run j-defb1761eba5a9f3 ([bbaef1a](https://github.com/dryvist/ansible-proxmox-apps/commit/bbaef1acded03470e8a896fedff0f969e2a573d6))
+* **technitium_dns:** forward the parent apex domain to the gateway ([#4339](https://github.com/dryvist/ansible-proxmox-apps/issues/4339)) ([bbaef1a](https://github.com/dryvist/ansible-proxmox-apps/commit/bbaef1acded03470e8a896fedff0f969e2a573d6))
+
+
+### Bug Fixes
+
+* **github_runner:** format the host memory expression for the Jinja spacing rule ([#4346](https://github.com/dryvist/ansible-proxmox-apps/issues/4346)) ([22959a1](https://github.com/dryvist/ansible-proxmox-apps/commit/22959a17fa961463a09db74f0bc82092c58cd3ac))
+
 ## [5.111.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.110.0...v5.111.0) (2026-12-06)
 
 
