@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.119.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.119.0...v5.119.1) (2026-12-07)
+
+
+### Bug Fixes
+
+* **github_runner_arc:** use upstream single-node k3s setup ([#4383](https://github.com/dryvist/ansible-proxmox-apps/issues/4383)) ([187d724](https://github.com/dryvist/ansible-proxmox-apps/commit/187d724bce3d2671d4ddf4b7517abd7fdbb51a74))
+
 ## [5.119.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.118.0...v5.119.0) (2026-12-07)
 
 
