@@ -144,7 +144,7 @@ def test_module_renders_bearer_auth_and_the_contract_series_for_both_windows():
 
 def test_disabled_flag_renders_the_files_without_the_feature():
     defaults = _defaults()
-    assert defaults["prometheus_stack_json_exporter_quota_enabled"] is True
+    defaults["prometheus_stack_json_exporter_quota_enabled"] = False
 
     # With the flag off the exporter config is byte for byte the render the
     # role produces without the feature: no module, no credential reference.
