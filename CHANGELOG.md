@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.123.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.123.0...v5.123.1) (2026-12-07)
+
+
+### Bug Fixes
+
+* **object_storage:** pin RustFS to 1.0.6 and skip 1.0.7 ([#4424](https://github.com/dryvist/ansible-proxmox-apps/issues/4424)) ([9655afa](https://github.com/dryvist/ansible-proxmox-apps/commit/9655afaa3090cc39b81b5ff8f7bbcdbb9b50ebb0))
+
 ## [5.123.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.122.1...v5.123.0) (2026-12-07)
 
 
