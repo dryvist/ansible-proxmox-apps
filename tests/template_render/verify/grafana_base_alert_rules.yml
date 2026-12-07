@@ -7,12 +7,51 @@
   vars:
     ansible_become: false
     _base_rules_template: "{{ playbook_dir }}/../../../roles/grafana_stack/templates/alerting/rules.yml.j2"
+    _ai_telemetry_rules_template: >-
+      {{ playbook_dir }}/../../../roles/grafana_stack/templates/alerting/rules-ai-telemetry.yml.j2
   tasks:
     - name: Render the base alert rules
       ansible.builtin.set_fact:
         _base_rule_groups: "{{ lookup('ansible.builtin.template', _base_rules_template) | from_yaml }}"
       vars:
         grafana_stack_prometheus_url: http://prometheus.example.test:9090
+
+    - name: Assert the GPU and node exporter jobs page at 15m in their own rule
+      ansible.builtin.assert:
+        quiet: true
+        that:
+          - "'llm_gpu_engine' in _maintained_rule.data[0].model.expr"
+          - "'dcgm_exporter' in _maintained_rule.data[0].model.expr"
+          - "'guest_node_exporter' in _maintained_rule.data[0].model.expr"
+          - "'pve_node_exporter' in _maintained_rule.data[0].model.expr"
+          - "'== bool 0' in _maintained_rule.data[0].model.expr"
+          - "'absent(up{job=\"llm_gpu_engine\"})' in _maintained_rule.data[0].model.expr"
+          - "'absent(up{job=\"dcgm_exporter\"})' in _maintained_rule.data[0].model.expr"
+          - "'absent(up{job=\"guest_node_exporter\"})' in _maintained_rule.data[0].model.expr"
+          - "'absent(up{job=\"pve_node_exporter\"})' in _maintained_rule.data[0].model.expr"
+          - "'llm_gpu_engine' not in _infra_rule.data[0].model.expr"
+          - "'dcgm_exporter' not in _infra_rule.data[0].model.expr"
+          - "'guest_node_exporter' not in _infra_rule.data[0].model.expr"
+          - "'pve_node_exporter' not in _infra_rule.data[0].model.expr"
+          - _maintained_rule.for == '15m'
+          - _maintained_rule.noDataState == 'OK'
+          - _maintained_rule.condition == 'B'
+          - _infra_rule.for == '5m'
+          - _infra_rule.noDataState == 'OK'
+          - _infra_rule.condition == 'B'
+        fail_msg: >-
+          The GPU engine, DCGM and both node exporter jobs must sit in the
+          dedicated 15m maintained-target rule, fire through an absent arm
+          when one of them has no up series at all, and leave the 5m infra
+          target-down rule untouched.
+        success_msg: The maintained-target rule covers the GPU and node exporter jobs at 15m.
+      vars:
+        _infra_rule: >-
+          {{ _base_rule_groups.groups | map(attribute='rules') | flatten
+             | selectattr('uid', 'equalto', 'infra-targets-down') | first }}
+        _maintained_rule: >-
+          {{ _base_rule_groups.groups | map(attribute='rules') | flatten
+             | selectattr('uid', 'equalto', 'infra-targets-down-maintained') | first }}
 
     - name: Assert disk alerts cover PVE and guest filesystems at the escalation levels
       ansible.builtin.assert:
@@ -67,7 +106,30 @@
           claude-jsonl-etl-frozen must sum the counter over all series; a
           per-series test fires once for every finished session.
       vars:
+        _ai_telemetry_rule_groups: >-
+          {{ lookup('ansible.builtin.template', _ai_telemetry_rules_template) | from_yaml }}
         _frozen_rule_query: >-
-          {{ (_base_rule_groups.groups | map(attribute='rules') | flatten
+          {{ (_ai_telemetry_rule_groups.groups | map(attribute='rules') | flatten
               | selectattr('uid', 'equalto', 'claude-jsonl-etl-frozen') | first).data
+             | selectattr('refId', 'equalto', 'A') | map(attribute='model.expr') | first }}
+
+    - name: Assert the down rules compare as a boolean the threshold can fire on
+      ansible.builtin.assert:
+        that:
+          - "'== bool 0' in _probe_down_query"
+          - "'== bool 0' in _targets_down_query"
+        fail_msg: >-
+          blackbox-probe-down and infra-targets-down must end query A with
+          `== bool 0`: a PromQL comparison without bool filters the series and
+          keeps the sample value 0, which the gt 0 threshold in condition B
+          never fires on.
+      vars:
+        _down_rules: >-
+          {{ _base_rule_groups.groups | map(attribute='rules') | flatten
+             | selectattr('uid', 'in', ['blackbox-probe-down', 'infra-targets-down']) | list }}
+        _probe_down_query: >-
+          {{ (_down_rules | selectattr('uid', 'equalto', 'blackbox-probe-down') | first).data
+             | selectattr('refId', 'equalto', 'A') | map(attribute='model.expr') | first }}
+        _targets_down_query: >-
+          {{ (_down_rules | selectattr('uid', 'equalto', 'infra-targets-down') | first).data
              | selectattr('refId', 'equalto', 'A') | map(attribute='model.expr') | first }}

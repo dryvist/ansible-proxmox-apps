@@ -49,8 +49,9 @@
 # Email masking stays: that is PII with no diagnostic value here.
 functions:
   # Raw session files are not structured telemetry; OTLP uses a separate pipeline.
+  # Extra input ids come from cribl_stream_ai_splunk_drop_inputs.
   - id: drop
-    filter: "__inputId.includes('in_ai_claude_code')"
+    filter: "__inputId.includes('in_ai_claude_code'){% for input_id in cribl_stream_ai_splunk_drop_inputs | default([]) %} || __inputId.includes('{{ input_id }}'){% endfor %}"
     disabled: false
     conf: {}
 {% if cribl_stream_langfuse_app_suppress_enabled | default(false) | bool %}
