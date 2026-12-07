@@ -91,6 +91,8 @@ def work_loop(monkeypatch):
     monkeypatch.setitem(sys.modules, "hatchet_sdk", _stub_hatchet_sdk())
     monkeypatch.delenv("WORK_LOOP_HINDSIGHT_URL", raising=False)
     monkeypatch.setenv("WORK_LOOP_PEPPER_MODEL", PEPPER)
+    monkeypatch.syspath_prepend(str(WORK_LOOP))
+    monkeypatch.delitem(sys.modules, "github_audit", raising=False)
     spec = importlib.util.spec_from_file_location("work_loop_worker", WORK_LOOP / "worker.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -239,7 +241,7 @@ def test_audit_counts_passes_from_github_and_writes_pepper_limit(work_loop, monk
         check_runs = [] if conclusions[number] is None else [{"id": 1, "conclusion": conclusions[number]}]
         return {"check_runs": check_runs}
 
-    monkeypatch.setattr(work_loop, "github_json", fake_github)
+    monkeypatch.setattr(sys.modules["github_audit"], "github_json", fake_github)
     ready_tasks = [{"id": "11", "created": "2026-11-20T08:00:00Z"}]
     router = FakeRouter(
         {"throughput": {"limit": 3, "intake_open": True}, "stale": {"stale": [7]}},
