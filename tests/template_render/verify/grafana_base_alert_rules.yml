@@ -14,6 +14,32 @@
       vars:
         grafana_stack_prometheus_url: http://prometheus.example.test:9090
 
+    - name: Assert the infra target-down rule covers the GPU and node exporter jobs
+      ansible.builtin.assert:
+        quiet: true
+        that:
+          - "'llm_gpu_engine' in _infra_rule.data[0].model.expr"
+          - "'dcgm_exporter' in _infra_rule.data[0].model.expr"
+          - "'guest_node_exporter' in _infra_rule.data[0].model.expr"
+          - "'pve_node_exporter' in _infra_rule.data[0].model.expr"
+          - "'absent(up{job=\"llm_gpu_engine\"})' in _infra_rule.data[0].model.expr"
+          - "'absent(up{job=\"dcgm_exporter\"})' in _infra_rule.data[0].model.expr"
+          - "'absent(up{job=\"guest_node_exporter\"})' in _infra_rule.data[0].model.expr"
+          - "'absent(up{job=\"pve_node_exporter\"})' in _infra_rule.data[0].model.expr"
+          - _infra_rule.for == '5m'
+          - _infra_rule.noDataState == 'OK'
+          - _infra_rule.condition == 'B'
+        fail_msg: >-
+          The infra target-down rule must cover the GPU engine, DCGM and both
+          node exporter jobs, fire through an absent arm when one of them has
+          no up series at all, and keep the 5m pending window, the OK
+          no-data state and the threshold condition.
+        success_msg: The infra target-down rule covers the GPU and node exporter jobs.
+      vars:
+        _infra_rule: >-
+          {{ _base_rule_groups.groups | map(attribute='rules') | flatten
+             | selectattr('uid', 'equalto', 'infra-targets-down') | first }}
+
     - name: Assert disk alerts cover PVE and guest filesystems at the escalation levels
       ansible.builtin.assert:
         quiet: true
