@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.120.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.120.0...v5.120.1) (2026-12-07)
+
+
+### Bug Fixes
+
+* **object_storage:** show a sanitised error when bucket setup fails ([#4407](https://github.com/dryvist/ansible-proxmox-apps/issues/4407)) ([d70cbee](https://github.com/dryvist/ansible-proxmox-apps/commit/d70cbeee796abecf953969f9ad2658a0f40de8f4))
+
 ## [5.120.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.119.1...v5.120.0) (2026-12-07)
 
 
