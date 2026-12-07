@@ -8,8 +8,10 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 ROLE = ROOT / "roles" / "object_storage"
 DEFAULTS = ROLE / "defaults" / "main" / "00-core.yml"
+IAM_DEFAULTS = ROLE / "defaults" / "main" / "10-iam.yml"
 IAM = ROLE / "tasks" / "iam.yml"
 BUCKET_IAM = ROLE / "tasks" / "iam_bucket.yml"
+BUCKET_IAM_ROLE = ROLE / "tasks" / "iam_bucket_role.yml"
 BUCKET_TASKS = ROLE / "tasks" / "buckets.yml"
 
 
@@ -31,6 +33,38 @@ def _buckets():
 
 
 class BucketRoleSelection(unittest.TestCase):
+    def test_legacy_iam_buckets_keep_the_existing_credential_path(self):
+        legacy = yaml.safe_load(IAM_DEFAULTS.read_text(encoding="utf-8"))[
+            "object_storage_iam_legacy_buckets"
+        ]
+        self.assertEqual(
+            legacy,
+            [
+                "ai-harness-history",
+                "artifacts",
+                "dryvist-homebox-backups",
+                "dryvist-homelab-backups",
+                "dryvist-homelab-pgbackrest",
+                "hindsight-bank-exports",
+                "idrac",
+                "logos",
+                "splunk-addons",
+                "system1",
+                "terrakube",
+            ],
+        )
+        self.assertNotIn("raw-event-archive", legacy)
+
+    def test_raw_event_archive_rw_policy_cannot_delete_objects(self):
+        bucket = next(bucket for bucket in _buckets() if bucket["name"] == "raw-event-archive")
+        self.assertNotIn("s3:DeleteObject", bucket["iam_policy_actions"]["rw"])
+
+    def test_nonlegacy_seed_path_uses_the_secrets_arrangement(self):
+        tasks = yaml.safe_load(BUCKET_IAM_ROLE.read_text(encoding="utf-8"))
+        seed = _task(tasks, "Seed the key pair and reconcile the endpoint, region and bucket name")
+        path = seed["vars"]["openbao_secrets_seed_path"]
+        self.assertIn("dryvist.homelab.secret_path", path)
+
     def test_terrakube_is_reader_only_without_bucket_settings(self):
         bucket = next(bucket for bucket in _buckets() if bucket["name"] == "terrakube")
         self.assertEqual(bucket["iam_roles"], ["ro"])
