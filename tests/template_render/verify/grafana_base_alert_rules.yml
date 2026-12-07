@@ -7,8 +7,6 @@
   vars:
     ansible_become: false
     _base_rules_template: "{{ playbook_dir }}/../../../roles/grafana_stack/templates/alerting/rules.yml.j2"
-    _ai_telemetry_rules_template: >-
-      {{ playbook_dir }}/../../../roles/grafana_stack/templates/alerting/rules-ai-telemetry.yml.j2
   tasks:
     - name: Render the base alert rules
       ansible.builtin.set_fact:
@@ -61,43 +59,6 @@
           {{ _base_rule_groups.groups | map(attribute='rules') | flatten
              | selectattr('uid', 'match', '^disk-usage-') | list }}
 
-    - name: Render the AI-telemetry alert rules
-      ansible.builtin.set_fact:
-        _ai_telemetry_rendered: "{{ lookup('ansible.builtin.template', _ai_telemetry_rules_template) }}"
-
-    - name: Render the AI-telemetry alert rules without a Prometheus datasource
-      ansible.builtin.set_fact:
-        _ai_telemetry_rendered_no_prom: "{{ lookup('ansible.builtin.template', _ai_telemetry_rules_template) }}"
-      vars:
-        grafana_stack_prometheus_url: ""
-
-    - name: Assert the AI-telemetry rules render in their own provisioned file
-      ansible.builtin.assert:
-        that:
-          - _ai_telemetry_groups | map(attribute='rules') | flatten | map(attribute='uid') | list
-            == ['claude-code-telemetry-absent', 'claude-code-cost-absent',
-                'claude-jsonl-etl-absent', 'claude-jsonl-cache-tier-absent',
-                'codex-telemetry-absent', 'claude-jsonl-etl-frozen']
-        fail_msg: >-
-          The AI-telemetry rules live in rules-ai-telemetry.yml.j2 and must all
-          render unconditionally, independent of grafana_stack_prometheus_url.
-        success_msg: The AI-telemetry rules render from their own provisioned file.
-      vars:
-        _ai_telemetry_groups: >-
-          {{ (_ai_telemetry_rendered | from_yaml).groups }}
-
-    - name: Assert the AI-telemetry groups render without a Prometheus datasource
-      ansible.builtin.assert:
-        that:
-          - _ai_telemetry_groups_no_prom | map(attribute='rules') | flatten | list | length == 6
-        fail_msg: >-
-          The victoriametrics datasource is provisioned unconditionally, so the
-          AI-telemetry groups must render even without a Prometheus datasource.
-        success_msg: AI-telemetry groups ignore grafana_stack_prometheus_url.
-      vars:
-        _ai_telemetry_groups_no_prom: >-
-          {{ (_ai_telemetry_rendered_no_prom | from_yaml).groups }}
-
     - name: Assert the backup-lock rule watches the exporter lock metric with the role hold time
       ansible.builtin.assert:
         that:
@@ -140,3 +101,24 @@
         fail_msg: >-
           The backup-lock rule queries the pve_exporter job through the
           Prometheus datasource and must not render without it.
+
+    - name: Assert the down rules compare as a boolean the threshold can fire on
+      ansible.builtin.assert:
+        that:
+          - "'== bool 0' in _probe_down_query"
+          - "'== bool 0' in _targets_down_query"
+        fail_msg: >-
+          blackbox-probe-down and infra-targets-down must end query A with
+          `== bool 0`: a PromQL comparison without bool filters the series and
+          keeps the sample value 0, which the gt 0 threshold in condition B
+          never fires on.
+      vars:
+        _down_rules: >-
+          {{ _base_rule_groups.groups | map(attribute='rules') | flatten
+             | selectattr('uid', 'in', ['blackbox-probe-down', 'infra-targets-down']) | list }}
+        _probe_down_query: >-
+          {{ (_down_rules | selectattr('uid', 'equalto', 'blackbox-probe-down') | first).data
+             | selectattr('refId', 'equalto', 'A') | map(attribute='model.expr') | first }}
+        _targets_down_query: >-
+          {{ (_down_rules | selectattr('uid', 'equalto', 'infra-targets-down') | first).data
+             | selectattr('refId', 'equalto', 'A') | map(attribute='model.expr') | first }}

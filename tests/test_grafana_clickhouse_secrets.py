@@ -36,11 +36,7 @@ def _resolve_paths(paths, context):
     resolved = []
     for entry in paths:
         if isinstance(entry, dict) and "service" in entry:
-            parts = {
-                key: entry[key]
-                for key in ("zone", "service", "instance", "access", "scope", "config")
-                if key in entry
-            }
+            parts = {key: entry.get(key) for key in ("zone", "service", "instance", "access", "scope", "config")}
             extra = {key: value for key, value in entry.items() if key not in parts}
             extra["mount"] = extra.get("mount", "")
             extra["path"] = "/".join(str(part) for part in parts.values() if part is not None)
