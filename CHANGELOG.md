@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.114.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.113.1...v5.114.0) (2026-12-07)
+
+
+### Features
+
+* **hatchet_docker:** add the work-loop worker (intake, dispatch, audit) ([#4357](https://github.com/dryvist/ansible-proxmox-apps/issues/4357)) ([ef25a54](https://github.com/dryvist/ansible-proxmox-apps/commit/ef25a543c5a31f01f4b0106a6fc705375784cfe4))
+
 ## [5.113.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.113.0...v5.113.1) (2026-12-07)
 
 
