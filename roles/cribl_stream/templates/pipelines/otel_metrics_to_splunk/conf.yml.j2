@@ -10,6 +10,18 @@ functions:
     filter: "!__otlp || __otlp.type !== 'metrics'"
     disabled: false
     conf: {}
+{% if cribl_stream_otel_splunk_rollup_window_sec | int > 0 %}
+  # Splunk receives one rolled-up sample per series per window, with gauges
+  # reduced to their last value. The metrics-store leg keeps every point.
+  - id: rollup_metrics
+    filter: "true"
+    disabled: false
+    conf:
+      dimensions:
+        - "*"
+      timeWindow: "{{ cribl_stream_otel_splunk_rollup_window_sec | int }}s"
+      gaugeRollup: last
+{% endif %}
 {{ lookup('ansible.builtin.template', cribl_stream_role_dir ~ '/templates/pipelines/agent_tags.yml.j2') }}
   - id: eval
     filter: "true"

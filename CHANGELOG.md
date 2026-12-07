@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.118.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.117.0...v5.118.0) (2026-12-07)
+
+
+### Features
+
+* **cribl_stream:** roll up OTel metrics and thin scrapes on the Splunk leg ([#4378](https://github.com/dryvist/ansible-proxmox-apps/issues/4378)) ([a6c6421](https://github.com/dryvist/ansible-proxmox-apps/commit/a6c64217d2f2ad4e45573c7ee2907647bc570b8c))
+
 ## [5.117.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.116.4...v5.117.0) (2026-12-07)
 
 
