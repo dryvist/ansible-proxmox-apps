@@ -85,14 +85,15 @@
       {{ "(job === '" ~ (_llm_metrics_job_names | join("' || job === '"))
          ~ "') ? 'llm_metrics'" }}
     _index_mapping: >-
-      {{ _prom_pipeline.functions[1].conf.add
+      {{ _prom_pipeline.functions[2].conf.add
          | selectattr('name', 'equalto', 'index')
          | map(attribute='value') | first }}
   ansible.builtin.assert:
     that:
-      - _prom_pipeline.functions | length == 2
+      - _prom_pipeline.functions | length == 3
       - _prom_pipeline.functions[0].id == 'drop'
       - _prom_pipeline.functions[0].filter == _expected_splunk_filter
+      - _prom_pipeline.functions[1].id == 'drop'
       - "'netmon_metrics' in _cribl_stream_prom_pipeline"
       - _expected_llm_metrics_condition in _index_mapping
       - "'llm_metrics' in _cribl_stream_prom_pipeline"
