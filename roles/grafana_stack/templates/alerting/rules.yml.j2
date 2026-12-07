@@ -14,8 +14,11 @@
 ##   - infra-targets-down    READY  — `up` exists for every job prometheus.yml
 ##                                    actually renders today: prometheus,
 ##                                    blackbox_<module>, traefik, llm_router,
-##                                    hindsight, agentgateway and the node
-##                                    exporter jobs. See rules-hindsight.yml.j2
+##                                    hindsight, agentgateway, llm_gpu_engine,
+##                                    dcgm_exporter and the node exporter
+##                                    jobs. An absent() arm per exporter job
+##                                    also fires when a listed job has no up
+##                                    series at all. See rules-hindsight.yml.j2
 ##                                    for the Hindsight replica-count rule.
 ##   - wan-latency-high      READY  — probe_duration_seconds{job="blackbox_icmp"}
 ##                                    is scraped today.
@@ -101,7 +104,12 @@ groups:
             relativeTimeRange: {from: 300, to: 0}
             datasourceUid: prometheus
             model:
-              expr: up{job=~"prometheus|blackbox_.*|traefik|llm_router{% if (tofu_data | default({})).get('constants', {}).get('service_state', {}).get('hindsight_enabled', true) is not sameas false %}|hindsight{% endif %}|agentgateway"} == 0
+              expr: >-
+                up{job=~"prometheus|blackbox_.*|traefik|llm_router{% if (tofu_data | default({})).get('constants', {}).get('service_state', {}).get('hindsight_enabled', true) is not sameas false %}|hindsight{% endif %}|agentgateway|llm_gpu_engine|dcgm_exporter|guest_node_exporter|pve_node_exporter"} == 0
+                or absent(up{job="llm_gpu_engine"})
+                or absent(up{job="dcgm_exporter"})
+                or absent(up{job="guest_node_exporter"})
+                or absent(up{job="pve_node_exporter"})
               instant: true
               refId: A
           - refId: B
