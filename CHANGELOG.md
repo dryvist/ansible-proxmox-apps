@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.113.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.113.0...v5.113.1) (2026-12-07)
+
+
+### Bug Fixes
+
+* **github-runner-arc:** run the scale sets under the runner converge tag ([#4352](https://github.com/dryvist/ansible-proxmox-apps/issues/4352)) ([8a2b145](https://github.com/dryvist/ansible-proxmox-apps/commit/8a2b145c5de6c66004e8470015030e11caccf179))
+
 ## [5.113.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.112.0...v5.113.0) (2026-12-07)
 
 
