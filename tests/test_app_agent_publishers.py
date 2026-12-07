@@ -129,8 +129,7 @@ def test_app_agent_fields_are_read_only_from_their_exact_agent_tier_leaves():
     ):
         assert field not in vikunja_group_vars
         assert field not in zammad_group_vars
-    assert "bao_apps_secrets" not in str(vikunja_defaults["vikunja_agent_read_password"])
-    assert "bao_apps_secrets" not in str(vikunja_defaults["vikunja_agent_write_password"])
+    assert "bao_apps_secrets" not in str(vikunja_defaults["vikunja_agent_passwords"])
     assert "bao_apps_secrets" not in str(zammad_defaults["zammad_agent_write_api_token"])
 
 

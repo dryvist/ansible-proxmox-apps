@@ -47,7 +47,7 @@ def test_vikunja_tiers_single_source_identity_access_and_publication():
     tiers = defaults["vikunja_agent_tiers"]
     assert {tier["id"] for tier in tiers} == {"vikunja-read", "vikunja-write", "vikunja-clerk"}
     assert {tier["username"] for tier in tiers} == {"svc-agent-ro", "svc-agent-rw", "svc-agent-clerk"}
-    assert all(tier["password_field"] in defaults for tier in tiers)
+    assert all(tier["password_field"].startswith("vikunja_agent_") for tier in tiers)
     assert all(tier["token_tier"] in {"read-only", "read-write"} for tier in tiers)
     assert all(tier["openbao_mount"] == "agent-tier" for tier in tiers)
     assert all(tier["openbao_path"] == tier["id"] for tier in tiers)
