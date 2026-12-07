@@ -111,11 +111,12 @@
         # Task vars outrank the defaults loaded through vars_files.
         grafana_stack_prometheus_url: http://prometheus.example.test:9090
 
-    - name: Assert the four rules render with their matchers and safe ZDR alert states
+    - name: Assert the five rules render with their matchers and safe ZDR alert states
       ansible.builtin.assert:
         that:
           - _ai_rules | map(attribute='uid') | list
-            == ['llm-router-down', 'llm-judge-failing', 'hermes-llm-failures', 'zdr-key-non-zdr-model']
+            == ['llm-router-down', 'llm-router-fallback-rate-high',
+                'llm-judge-failing', 'hermes-llm-failures', 'zdr-key-non-zdr-model']
           - ('api_key_alias=~`litellm\\-local\\-workstation|hindsight`') in _zdr_expr
           - ('requested_model=~`free\\-zdrless`') in _zdr_expr
           - ('api_key_alias!=""') in _zdr_expr
@@ -135,6 +136,36 @@
               | first).data[1].model.conditions[0].evaluator.params[0] }}
         _hermes_rule: >-
           {{ _ai_rules | selectattr('uid', 'equalto', 'hermes-llm-failures') | first }}
+
+    - name: Assert the fallback-rate rule reads both LiteLLM fallback counters per model group
+      ansible.builtin.assert:
+        that:
+          - _fallback_rule.condition == 'B'
+          - _fallback_rule.data[0].datasourceUid == 'prometheus'
+          - "'litellm_deployment_successful_fallbacks_total' in _fallback_expr"
+          - "'litellm_deployment_failed_fallbacks_total' in _fallback_expr"
+          - "'job=\"llm_router\"' in _fallback_expr"
+          - "'sum by (requested_model)' in _fallback_expr"
+          - >-
+            '[' ~ grafana_stack_alert_llm_fallback_rate_window ~ ']'
+            in _fallback_expr
+          - _fallback_rule.for == '15m'
+          - _fallback_rule.noDataState == 'OK'
+          - _fallback_rule.execErrState == 'Error'
+          - _fallback_rule.labels.severity == 'warning'
+          - >-
+            _fallback_rule.data[1].model.conditions[0].evaluator.params[0]
+            | float == grafana_stack_alert_llm_fallback_rate | float
+          - _fallback_rule.annotations.summary is search('requested_model')
+          - _fallback_rule.annotations.summary is search(grafana_stack_alert_llm_fallback_rate ~ '')
+        fail_msg: >-
+          The fallback alert must rate both LiteLLM deployment fallback
+          counters from the llm_router scrape job grouped by the requested
+          model group, over the role window and threshold, and its summary
+          must name the group and the rate.
+      vars:
+        _fallback_rule: "{{ _ai_rules | selectattr('uid', 'equalto', 'llm-router-fallback-rate-high') | first }}"
+        _fallback_expr: "{{ _fallback_rule.data[0].model.expr }}"
 
     - name: Render the workstation alert rule
       ansible.builtin.set_fact:
@@ -156,7 +187,7 @@
       vars:
         grafana_stack_prometheus_url: ""
 
-    - name: Assert only the router rule depends on the Prometheus datasource
+    - name: Assert only the Prometheus-backed router rules depend on the datasource
       ansible.builtin.assert:
         that:
           - _ai_rules_no_prom | map(attribute='uid') | list
