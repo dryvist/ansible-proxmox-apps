@@ -27,3 +27,10 @@ def test_k3s_role_uses_upstream_single_node_control_node_selection():
     assert include_role["name"] == "xanmanning.k3s"
     assert role_vars["k3s_build_cluster"] is False
     assert "k3s_control_node" not in role_vars
+
+    gather_facts = next(
+        task
+        for task in K3S_TASKS
+        if task.get("name") == "Gather the minimal facts the k3s role reads"
+    )
+    assert "ansible_facts.fqdn is not defined" in gather_facts["when"]
