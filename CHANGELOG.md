@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.119.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.118.0...v5.119.0) (2026-12-07)
+
+
+### Features
+
+* **cribl_stream:** suppress repeating lines on the Langfuse container log input ([#4398](https://github.com/dryvist/ansible-proxmox-apps/issues/4398)) ([d689c48](https://github.com/dryvist/ansible-proxmox-apps/commit/d689c483ed2255b9eead0789da634d3299ffe6b4))
+
 ## [5.118.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.117.0...v5.118.0) (2026-12-07)
 
 
