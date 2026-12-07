@@ -1,21 +1,25 @@
 """Hatchet worker for the Vikunja-to-OpenHands work loop.
 
-Three workflows: intake, dispatch and audit. A workflow decides nothing. Each
-run sends Pepper, the homelab work authority, one instruction and applies the
-clerk requests in Pepper's answer through the Vikunja clerk, word for word.
-Pepper and the clerk are agents on the LLM router.
+Three workflows: intake, dispatch and audit. A workflow gathers data, asks
+Pepper, the homelab work authority, one small judgment at a time, and applies
+each answer through a fixed Vikunja clerk request. Pepper and the clerk are
+agents on the LLM router.
 """
 
 import json
 import os
+import re
 import urllib.request
-from datetime import timedelta
+from collections import defaultdict
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from hatchet_sdk import ConcurrencyExpression, ConcurrencyLimitStrategy, Context, EmptyModel, Hatchet
 
 CLERK = "agent-vikunja-clerk"
 HERE = Path(__file__).resolve().parent
+GITHUB_API = "https://api.github.com/repos/"
+PR_URL = re.compile(r"https://github\.com/([^/\s]+)/([^/\s]+)/pull/(\d+)")
 SETTINGS = {
     "openhands_project": os.environ.get("WORK_LOOP_OPENHANDS_PROJECT", ""),
     "repo_allowlist": os.environ.get("WORK_LOOP_REPO_ALLOWLIST", ""),
@@ -24,6 +28,11 @@ SETTINGS = {
 }
 
 hatchet = Hatchet()
+
+# Per-run request counter and journal of judgments and clerk requests. Both are
+# dropped when the run ends, after its journal is retained.
+_requests: dict[str, int] = defaultdict(int)
+_journal: dict[str, list[dict]] = defaultdict(list)
 
 
 def caller(request_id: str) -> str:
@@ -54,8 +63,8 @@ def answer_json(reply: str) -> dict:
     return json.loads(reply[start : end + 1])
 
 
-def instruction(workflow: str) -> str:
-    text = (HERE / "instructions" / f"{workflow}.md").read_text(encoding="utf-8")
+def decision_text(kind: str) -> str:
+    text = (HERE / "decisions" / f"{kind}.md").read_text(encoding="utf-8")
     for key, value in SETTINGS.items():
         text = text.replace("{" + key + "}", value)
     return text
@@ -95,7 +104,7 @@ def recall(workflow: str, ctx: Context) -> dict:
 
 
 def retain(workflow: str, ctx: Context, summary: dict) -> None:
-    """Write the run summary to each memory bank after the clerk requests are applied."""
+    """Write the run summary to each memory bank after the run's last request."""
     if not os.environ.get("WORK_LOOP_HINDSIGHT_URL"):
         return
     body = {"items": [{"content": json.dumps(summary)}]}
@@ -106,39 +115,229 @@ def retain(workflow: str, ctx: Context, summary: dict) -> None:
             ctx.log(f"warning: retain to memory bank {bank} failed: {type(error).__name__}")
 
 
-def decide_and_apply(workflow: str, ctx: Context, event: dict) -> dict:
-    """Ask Pepper, then send each clerk request in its answer to the clerk."""
-    run = f"{workflow}-{ctx.workflow_run_id}"
-    payload = {
-        "decision": workflow,
-        "instruction": instruction(workflow),
-        "event": event,
-        "memory": recall(workflow, ctx),
-    }
-    envelope = answer_json(ask(os.environ["WORK_LOOP_PEPPER_MODEL"], caller(run) + json.dumps(payload)))
-    ctx.log(json.dumps({"pepper": envelope})[:4000])
+def _next_number(run: str) -> int:
+    _requests[run] += 1
+    return _requests[run]
+
+
+def judge(kind: str, data: dict, ctx: Context, run: str) -> dict:
+    """Ask Pepper one small judgment and return its result object."""
+    payload = {"decision": kind, "tier": "fast", "instruction": decision_text(kind), "data": data}
+    request_id = f"{run}-{kind}-{_next_number(run)}"
+    envelope = answer_json(ask(os.environ["WORK_LOOP_PEPPER_MODEL"], caller(request_id) + json.dumps(payload)))
+    _journal[run].append({"judgment": kind, "envelope": envelope})
+    ctx.log(json.dumps({"pepper": envelope})[:2000])
     if envelope.get("status") != "ok":
-        raise RuntimeError(f"Pepper answered status {envelope.get('status')!r}: {envelope.get('reason', '')}")
-    decision = envelope.get("result", {})
-    applied = []
-    for index, request in enumerate(decision.get("clerk_requests", [])):
-        reply = answer_json(ask(CLERK, caller(f"{run}-{index}") + request))
-        applied.append({"request": request, "status": reply.get("status"), "outcome": reply.get("outcome")})
-        ctx.log(json.dumps(applied[-1])[:2000])
-    retain(
-        workflow,
+        raise RuntimeError(
+            f"Pepper {kind} answered status {envelope.get('status')!r}: {envelope.get('reason', '')}"
+        )
+    return envelope.get("result", {})
+
+
+def clerk(request: str, ctx: Context, run: str) -> dict:
+    """Send one plain-words request to the Vikunja clerk; raise unless its status is ok; return the envelope."""
+    reply = answer_json(ask(CLERK, caller(f"{run}-clerk-{_next_number(run)}") + request))
+    _journal[run].append({"request": request, "reply": reply})
+    ctx.log(json.dumps({"request": request, "reply": reply})[:2000])
+    if reply.get("status") != "ok":
+        raise RuntimeError(f"Vikunja clerk answered status {reply.get('status')!r} for: {request[:200]}")
+    return reply
+
+
+def audit_record(ctx: Context, run: str) -> str:
+    reply = clerk(
+        f"Return the text of the latest comment starting 'work-loop audit:' on Vikunja task {SETTINGS['audit_task']}.",
         ctx,
-        {
-            "run": run,
-            "decision": envelope.get("decision"),
-            "reason": envelope.get("reason"),
-            "clerk_requests": applied,
-        },
+        run,
     )
-    refused = [item for item in applied if item["status"] != "ok"]
-    if refused:
-        raise RuntimeError(f"{len(refused)} of {len(applied)} clerk requests did not return ok")
-    return {"decision": decision, "applied": applied}
+    items = reply.get("items", [])
+    return items[0].get("text", "") if items else ""
+
+
+def openhands_tasks(ctx: Context, run: str) -> list[dict]:
+    reply = clerk(
+        f"List open tasks in project {SETTINGS['openhands_project']} labelled openhands, "
+        "with id and the first line of the latest comment.",
+        ctx,
+        run,
+    )
+    return reply.get("items", [])
+
+
+def is_running(task: dict) -> bool:
+    return not (task.get("latest_comment") or "").startswith(("openhands:done", "openhands:failed"))
+
+
+def run_workflow(workflow: str, ctx: Context, event: dict, steps) -> dict:
+    """Recall memory, run the workflow's steps, then retain every judgment and clerk request."""
+    run = f"{workflow}-{ctx.workflow_run_id}"
+    memory = recall(workflow, ctx)
+    try:
+        return steps(ctx, run, memory, event)
+    finally:
+        retain(workflow, ctx, {"run": run, "journal": _journal.pop(run, [])})
+        _requests.pop(run, None)
+
+
+def intake_tasks(event: dict, ctx: Context, run: str) -> list[dict]:
+    task_id = (event.get("task") or {}).get("id") or event.get("id")
+    if task_id:
+        request = (
+            f"Return Vikunja task {task_id} with id, title, description, labels, priority, project id "
+            "and the latest comment."
+        )
+    else:
+        request = (
+            "List open tasks created or changed in the last 20 minutes with id, title, description, labels, "
+            "priority, project id and the latest comment."
+        )
+    return clerk(request, ctx, run).get("items", [])
+
+
+def intake_steps(ctx: Context, run: str, memory: dict, event: dict) -> dict:
+    gate = judge(
+        "start_or_halt", {"step": "intake", "audit_record": audit_record(ctx, run), "running": 0}, ctx, run
+    )
+    if not gate.get("start"):
+        ctx.log("intake closed")
+        return {"intake": "closed"}
+    tasks = [task for task in intake_tasks(event, ctx, run) if not (task.get("latest_comment") or "").startswith("intake:")]
+    candidates: dict = {}
+    for task in tasks:
+        project = task.get("project_id")
+        if project not in candidates:
+            candidates[project] = clerk(
+                f"List the open tasks in project {project} with id and title, newest 50.", ctx, run
+            ).get("items", [])
+    for task in tasks:
+        task_id, project = task["id"], task.get("project_id")
+        fields = {"id": task_id, "title": task.get("title"), "description": task.get("description")}
+        task_class = judge("classify", fields, ctx, run).get("class")
+        others = [candidate for candidate in candidates[project] if candidate.get("id") != task_id]
+        duplicate = judge("dedupe", {**fields, "candidates": others}, ctx, run).get("duplicate_of")
+        estimate = judge("estimate", fields, ctx, run)
+        effort = estimate.get("effort")
+        ready = estimate.get("openhands_ready") is True and task_class not in ("client-or-work", "other")
+        label = " and the label openhands-ready" if ready else ""
+        note = f", duplicate of task {duplicate}" if duplicate else ""
+        clerk(
+            f"Update Vikunja task {task_id}: add the label effort:{effort}{label}, "
+            f"and comment 'intake: {task_class}, effort {effort}{note}'.",
+            ctx,
+            run,
+        )
+        if duplicate:
+            clerk(f"Relate Vikunja task {task_id} to task {duplicate} as a duplicate.", ctx, run)
+    return {"tasks": [task["id"] for task in tasks]}
+
+
+def dispatch_steps(ctx: Context, run: str, memory: dict, event: dict) -> dict:
+    running = [task for task in openhands_tasks(ctx, run) if is_running(task)]
+    gate = judge(
+        "start_or_halt",
+        {"step": "dispatch", "audit_record": audit_record(ctx, run), "running": len(running)},
+        ctx,
+        run,
+    )
+    slots = int(gate.get("slots") or 0)
+    if not gate.get("start") or slots <= 0:
+        ctx.log("dispatch: no slots")
+        return {"dispatched": []}
+    candidates = clerk(
+        "List open tasks labelled openhands-ready with id, title, priority, labels, created time "
+        "and their own repo: line.",
+        ctx,
+        run,
+    ).get("items", [])
+    picked = judge("pick_next", {"slots": slots, "candidates": candidates, "memory": memory}, ctx, run)
+    known = {task.get("id") for task in candidates}
+    chosen = list(dict.fromkeys(task_id for task_id in picked.get("task_ids", []) if task_id in known))[:slots]
+    stamp = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    for task_id in chosen:
+        clerk(
+            f"Update Vikunja task {task_id}: move it to project {SETTINGS['openhands_project']}, add the label "
+            "openhands, remove the label openhands-ready, and append the line "
+            f"'dispatched-by: work-loop {stamp}' to the end of its description.",
+            ctx,
+            run,
+        )
+    return {"dispatched": chosen}
+
+
+def github_json(path: str) -> dict:
+    """GET one public GitHub API path without credentials and return its parsed JSON."""
+    request = urllib.request.Request(
+        GITHUB_API + path,
+        headers={"Accept": "application/vnd.github+json", "User-Agent": "hatchet-work-loop"},
+    )
+    with urllib.request.urlopen(request, timeout=30) as reply:
+        return json.load(reply)
+
+
+def review_outcome(owner: str, repo: str, number: str) -> str | None:
+    """Return pass, fail, or None when the pull request has no PR Agent review check yet."""
+    pull = github_json(f"{owner}/{repo}/pulls/{number}")
+    runs = github_json(
+        f"{owner}/{repo}/commits/{pull['head']['sha']}/check-runs?check_name=PR%20Agent%20-%20Review"
+    ).get("check_runs", [])
+    if not runs:
+        return None
+    latest = max(runs, key=lambda check: check.get("id", 0))
+    conclusion = latest.get("conclusion")
+    if conclusion in ("success", "neutral"):
+        return "pass"
+    if conclusion == "failure":
+        return "fail"
+    return None
+
+
+def count_outcomes(pulls: list[tuple[str, str, str]], ctx: Context) -> tuple[int, int]:
+    passed = reviewed = 0
+    for owner, repo, number in pulls:
+        try:
+            outcome = review_outcome(owner, repo, number)
+        except Exception as error:  # a GitHub error for one pull request counts as not reviewed
+            ctx.log(f"warning: review check for {owner}/{repo} pull {number} failed: {type(error).__name__}")
+            continue
+        if outcome is None:
+            continue
+        reviewed += 1
+        if outcome == "pass":
+            passed += 1
+    return passed, reviewed
+
+
+def audit_steps(ctx: Context, run: str, memory: dict, event: dict) -> dict:
+    done = clerk(
+        "List the latest 10 comments starting 'openhands:done' on tasks in project "
+        f"{SETTINGS['openhands_project']}, newest first, with task id and comment text.",
+        ctx,
+        run,
+    ).get("items", [])
+    pulls = [match.groups() for item in done for match in PR_URL.finditer(item.get("text") or "")]
+    passed, reviewed = count_outcomes(pulls, ctx)
+    throughput = judge(
+        "throughput",
+        {"passed": passed, "reviewed": reviewed, "current": audit_record(ctx, run), "memory": memory},
+        ctx,
+        run,
+    )
+    open_tasks = [{**task, "label": "openhands"} for task in openhands_tasks(ctx, run)]
+    ready = clerk("List open tasks labelled openhands-ready with id, created time.", ctx, run).get("items", [])
+    open_tasks += [{**task, "label": "openhands-ready"} for task in ready]
+    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    stale = judge("stale", {"now": now, "tasks": open_tasks}, ctx, run).get("stale", [])
+    intake = "open" if throughput.get("intake_open") else "closed"
+    stale_text = ", ".join(str(task_id) for task_id in stale) or "none"
+    clerk(
+        f"Comment on Vikunja task {SETTINGS['audit_task']}: work-loop audit: limit {throughput.get('limit')}; "
+        f"intake {intake}; passed {passed} of {reviewed} reviewed; stale {stale_text}.",
+        ctx,
+        run,
+    )
+    for task_id in stale:
+        clerk(f"Comment on Vikunja task {task_id}: work-loop audit: stale, what blocks this?", ctx, run)
+    return {"limit": throughput.get("limit"), "intake": intake, "passed": passed, "reviewed": reviewed, "stale": stale}
 
 
 def single_flight(name: str) -> ConcurrencyExpression:
@@ -162,17 +361,17 @@ def workflow_task(name: str, crons: list[str], events: list[str]):
 
 @workflow_task("intake", ["7-59/10 * * * *"], ["vikunja:task.created", "vikunja:task.updated"])
 def intake(input: EmptyModel, ctx: Context) -> dict:
-    return decide_and_apply("intake", ctx, input.model_dump())
+    return run_workflow("intake", ctx, input.model_dump(), intake_steps)
 
 
 @workflow_task("dispatch", ["3-59/10 * * * *"], [])
 def dispatch(input: EmptyModel, ctx: Context) -> dict:
-    return decide_and_apply("dispatch", ctx, input.model_dump())
+    return run_workflow("dispatch", ctx, input.model_dump(), dispatch_steps)
 
 
 @workflow_task("audit", ["11 */2 * * *"], [])
 def audit(input: EmptyModel, ctx: Context) -> dict:
-    return decide_and_apply("audit", ctx, input.model_dump())
+    return run_workflow("audit", ctx, input.model_dump(), audit_steps)
 
 
 def main() -> None:
