@@ -201,4 +201,30 @@ groups:
 
       # DORMANT — see file header. secret_age_days is a future textfile-collector
       # metric from a separate secret-age-audit package, not present in develop.
+      - uid: secret-rotation-overdue
+        title: Secret rotation overdue (dormant until secret-age exporter lands)
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: {from: 300, to: 0}
+            datasourceUid: prometheus
+            model:
+              expr: secret_age_days
+              instant: true
+              refId: A
+          - refId: B
+            relativeTimeRange: {from: 0, to: 0}
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gte, params: [{{ grafana_stack_alert_secret_age_days }}]}
+              refId: B
+        for: 0m
+        noDataState: OK
+        execErrState: OK
+        labels: {severity: warning}
+        annotations:
+          summary: "Secret {{ '{{' }} $labels.path {{ '}}' }} is {{ '{{' }} $values.A {{ '}}' }} days old (>= {{ grafana_stack_alert_secret_age_days }})."
 {% endif %}
