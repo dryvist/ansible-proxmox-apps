@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.117.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.116.4...v5.117.0) (2026-12-07)
+
+
+### Features
+
+* **object_storage:** take bucket credential paths from the secrets arrangement ([#4382](https://github.com/dryvist/ansible-proxmox-apps/issues/4382)) ([e96c8f9](https://github.com/dryvist/ansible-proxmox-apps/commit/e96c8f97d40955f49958a2ba167c752f82225deb))
+
 ## [5.116.4](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.116.3...v5.116.4) (2026-12-07)
 
 
