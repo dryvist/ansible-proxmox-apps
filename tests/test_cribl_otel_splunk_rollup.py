@@ -21,3 +21,24 @@ def test_rollup_renders_once_after_leading_drop_with_default_window():
 def test_zero_window_renders_no_rollup():
     pipeline = render(PIPELINE, cribl_stream_otel_splunk_rollup_window_sec=0)
     assert "rollup_metrics" not in _step_ids(pipeline)
+
+
+PROMETHEUS_PIPELINE = "prometheus_to_netmon"
+
+
+def _downsample_drops(pipeline):
+    return [step for step in pipeline["functions"] if "% 5 !== 0" in step.get("filter", "")]
+
+
+def test_prometheus_downsample_renders_for_listed_jobs_by_default():
+    drops = _downsample_drops(render(PROMETHEUS_PIPELINE))
+    assert len(drops) == 1
+    assert drops[0]["filter"] == (
+        "/^(pve_node_exporter|guest_node_exporter|clickhouse)$/.test(job) "
+        "&& Math.floor(_time / 60) % 5 !== 0"
+    )
+
+
+def test_prometheus_downsample_absent_when_minutes_is_zero():
+    pipeline = render(PROMETHEUS_PIPELINE, cribl_stream_prometheus_splunk_downsample_minutes=0)
+    assert _downsample_drops(pipeline) == []

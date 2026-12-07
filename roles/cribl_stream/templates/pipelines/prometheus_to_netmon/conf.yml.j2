@@ -29,6 +29,13 @@ functions:
   - id: drop
     filter: "!/^({{ cribl_stream_prometheus_splunk_keep_jobs | join('|') }})$/.test(job) || !/^({{ cribl_stream_prometheus_splunk_metric_names | join('|') }})(_sum|_count|_bucket)?$/.test(_metric)"
     disabled: false
+{% if cribl_stream_prometheus_splunk_downsample_minutes | int > 1 and cribl_stream_prometheus_splunk_downsample_jobs | length > 0 %}
+  # Splunk keeps one scrape in N minutes for the listed jobs; the metrics-store
+  # leg keeps every scrape. Jobs not listed keep full resolution.
+  - id: drop
+    filter: "/^({{ cribl_stream_prometheus_splunk_downsample_jobs | join('|') }})$/.test(job) && Math.floor(_time / 60) % {{ cribl_stream_prometheus_splunk_downsample_minutes | int }} !== 0"
+    disabled: false
+{% endif %}
   - id: eval
     filter: "true"
     disabled: false
