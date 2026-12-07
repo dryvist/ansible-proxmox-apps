@@ -99,6 +99,58 @@
           https://{{ object_storage_iam_ingress_route.hostname
             | default(object_storage_iam_ingress_route.name, true) }}.{{ proxmox_domain }}
 
+    - name: Determine whether a selected non-legacy bucket needs arrangement paths
+      ansible.builtin.set_fact:
+        object_storage_iam_arrangement_required: >-
+          {{ (object_storage_default_buckets
+              | rejectattr('name', 'in', object_storage_iam_legacy_buckets)
+              | selectattr('iam_roles', 'defined')
+              | selectattr('iam_roles')
+              | list | length > 0)
+             or
+             ((object_storage_iam_roles | length > 0)
+              and (object_storage_default_buckets
+                   | rejectattr('name', 'in', object_storage_iam_legacy_buckets)
+                   | rejectattr('iam_roles', 'defined')
+                   | list | length > 0)) }}
+
+    - name: Require the AppRole that reads the secrets arrangement
+      ansible.builtin.assert:
+        that:
+          - object_storage_iam_arrangement_role_id | length > 0
+          - object_storage_iam_arrangement_secret_id | length > 0
+        fail_msg: >-
+          A selected bucket takes its credential path from the secrets arrangement,
+          and the arrangement reader AppRole credentials are missing from the environment.
+        quiet: true
+      when: object_storage_iam_arrangement_required | bool
+
+    - name: Read the secrets arrangement for non-legacy RustFS credentials
+      community.hashi_vault.vault_kv2_get:
+        url: "{{ object_storage_iam_bao_addr }}"
+        auth_method: approle
+        role_id: "{{ object_storage_iam_arrangement_role_id }}"
+        secret_id: "{{ object_storage_iam_arrangement_secret_id }}"
+        engine_mount_point: "{{ object_storage_iam_arrangement_mount }}"
+        path: "{{ object_storage_iam_arrangement_path }}"
+      register: object_storage_iam_arrangement_document
+      when: object_storage_iam_arrangement_required | bool
+      check_mode: false
+      changed_when: false
+      delegate_to: localhost
+      connection: local
+      become: false
+      vars:
+        ansible_become: false
+      no_log: true
+
+    - name: Resolve the arrangement services for credential path lookup
+      ansible.builtin.set_fact:
+        object_storage_iam_arrangement_services: >-
+          {{ (object_storage_iam_arrangement_document.secret.document | from_json).services }}
+      when: object_storage_iam_arrangement_required | bool
+      no_log: true
+
     - name: Resolve each bucket's configured credentials
       ansible.builtin.include_tasks: iam_bucket.yml
       loop: "{{ object_storage_default_buckets }}"
