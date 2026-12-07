@@ -32,6 +32,17 @@ def strip_jinja_comments(text: str) -> str:
     return re.sub(r"\{#.*?#\}", "", text, flags=re.DOTALL)
 
 
+def dynamic_template_text() -> str:
+    source = DYNAMIC.read_text(encoding="utf-8")
+    parts = [source]
+    includes = re.findall(r'{%\s*include\s+["\']([^"\']+)["\']\s*%}', source)
+    parts.extend(
+        (DYNAMIC.parent / include).read_text(encoding="utf-8")
+        for include in includes
+    )
+    return "\n".join(parts)
+
+
 class BackendTimeouts(unittest.TestCase):
     def test_the_default_transport_bounds_both_timeouts(self) -> None:
         body = strip_jinja_comments(STATIC.read_text(encoding="utf-8"))
@@ -42,7 +53,7 @@ class BackendTimeouts(unittest.TestCase):
 
     def test_the_named_transport_bounds_them_too(self) -> None:
         """A named transport inherits nothing; unbounded here is unbounded."""
-        body = strip_jinja_comments(DYNAMIC.read_text(encoding="utf-8"))
+        body = strip_jinja_comments(dynamic_template_text())
         self.assertIn("insecure-backend:", body)
         after = body.split("insecure-backend:", 1)[1]
         self.assertIn("forwardingTimeouts:", after)
@@ -53,7 +64,7 @@ class BackendTimeouts(unittest.TestCase):
         """A route whose ingress row carries response_header_timeout gets its
         own transport so the ingress waits for a backend that bounds itself;
         the dial timeout is the estate default there too, never the row's."""
-        body = strip_jinja_comments(DYNAMIC.read_text(encoding="utf-8"))
+        body = strip_jinja_comments(dynamic_template_text())
         self.assertIn("route.response_header_timeout", body)
         per_route = body.split("_timed_routes %}", 2)[-1].split("insecure-backend:", 1)[0]
         self.assertIn(DIAL, per_route)
