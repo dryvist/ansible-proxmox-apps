@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.116.4](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.116.3...v5.116.4) (2026-12-07)
+
+
+### Bug Fixes
+
+* **cribl_stream:** read the Langfuse key pair from the Langfuse service leaf's generated field names ([#4379](https://github.com/dryvist/ansible-proxmox-apps/issues/4379)) ([fdd9974](https://github.com/dryvist/ansible-proxmox-apps/commit/fdd9974ce643f871aee20684a7826659fb17fd14))
+
 ## [5.116.3](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.116.2...v5.116.3) (2026-12-07)
 
 
