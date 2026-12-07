@@ -146,7 +146,8 @@ def clerk(request: str, ctx: Context, run: str) -> dict:
 
 def audit_record(ctx: Context, run: str) -> str:
     reply = clerk(
-        f"Return the text of the latest comment starting 'work-loop audit:' on Vikunja task {SETTINGS['audit_task']}.",
+        f"Return the text of the latest comment starting 'work-loop audit:' on Vikunja task {SETTINGS['audit_task']}. "
+        "Return each as an item with exactly these fields: text.",
         ctx,
         run,
     )
@@ -154,10 +155,16 @@ def audit_record(ctx: Context, run: str) -> str:
     return items[0].get("text", "") if items else ""
 
 
+def utc_now() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
 def openhands_tasks(ctx: Context, run: str) -> list[dict]:
     reply = clerk(
-        f"List open tasks in project {SETTINGS['openhands_project']} labelled openhands, "
-        "with id and the first line of the latest comment.",
+        f"List open tasks in project {SETTINGS['openhands_project']} labelled openhands. "
+        "Return each as an item with exactly these fields: id, dispatched_at (the UTC time on the last "
+        "'dispatched-by: work-loop' line of its description, or empty), result_at (the UTC time of its latest "
+        "comment starting 'openhands:done' or 'openhands:failed', or empty).",
         ctx,
         run,
     )
@@ -165,7 +172,10 @@ def openhands_tasks(ctx: Context, run: str) -> list[dict]:
 
 
 def is_running(task: dict) -> bool:
-    return not (task.get("latest_comment") or "").startswith(("openhands:done", "openhands:failed"))
+    """Running means the work loop dispatched the task and no OpenHands result came after that dispatch."""
+    dispatched = task.get("dispatched_at") or ""
+    result = task.get("result_at") or ""
+    return bool(dispatched) and (not result or result < dispatched)
 
 
 def run_workflow(workflow: str, ctx: Context, event: dict, steps) -> dict:
@@ -181,16 +191,11 @@ def run_workflow(workflow: str, ctx: Context, event: dict, steps) -> dict:
 
 def intake_tasks(event: dict, ctx: Context, run: str) -> list[dict]:
     task_id = (event.get("task") or {}).get("id") or event.get("id")
+    fields = "Return each as an item with exactly these fields: id, title, description, project_id, latest_comment."
     if task_id:
-        request = (
-            f"Return Vikunja task {task_id} with id, title, description, labels, priority, project id "
-            "and the latest comment."
-        )
+        request = f"Return Vikunja task {task_id}. {fields}"
     else:
-        request = (
-            "List open tasks created or changed in the last 20 minutes with id, title, description, labels, "
-            "priority, project id and the latest comment."
-        )
+        request = f"List open tasks created or changed in the last 20 minutes. {fields}"
     return clerk(request, ctx, run).get("items", [])
 
 
@@ -207,14 +212,18 @@ def intake_steps(ctx: Context, run: str, memory: dict, event: dict) -> dict:
         project = task.get("project_id")
         if project not in candidates:
             candidates[project] = clerk(
-                f"List the open tasks in project {project} with id and title, newest 50.", ctx, run
+                f"List the open tasks in project {project} with id and title, newest 50. "
+                "Return each as an item with exactly these fields: id, title.",
+                ctx,
+                run,
             ).get("items", [])
     for task in tasks:
-        task_id, project = task["id"], task.get("project_id")
+        task_id, project = str(task["id"]), task.get("project_id")
         fields = {"id": task_id, "title": task.get("title"), "description": task.get("description")}
         task_class = judge("classify", fields, ctx, run).get("class")
-        others = [candidate for candidate in candidates[project] if candidate.get("id") != task_id]
+        others = [candidate for candidate in candidates[project] if str(candidate.get("id")) != task_id]
         duplicate = judge("dedupe", {**fields, "candidates": others}, ctx, run).get("duplicate_of")
+        duplicate = None if duplicate is None else str(duplicate)
         estimate = judge("estimate", fields, ctx, run)
         effort = estimate.get("effort")
         ready = estimate.get("openhands_ready") is True and task_class not in ("client-or-work", "other")
@@ -228,7 +237,7 @@ def intake_steps(ctx: Context, run: str, memory: dict, event: dict) -> dict:
         )
         if duplicate:
             clerk(f"Relate Vikunja task {task_id} to task {duplicate} as a duplicate.", ctx, run)
-    return {"tasks": [task["id"] for task in tasks]}
+    return {"tasks": [str(task["id"]) for task in tasks]}
 
 
 def dispatch_steps(ctx: Context, run: str, memory: dict, event: dict) -> dict:
@@ -244,15 +253,16 @@ def dispatch_steps(ctx: Context, run: str, memory: dict, event: dict) -> dict:
         ctx.log("dispatch: no slots")
         return {"dispatched": []}
     candidates = clerk(
-        "List open tasks labelled openhands-ready with id, title, priority, labels, created time "
-        "and their own repo: line.",
+        "List open tasks labelled openhands-ready. Return each as an item with exactly these fields: id, title, "
+        "description, priority, labels, created.",
         ctx,
         run,
     ).get("items", [])
     picked = judge("pick_next", {"slots": slots, "candidates": candidates, "memory": memory}, ctx, run)
-    known = {task.get("id") for task in candidates}
-    chosen = list(dict.fromkeys(task_id for task_id in picked.get("task_ids", []) if task_id in known))[:slots]
-    stamp = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    known = {str(task.get("id")) for task in candidates}
+    picked_ids = [str(task_id) for task_id in picked.get("task_ids", [])]
+    chosen = list(dict.fromkeys(task_id for task_id in picked_ids if task_id in known))[:slots]
+    stamp = utc_now()
     for task_id in chosen:
         clerk(
             f"Update Vikunja task {task_id}: move it to project {SETTINGS['openhands_project']}, add the label "
@@ -310,7 +320,8 @@ def count_outcomes(pulls: list[tuple[str, str, str]], ctx: Context) -> tuple[int
 def audit_steps(ctx: Context, run: str, memory: dict, event: dict) -> dict:
     done = clerk(
         "List the latest 10 comments starting 'openhands:done' on tasks in project "
-        f"{SETTINGS['openhands_project']}, newest first, with task id and comment text.",
+        f"{SETTINGS['openhands_project']}, newest first. Return each as an item with exactly these fields: "
+        "task_id, text.",
         ctx,
         run,
     ).get("items", [])
@@ -322,11 +333,9 @@ def audit_steps(ctx: Context, run: str, memory: dict, event: dict) -> dict:
         ctx,
         run,
     )
-    open_tasks = [{**task, "label": "openhands"} for task in openhands_tasks(ctx, run)]
-    ready = clerk("List open tasks labelled openhands-ready with id, created time.", ctx, run).get("items", [])
-    open_tasks += [{**task, "label": "openhands-ready"} for task in ready]
-    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
-    stale = judge("stale", {"now": now, "tasks": open_tasks}, ctx, run).get("stale", [])
+    now = utc_now()
+    stale = judge("stale", {"now": now, "tasks": openhands_tasks(ctx, run)}, ctx, run).get("stale", [])
+    stale = [str(task_id) for task_id in stale]
     intake = "open" if throughput.get("intake_open") else "closed"
     stale_text = ", ".join(str(task_id) for task_id in stale) or "none"
     clerk(

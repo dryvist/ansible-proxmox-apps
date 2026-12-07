@@ -58,7 +58,7 @@ class FakeContext:
 
 
 class FakeRouter:
-    """Answers Pepper by decision name and the clerk by a substring of its request text."""
+    """Answers Pepper by decision name and the clerk by a substring of its request text. Clerk ids are strings."""
 
     def __init__(self, judgments, clerk_replies=None):
         self.judgments = judgments
@@ -81,6 +81,9 @@ class FakeRouter:
 
     def judged(self):
         return [json.loads(text)["decision"] for text in self.requests(PEPPER)]
+
+    def judgment_data(self, kind):
+        return [json.loads(text)["data"] for text in self.requests(PEPPER) if json.loads(text)["decision"] == kind]
 
 
 @pytest.fixture
@@ -105,13 +108,13 @@ def test_judge_sends_decision_tier_instruction_and_data_and_raises_on_refusal(wo
     router = FakeRouter({"classify": {"class": "homelab"}})
     monkeypatch.setattr(work_loop, "ask", router)
 
-    result = work_loop.judge("classify", {"id": 5}, FakeContext(), "run-1")
+    result = work_loop.judge("classify", {"id": "5"}, FakeContext(), "run-1")
 
     assert result == {"class": "homelab"}
     payload = json.loads(router.requests(PEPPER)[0])
     assert payload["decision"] == "classify" and payload["tier"] == "fast"
     assert "homelab" in payload["instruction"]
-    assert payload["data"] == {"id": 5}
+    assert payload["data"] == {"id": "5"}
 
     def refuse(model, content):
         return json.dumps({"status": "refused", "decision": "dedupe", "result": {}, "reason": "unclear"})
@@ -123,7 +126,7 @@ def test_judge_sends_decision_tier_instruction_and_data_and_raises_on_refusal(wo
 
 @pytest.mark.parametrize("task_class", ["homelab", "client-or-work"])
 def test_intake_adds_openhands_ready_only_for_non_client_work(work_loop, monkeypatch, task_class):
-    task = {"id": 5, "title": "t", "description": "repo: o/r", "labels": [], "priority": 3, "project_id": 9}
+    task = {"id": "5", "title": "t", "description": "repo: o/r", "project_id": "9", "latest_comment": ""}
     router = FakeRouter(
         {
             "start_or_halt": {"start": True, "slots": 0},
@@ -163,31 +166,69 @@ def test_intake_halts_after_audit_read_when_gate_says_no(work_loop, monkeypatch)
 
 
 def test_dispatch_applies_only_candidate_ids_up_to_slots_in_pepper_order(work_loop, monkeypatch):
-    candidates = [{"id": 1}, {"id": 2}, {"id": 3}]
+    candidates = [{"id": "1"}, {"id": "2"}, {"id": "3"}]
     router = FakeRouter(
         {
             "start_or_halt": {"start": True, "slots": 2},
             "pick_next": {"task_ids": [3, 99, 1, 2, 3]},
         },
         {
-            "labelled openhands, with id": {"status": "ok", "items": []},
-            "labelled openhands-ready with id, title": {"status": "ok", "items": candidates},
+            "labelled openhands. Return each": {"status": "ok", "items": []},
+            "labelled openhands-ready. Return each": {"status": "ok", "items": candidates},
         },
     )
     monkeypatch.setattr(work_loop, "ask", router)
 
     result = work_loop.run_workflow("dispatch", FakeContext(), {}, work_loop.dispatch_steps)
 
-    assert result["dispatched"] == [3, 1]
+    assert result["dispatched"] == ["3", "1"]
     updates = [text for text in router.requests(work_loop.CLERK) if text.startswith("Update Vikunja task")]
     assert [text.split(":", 1)[0] for text in updates] == ["Update Vikunja task 3", "Update Vikunja task 1"]
 
 
+def test_dispatch_matches_int_pick_to_string_candidate_id(work_loop, monkeypatch):
+    router = FakeRouter(
+        {
+            "start_or_halt": {"start": True, "slots": 1},
+            "pick_next": {"task_ids": [10739]},
+        },
+        {
+            "labelled openhands. Return each": {"status": "ok", "items": []},
+            "labelled openhands-ready. Return each": {"status": "ok", "items": [{"id": "10739"}]},
+        },
+    )
+    monkeypatch.setattr(work_loop, "ask", router)
+
+    result = work_loop.run_workflow("dispatch", FakeContext(), {}, work_loop.dispatch_steps)
+
+    assert result["dispatched"] == ["10739"]
+    updates = [text for text in router.requests(work_loop.CLERK) if text.startswith("Update Vikunja task 10739:")]
+    assert len(updates) == 1
+
+
+def test_dispatch_counts_only_dispatched_tasks_without_a_later_result_as_running(work_loop, monkeypatch):
+    open_tasks = [
+        {"id": "7", "dispatched_at": "", "result_at": ""},
+        {"id": "8", "dispatched_at": "2026-12-06T10:00:00Z", "result_at": ""},
+        {"id": "9", "dispatched_at": "2026-12-06T10:00:00Z", "result_at": "2026-12-06T11:00:00Z"},
+    ]
+    router = FakeRouter(
+        {"start_or_halt": {"start": False, "slots": 0}},
+        {"labelled openhands. Return each": {"status": "ok", "items": open_tasks}},
+    )
+    monkeypatch.setattr(work_loop, "ask", router)
+
+    work_loop.run_workflow("dispatch", FakeContext(), {}, work_loop.dispatch_steps)
+
+    gate = [data for data in router.judgment_data("start_or_halt")][0]
+    assert gate["running"] == 1
+
+
 def test_audit_counts_passes_from_github_and_writes_pepper_limit(work_loop, monkeypatch):
     done = [
-        {"text": "openhands:done https://github.com/o/r/pull/1"},
-        {"text": "openhands:done https://github.com/o/r/pull/2"},
-        {"text": "openhands:done https://github.com/o/r/pull/3"},
+        {"task_id": "4", "text": "openhands:done https://github.com/o/r/pull/1"},
+        {"task_id": "5", "text": "openhands:done https://github.com/o/r/pull/2"},
+        {"task_id": "6", "text": "openhands:done https://github.com/o/r/pull/3"},
     ]
     conclusions = {"1": "success", "2": "failure", "3": None}
 
@@ -207,9 +248,9 @@ def test_audit_counts_passes_from_github_and_writes_pepper_limit(work_loop, monk
 
     work_loop.run_workflow("audit", FakeContext(), {}, work_loop.audit_steps)
 
-    throughput_request = router.requests(PEPPER)[router.judged().index("throughput")]
-    assert json.loads(throughput_request)["data"]["passed"] == 1
-    assert json.loads(throughput_request)["data"]["reviewed"] == 2
+    throughput = router.judgment_data("throughput")[0]
+    assert throughput["passed"] == 1
+    assert throughput["reviewed"] == 2
     writes = router.requests(work_loop.CLERK)
     assert any("limit 3; intake open; passed 1 of 2 reviewed; stale 7." in text for text in writes)
     assert "Comment on Vikunja task 7: work-loop audit: stale, what blocks this?" in writes
