@@ -297,7 +297,6 @@ class ObjectStorageProbes(unittest.TestCase):
     REL = ROOT / "roles/object_storage/tasks/buckets.yml"
     LIFECYCLE_REL = ROOT / "roles/object_storage/tasks/lifecycle.yml"
     CASES = [
-        ("Check which default buckets already exist", "object_storage_bucket_check", REL),
         ("Read current versioning status", "object_storage_versioning_current", REL),
         (
             "Read current lifecycle configuration on managed buckets",
@@ -329,6 +328,43 @@ class ObjectStorageProbes(unittest.TestCase):
         for task_name, var, rel in self.CASES:
             with self.subTest(task=task_name):
                 self.assertFalse(self._fails(task_name, var, _cli(0, ""), rel))
+
+    def test_bucket_check_defers_failures_to_the_redacted_reporter(self):
+        check = _find(self.REL, "Check which default buckets already exist")
+        self.assertIs(check["failed_when"], False)
+
+        report = _find(self.REL, "Report failed default bucket checks")
+        errors = _render(
+            report["vars"]["object_storage_bucket_check_errors"],
+            {
+                "object_storage_bucket_check": {
+                    "results": [
+                        {
+                            **_cli(255, "An error occurred (403) Access denied"),
+                            "item": {"name": "denied"},
+                        },
+                        {
+                            **_cli(255, "An error occurred (404) Not Found"),
+                            "item": {"name": "absent"},
+                        },
+                        {
+                            **_cli(255, "NoSuchLifecycleConfiguration"),
+                            "item": {"name": "tolerated"},
+                        },
+                        {
+                            **_cli(255, "An error occurred (SignatureDoesNotMatch) for fakekey0123456789fakekey"),
+                            "item": {"name": "signed"},
+                        },
+                    ]
+                }
+            },
+            wrap=False,
+        )
+        self.assertIn("bucket=denied rc=255", errors)
+        self.assertNotIn("bucket=absent", errors)
+        self.assertNotIn("bucket=tolerated", errors)
+        self.assertIn("(SignatureDoesNotMatch)", errors)
+        self.assertNotIn("fakekey0123456789fakekey", errors)
 
 
 class TechnitiumZoneList(unittest.TestCase):

@@ -80,6 +80,25 @@ class BucketRoleSelection(unittest.TestCase):
         commands = [task.get("ansible.builtin.command", {}).get("cmd", "") for task in tasks]
         self.assertFalse(any("delete-bucket" in cmd or "s3 rm" in cmd for cmd in commands))
 
+    def test_bucket_cli_failures_are_reported_with_redacted_errors(self):
+        tasks = yaml.safe_load(BUCKET_TASKS.read_text(encoding="utf-8"))
+        check = _task(tasks, "Check which default buckets already exist")
+        create = _task(tasks, "Create missing default buckets")
+        check_report = _task(tasks, "Report failed default bucket checks")
+        create_report = _task(tasks, "Report failed default bucket creation")
+
+        self.assertIs(check["no_log"], True)
+        self.assertIs(create["no_log"], True)
+        self.assertEqual(check["register"], "object_storage_bucket_check")
+        self.assertIs(check["failed_when"], False)
+        self.assertEqual(create["register"], "object_storage_bucket_create")
+        self.assertIs(create["failed_when"], False)
+        self.assertNotIn("no_log", check_report)
+        self.assertNotIn("no_log", create_report)
+        redaction = r"(?=[A-Za-z0-9/+=]*[0-9])[A-Za-z0-9/+=]{20,}"
+        self.assertIn(redaction, check_report["vars"]["object_storage_bucket_check_errors"])
+        self.assertIn(redaction, create_report["vars"]["object_storage_bucket_create_errors"])
+
     def test_iam_loops_over_bucket_configs_and_selected_roles(self):
         task = _task(yaml.safe_load(IAM.read_text(encoding="utf-8")), "Resolve each bucket's configured credentials")
         self.assertEqual(task["loop"], "{{ object_storage_default_buckets }}")
