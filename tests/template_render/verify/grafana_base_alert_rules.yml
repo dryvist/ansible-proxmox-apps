@@ -71,3 +71,46 @@
           {{ (_base_rule_groups.groups | map(attribute='rules') | flatten
               | selectattr('uid', 'equalto', 'claude-jsonl-etl-frozen') | first).data
              | selectattr('refId', 'equalto', 'A') | map(attribute='model.expr') | first }}
+
+    - name: Assert the backup-lock rule watches the exporter lock metric with the role hold time
+      ansible.builtin.assert:
+        that:
+          - _lock_rule.condition == 'B'
+          - _lock_rule.data[0].datasourceUid == 'prometheus'
+          - "'pve_lock_state' in _lock_expr"
+          - "'job=\"pve_exporter\"' in _lock_expr"
+          - "'state=\"backup\"' in _lock_expr"
+          - "'== 1' in _lock_expr"
+          - _lock_rule.for == (grafana_stack_alert_pve_backup_lock_hold | string)
+          - _lock_rule.noDataState == 'OK'
+          - _lock_rule.execErrState == 'Error'
+          - _lock_rule.labels.severity == 'warning'
+          - >-
+            _lock_rule.data[1].model.conditions[0].evaluator.params[0] | float == 0
+          - _lock_rule.annotations.summary is search('id')
+          - _lock_rule.annotations.summary is search(grafana_stack_alert_pve_backup_lock_hold ~ '')
+        fail_msg: >-
+          The backup-lock alert must test the pve_exporter lock gauge for the
+          backup state, use the role hold time as its pending period, and its
+          summary must name the guest and the hold time.
+      vars:
+        _lock_rule: >-
+          {{ _base_rule_groups.groups | map(attribute='rules') | flatten
+             | selectattr('uid', 'equalto', 'pve-guest-backup-lock-stuck') | first }}
+        _lock_expr: "{{ _lock_rule.data[0].model.expr }}"
+
+    - name: Render the base alert rules without a Prometheus datasource
+      ansible.builtin.set_fact:
+        _base_rule_groups_no_prom: "{{ lookup('ansible.builtin.template', _base_rules_template) | from_yaml }}"
+      vars:
+        grafana_stack_prometheus_url: ""
+
+    - name: Assert the backup-lock rule needs the Prometheus datasource
+      ansible.builtin.assert:
+        that:
+          - >-
+            _base_rule_groups_no_prom.groups | map(attribute='rules') | flatten
+            | selectattr('uid', 'equalto', 'pve-guest-backup-lock-stuck') | list | length == 0
+        fail_msg: >-
+          The backup-lock rule queries the pve_exporter job through the
+          Prometheus datasource and must not render without it.
