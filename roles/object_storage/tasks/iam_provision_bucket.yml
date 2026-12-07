@@ -4,6 +4,11 @@
 # and the role loop below each get their own loop variable.
 - name: Provision this bucket's configured RustFS IAM
   ansible.builtin.include_tasks: iam_provision_bucket_role.yml
+  vars:
+    object_storage_iam_bucket_config: >-
+      {{ object_storage_default_buckets
+         | selectattr('name', 'equalto', object_storage_iam_bucket)
+         | first }}
   loop: "{{ object_storage_bucket_credentials[object_storage_iam_bucket].keys() | list }}"
   loop_control:
     loop_var: object_storage_iam_role
