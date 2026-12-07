@@ -40,6 +40,13 @@ def caller(request_id: str) -> str:
     return f"[caller: hatchet-work-loop; request: {request_id}]\n"
 
 
+def emit(ctx: Context, event: dict) -> None:
+    """Log one work-loop event to Hatchet and as one JSON line on stdout."""
+    line = json.dumps({"source": "hatchet-work-loop", **event}, default=str)
+    ctx.log(line[:2000])
+    print(line, flush=True)
+
+
 def ask(model: str, content: str) -> str:
     """Send one user message to a router agent and return its reply text."""
     body = json.dumps({"model": model, "messages": [{"role": "user", "content": content}]}).encode()
@@ -100,7 +107,7 @@ def recall(workflow: str, ctx: Context) -> dict:
                 f"{bank}/memories/recall", {"query": f"work-loop {workflow} recent decisions and outcomes"}
             )
         except Exception as error:  # a memory failure never blocks or changes a decision
-            ctx.log(f"warning: recall from memory bank {bank} failed: {type(error).__name__}")
+            emit(ctx, {"event": "memory_warning", "workflow": workflow, "run": f"{workflow}-{ctx.workflow_run_id}", "bank": bank, "operation": "recall", "error": type(error).__name__})
     return memory
 
 
@@ -113,7 +120,7 @@ def retain(workflow: str, ctx: Context, summary: dict) -> None:
         try:
             memory_post(f"{bank}/memories", body)
         except Exception as error:  # a memory failure never blocks or changes a decision
-            ctx.log(f"warning: retain to memory bank {bank} failed: {type(error).__name__}")
+            emit(ctx, {"event": "memory_warning", "workflow": workflow, "run": f"{workflow}-{ctx.workflow_run_id}", "bank": bank, "operation": "retain", "error": type(error).__name__})
 
 
 def _next_number(run: str) -> int:
@@ -127,7 +134,17 @@ def judge(kind: str, data: dict, ctx: Context, run: str) -> dict:
     request_id = f"{run}-{kind}-{_next_number(run)}"
     envelope = answer_json(ask(os.environ["WORK_LOOP_PEPPER_MODEL"], caller(request_id) + json.dumps(payload)))
     _journal[run].append({"judgment": kind, "envelope": envelope})
-    ctx.log(json.dumps({"pepper": envelope})[:2000])
+    emit(
+        ctx,
+        {
+            "event": "judgment",
+            "run": run,
+            "kind": kind,
+            "status": envelope.get("status"),
+            "result": envelope.get("result", {}),
+            "reason": envelope.get("reason"),
+        },
+    )
     if envelope.get("status") != "ok":
         raise RuntimeError(
             f"Pepper {kind} answered status {envelope.get('status')!r}: {envelope.get('reason', '')}"
@@ -139,7 +156,16 @@ def clerk(request: str, ctx: Context, run: str) -> dict:
     """Send one plain-words request to the Vikunja clerk; raise unless its status is ok; return the envelope."""
     reply = answer_json(ask(CLERK, caller(f"{run}-clerk-{_next_number(run)}") + request))
     _journal[run].append({"request": request, "reply": reply})
-    ctx.log(json.dumps({"request": request, "reply": reply})[:2000])
+    emit(
+        ctx,
+        {
+            "event": "clerk",
+            "run": run,
+            "request": request,
+            "status": reply.get("status"),
+            "outcome": reply.get("outcome"),
+        },
+    )
     if reply.get("status") != "ok":
         raise RuntimeError(f"Vikunja clerk answered status {reply.get('status')!r} for: {request[:200]}")
     return reply
@@ -205,7 +231,7 @@ def intake_steps(ctx: Context, run: str, memory: dict, event: dict) -> dict:
         "start_or_halt", {"step": "intake", "audit_record": audit_record(ctx, run), "running": 0}, ctx, run
     )
     if not gate.get("start"):
-        ctx.log("intake closed")
+        emit(ctx, {"event": "halt", "workflow": "intake", "run": run, "step": "intake", "reason": "intake closed"})
         return {"intake": "closed"}
     tasks = [task for task in intake_tasks(event, ctx, run) if not (task.get("latest_comment") or "").startswith("intake:")]
     candidates: dict = {}
@@ -251,7 +277,7 @@ def dispatch_steps(ctx: Context, run: str, memory: dict, event: dict) -> dict:
     )
     slots = int(gate.get("slots") or 0)
     if not gate.get("start") or slots <= 0:
-        ctx.log("dispatch: no slots")
+        emit(ctx, {"event": "halt", "workflow": "dispatch", "run": run, "step": "dispatch", "reason": "no slots"})
         return {"dispatched": []}
     candidates = clerk(
         "List open tasks labelled openhands-ready. Return each as an item with exactly these fields: id, title, "

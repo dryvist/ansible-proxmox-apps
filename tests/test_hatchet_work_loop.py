@@ -126,6 +126,19 @@ def test_judge_sends_decision_tier_instruction_and_data_and_raises_on_refusal(wo
         work_loop.judge("dedupe", {}, FakeContext(), "run-2")
 
 
+def test_judge_prints_one_json_event_line_to_stdout(work_loop, monkeypatch, capsys):
+    monkeypatch.setattr(work_loop, "ask", FakeRouter({"classify": {"class": "homelab"}}))
+
+    work_loop.judge("classify", {"id": "5"}, FakeContext(), "run-1")
+
+    lines = capsys.readouterr().out.splitlines()
+    assert len(lines) == 1
+    event = json.loads(lines[0])
+    assert event["source"] == "hatchet-work-loop"
+    assert event["event"] == "judgment"
+    assert event["kind"] == "classify"
+
+
 @pytest.mark.parametrize("task_class", ["homelab", "client-or-work"])
 def test_intake_adds_openhands_ready_only_for_non_client_work(work_loop, monkeypatch, task_class):
     task = {"id": "5", "title": "t", "description": "repo: o/r", "project_id": "9", "latest_comment": ""}
