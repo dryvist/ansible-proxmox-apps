@@ -1,5 +1,18 @@
 # Changelog
 
+## [5.121.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.120.1...v5.121.0) (2026-12-07)
+
+
+### Features
+
+* **agent:** zcode run j-4f91478278eeab31 ([0fb08ba](https://github.com/dryvist/ansible-proxmox-apps/commit/0fb08bad6dd24e416dd2dc266d95e3cc1e70c6df))
+
+
+### Bug Fixes
+
+* **grafana_stack:** alert on GPU engine, DCGM and node exporter jobs with a 15m target-down rule ([#4385](https://github.com/dryvist/ansible-proxmox-apps/issues/4385)) ([a613676](https://github.com/dryvist/ansible-proxmox-apps/commit/a6136765fbe2108201270ad33a067c812978f1fe))
+* **grafana_stack:** fire probe-down and target-down rules for a series that reports 0 ([#4408](https://github.com/dryvist/ansible-proxmox-apps/issues/4408)) ([0fb08ba](https://github.com/dryvist/ansible-proxmox-apps/commit/0fb08bad6dd24e416dd2dc266d95e3cc1e70c6df))
+
 ## [5.120.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.120.0...v5.120.1) (2026-12-07)
 
 
