@@ -14,9 +14,18 @@
 ##   - infra-targets-down    READY  — `up` exists for every job prometheus.yml
 ##                                    actually renders today: prometheus,
 ##                                    blackbox_<module>, traefik, llm_router,
-##                                    hindsight, agentgateway and the node
-##                                    exporter jobs. See rules-hindsight.yml.j2
-##                                    for the Hindsight replica-count rule.
+##                                    hindsight and agentgateway. See
+##                                    rules-hindsight.yml.j2 for the
+##                                    Hindsight replica-count rule.
+##   - infra-targets-down-maintained
+##                           READY  — the exporter jobs with a planned stop
+##                                    of up to 15 minutes: llm_gpu_engine,
+##                                    dcgm_exporter, guest_node_exporter and
+##                                    pve_node_exporter. An absent() arm per
+##                                    job also fires when a listed job has no
+##                                    up series at all. Same test as
+##                                    infra-targets-down, but it pages after
+##                                    a 15m pending period, not 5m.
 ##   - wan-latency-high      READY  — probe_duration_seconds{job="blackbox_icmp"}
 ##                                    is scraped today.
 ##   - disk-usage-*          READY  — node_filesystem_avail_bytes /
@@ -33,12 +42,8 @@
 ##                                     auditor, a package not yet in develop.
 ##                                     Same noDataState: OK reasoning.
 ##
-## AI-TELEMETRY ABSENCE RULES query the "victoriametrics" datasource instead
-## and render from alerting/rules-ai-telemetry.yml.j2. Unlike "prometheus"
-## above, that datasource is provisioned unconditionally by this role — it is
-## the role's own AI-observability backend — so those rule groups always
-## render, independent of grafana_stack_prometheus_url. See that file's
-## header for the datasource, interval-split and frozen-writer rationale.
+## AI telemetry absence rules live in rules-ai-telemetry.yml.j2, which queries
+## the "victoriametrics" datasource provisioned unconditionally by this role.
 apiVersion: 1
 
 groups:
@@ -56,7 +61,7 @@ groups:
             relativeTimeRange: {from: 300, to: 0}
             datasourceUid: prometheus
             model:
-              expr: probe_success == 0
+              expr: probe_success == bool 0
               instant: true
               refId: A
           - refId: B
@@ -83,7 +88,7 @@ groups:
             relativeTimeRange: {from: 300, to: 0}
             datasourceUid: prometheus
             model:
-              expr: up{job=~"prometheus|blackbox_.*|traefik|llm_router{% if (tofu_data | default({})).get('constants', {}).get('service_state', {}).get('hindsight_enabled', true) is not sameas false %}|hindsight{% endif %}|agentgateway"} == 0
+              expr: up{job=~"prometheus|blackbox_.*|traefik|llm_router{% if (tofu_data | default({})).get('constants', {}).get('service_state', {}).get('hindsight_enabled', true) is not sameas false %}|hindsight{% endif %}|agentgateway"} == bool 0
               instant: true
               refId: A
           - refId: B
@@ -96,6 +101,41 @@ groups:
                 - evaluator: {type: gt, params: [0]}
               refId: B
         for: 5m
+        noDataState: OK
+        execErrState: Error
+        labels: {severity: critical}
+        annotations:
+          summary: "Scrape target {{ '{{' }} $labels.instance {{ '}}' }} (job {{ '{{' }} $labels.job {{ '}}' }}) is down."
+
+      # The exporter jobs listed here sit on hosts with a planned stop of up
+      # to 15 minutes, so they page only after a 15m pending period instead
+      # of the 5m the always-on jobs above use.
+      - uid: infra-targets-down-maintained
+        title: Infra scrape target down (15m)
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: {from: 300, to: 0}
+            datasourceUid: prometheus
+            model:
+              expr: >-
+                up{job=~"llm_gpu_engine|dcgm_exporter|guest_node_exporter|pve_node_exporter"} == bool 0
+                or absent(up{job="llm_gpu_engine"})
+                or absent(up{job="dcgm_exporter"})
+                or absent(up{job="guest_node_exporter"})
+                or absent(up{job="pve_node_exporter"})
+              instant: true
+              refId: A
+          - refId: B
+            relativeTimeRange: {from: 0, to: 0}
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [0]}
+              refId: B
+        for: 15m
         noDataState: OK
         execErrState: Error
         labels: {severity: critical}

@@ -1,17 +1,13 @@
 ## Managed by Ansible (grafana_stack role) — do not edit by hand.
-## Grafana unified-alerting file provisioning: AI-telemetry alert rules.
+## Grafana unified-alerting file provisioning: AI telemetry absence rules.
 ## https://grafana.com/docs/grafana/latest/alerting/set-up/provision-alerting-resources/file-provisioning/
 ##
-## Moved out of alerting/rules.yml.j2 to keep both files within the token
-## budget of .token-limits.yaml; the rule groups and their comments are
-## unchanged from the combined file.
-##
 ## AI-TELEMETRY ABSENCE RULES query the "victoriametrics" datasource instead
-## of "prometheus" (grafana_stack/templates/datasource.yml.j2). Unlike the
-## "prometheus" datasource in rules.yml.j2, victoriametrics is provisioned
-## unconditionally by this role — it is the role's own AI-observability
-## backend, not gated behind any variable — so every group in this file
-## always renders, independent of grafana_stack_prometheus_url.
+## (grafana_stack/templates/datasource.yml.j2). Unlike "prometheus" above,
+## that datasource is provisioned unconditionally by this role — it is the
+## role's own AI-observability backend, not gated behind any variable — so
+## those rule groups sit outside the conditional block below and always
+## render, independent of grafana_stack_prometheus_url.
 ##
 ## The absence-window split (15m vs 6h) is deliberate, not a tidy number:
 ##   - claude_code_token_usage_tokens_total / claude_code_cost_usage_USD_total
@@ -23,7 +19,7 @@
 ##     silence these rules exist to end.
 ##
 ## claude-jsonl-etl-frozen exists because a FROZEN writer passes every
-## absence rule below: a cumulative counter that stops advancing while its
+## absence rule above: a cumulative counter that stops advancing while its
 ## series still exists is invisible to absent_over_time. Measured
 ## 2026-09-19: the JSONL cache-read sum sat at exactly 360.005B for 19
 ## consecutive 10-minute steps with no absence rule noticing. The rule
@@ -38,10 +34,9 @@
 apiVersion: 1
 
 groups:
-  # AI telemetry absence checks — see rules.yml.j2 file header for the
-  # interval-split and frozen-writer rationale. Datasource is
-  # "victoriametrics", provisioned unconditionally, so this group (and
-  # the two below) always render.
+  # AI telemetry absence checks — see file header for the interval-split and
+  # frozen-writer rationale. Datasource is "victoriametrics", provisioned
+  # unconditionally, so this group (and the two below) always render.
   - orgId: 1
     name: ai-telemetry-absence-pushed
     folder: {{ grafana_stack_alert_folder }}
