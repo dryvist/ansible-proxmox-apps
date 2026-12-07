@@ -7,10 +7,12 @@
   vars:
     ansible_become: false
     _base_rules_template: "{{ playbook_dir }}/../../../roles/grafana_stack/templates/alerting/rules.yml.j2"
+    _disk_rules_template: "{{ playbook_dir }}/../../../roles/grafana_stack/templates/alerting/rules-disk.yml.j2"
   tasks:
     - name: Render the base alert rules
       ansible.builtin.set_fact:
         _base_rule_groups: "{{ lookup('ansible.builtin.template', _base_rules_template) | from_yaml }}"
+        _disk_rule_groups: "{{ lookup('ansible.builtin.template', _disk_rules_template) | from_yaml }}"
       vars:
         grafana_stack_prometheus_url: http://prometheus.example.test:9090
 
@@ -82,7 +84,7 @@
         success_msg: Three disk alert levels cover PVE and guest filesystems.
       vars:
         _disk_rules: >-
-          {{ _base_rule_groups.groups | map(attribute='rules') | flatten
+          {{ _disk_rule_groups.groups | map(attribute='rules') | flatten
              | selectattr('uid', 'match', '^disk-usage-') | list }}
 
     - name: Assert the frozen-ETL rule tests the aggregate, not every series
@@ -96,4 +98,25 @@
         _frozen_rule_query: >-
           {{ (_base_rule_groups.groups | map(attribute='rules') | flatten
               | selectattr('uid', 'equalto', 'claude-jsonl-etl-frozen') | first).data
+             | selectattr('refId', 'equalto', 'A') | map(attribute='model.expr') | first }}
+
+    - name: Assert the down rules compare as a boolean the threshold can fire on
+      ansible.builtin.assert:
+        that:
+          - "'== bool 0' in _probe_down_query"
+          - "'== bool 0' in _targets_down_query"
+        fail_msg: >-
+          blackbox-probe-down and infra-targets-down must end query A with
+          `== bool 0`: a PromQL comparison without bool filters the series and
+          keeps the sample value 0, which the gt 0 threshold in condition B
+          never fires on.
+      vars:
+        _down_rules: >-
+          {{ _base_rule_groups.groups | map(attribute='rules') | flatten
+             | selectattr('uid', 'in', ['blackbox-probe-down', 'infra-targets-down']) | list }}
+        _probe_down_query: >-
+          {{ (_down_rules | selectattr('uid', 'equalto', 'blackbox-probe-down') | first).data
+             | selectattr('refId', 'equalto', 'A') | map(attribute='model.expr') | first }}
+        _targets_down_query: >-
+          {{ (_down_rules | selectattr('uid', 'equalto', 'infra-targets-down') | first).data
              | selectattr('refId', 'equalto', 'A') | map(attribute='model.expr') | first }}
