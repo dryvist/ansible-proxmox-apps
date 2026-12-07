@@ -23,6 +23,11 @@
 ##                                    node_filesystem_size_bytes are scraped
 ##                                    under both PVE and guest exporter jobs
 ##                                    (inventory/group_vars/prometheus_group/60-scrape-configs.yml).
+##   - guest-backup-lock-stuck READY — pve_lock_state ships with
+##                                    prometheus-pve-exporter 3.5.0+; the pinned
+##                                    prompve/prometheus-pve-exporter:3.12.0 has
+##                                    it and the pve_exporter job is scraped
+##                                    today.
 ##   - secret-rotation-overdue DORMANT — depends on a node_exporter textfile
 ##                                     collector metric from the secret-age
 ##                                     auditor, a package not yet in develop.
@@ -181,6 +186,37 @@ groups:
         annotations:
           summary: "Disk usage on {{ '{{' }} $labels.instance {{ '}}' }} ({{ '{{' }} $labels.mountpoint {{ '}}' }}) above {{ disk.pct }}%."
 {% endfor %}
+
+      # pve_lock_state{id,state} is the guest's instantaneous config lock (1
+      # when held), not an age, so "held too long" is the pending period: the
+      # backup lock must stay held for grafana_stack_alert_pve_backup_lock_hold
+      # continuously before the rule fires.
+      - uid: pve-guest-backup-lock-stuck
+        title: Guest backup lock held too long
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: {from: 300, to: 0}
+            datasourceUid: prometheus
+            model:
+              expr: pve_lock_state{job="pve_exporter",state="backup"} == 1
+              instant: true
+              refId: A
+          - refId: B
+            relativeTimeRange: {from: 0, to: 0}
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [0]}
+              refId: B
+        for: {{ grafana_stack_alert_pve_backup_lock_hold }}
+        noDataState: OK
+        execErrState: Error
+        labels: {severity: warning}
+        annotations:
+          summary: "Guest {{ '{{' }} $labels.id {{ '}}' }} has held a backup lock for over {{ grafana_stack_alert_pve_backup_lock_hold }}."
 
       # DORMANT — see file header. secret_age_days is a future textfile-collector
       # metric from a separate secret-age-audit package, not present in develop.
