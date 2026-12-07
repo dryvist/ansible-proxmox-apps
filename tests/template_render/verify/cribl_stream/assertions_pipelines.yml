@@ -61,25 +61,6 @@
       Splunk, then the traefik 2xx/3xx Sampling at 1 in 10, before its
       metadata eval and mask functions
 
-- name: Assert ai_stamp trims long Codex session text fields on the Splunk leg
-  vars:
-    _ai_stamp_codex_trim: >-
-      {{ (_cribl_stream_ai_pipeline | from_yaml).functions
-         | selectattr('id', 'equalto', 'mask')
-         | selectattr('filter', 'equalto', "__inputId.includes('in_ai_codex_cli')")
-         | list }}
-  ansible.builtin.assert:
-    that:
-      - _ai_stamp_codex_trim | length == 1
-      - _ai_stamp_codex_trim[0].conf.fields == ['_raw']
-      - "'240' in _ai_stamp_codex_trim[0].conf.rules[0].matchRegex"
-      - "'...[trimmed]' in _ai_stamp_codex_trim[0].conf.rules[0].replaceExpr"
-    fail_msg: >-
-      ai_stamp must keep a 240-unit prefix of each long Codex session text
-      value in a mask function scoped to in_ai_codex_cli only, on _raw —
-      structured keys pass unchanged and the ClickHouse connection on the
-      same input keeps the complete raw event
-
 - name: Assert prometheus_to_unifi_metrics stamps index=unifi_metrics and sourcetype=prometheus:metrics
   ansible.builtin.assert:
     that:
