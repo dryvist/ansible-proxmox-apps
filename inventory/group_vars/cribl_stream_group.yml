@@ -31,24 +31,27 @@ cribl_stream_alerts_slack_webhook: >-
 # group_vars/all.yml.
 cribl_stream_tarball_url: "{{ cribl_tarball_url }}"
 
-# Langfuse project keypair for the langfuse_otlp output — bao-first with an env
-# fallback, the same shape as zammad_group.yml. Canonical home is the
-# ai/langfuse KV path (local-llm domain), fetched by the openbao_secrets
-# pre-play, which lists cribl_stream_group among its hosts. On a host where
-# that domain is not fetched, bao_local_llm_secrets is {} and the env fallback
-# resolves it. `lookup('env', ...)` returns "" (not undefined) when unset, so
-# `default(undef(), true)` is what actually aborts the converge — naming the
-# missing key — instead of templating an empty credential.
+# Langfuse key pair for the langfuse_otlp output, with an env fallback (the same
+# shape as zammad_group.yml). The leaf is named by service, instance and access;
+# each field name comes from the same parts plus its kind (public key USERNAME,
+# secret key PASSWORD). `default(undef(), true)` aborts on a missing key instead
+# of templating an empty credential.
+cribl_stream_langfuse_key_leaf:
+  service: langfuse
+  instance: main
+  access: rw
 cribl_stream_langfuse_public_key: >-
-  {{ bao_local_llm_secrets.LANGFUSE_PUBLIC_KEY
+  {{ bao_local_llm_secrets[cribl_stream_langfuse_key_leaf | combine({'kind': 'USERNAME'})
+                           | dryvist.homelab.secret_path('field')]
      | default(lookup('env', 'LANGFUSE_PUBLIC_KEY'), true)
      | default(undef(), true)
-     | mandatory('LANGFUSE_PUBLIC_KEY unset: seed ai/langfuse in OpenBao (local-llm domain) or set the env var') }}
+     | mandatory('Langfuse public key unset: seed its leaf (local-llm domain) or set LANGFUSE_PUBLIC_KEY') }}
 cribl_stream_langfuse_secret_key: >-
-  {{ bao_local_llm_secrets.LANGFUSE_SECRET_KEY
+  {{ bao_local_llm_secrets[cribl_stream_langfuse_key_leaf | combine({'kind': 'PASSWORD'})
+                           | dryvist.homelab.secret_path('field')]
      | default(lookup('env', 'LANGFUSE_SECRET_KEY'), true)
      | default(undef(), true)
-     | mandatory('LANGFUSE_SECRET_KEY unset: seed ai/langfuse in OpenBao (local-llm domain) or set the env var') }}
+     | mandatory('Langfuse secret key unset: seed its leaf (local-llm domain) or set LANGFUSE_SECRET_KEY') }}
 
 # ClickHouse password for the cribl user (INSERT-only), read from the
 # ai/clickhouse-ingest KV path (clickhouse-ingest domain) with the same bao-first
