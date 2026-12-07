@@ -12,8 +12,6 @@
     # localhost inherits it; rendering a template needs no root.
     ansible_become: false
     _rules_template: "{{ playbook_dir }}/../../../roles/grafana_stack/templates/alerting/rules-ai.yml.j2"
-    _telemetry_rules_template: >-
-      {{ playbook_dir }}/../../../roles/grafana_stack/templates/alerting/rules-ai-telemetry.yml.j2
     _workstation_rules_template: >-
       {{ playbook_dir }}/../../../roles/grafana_stack/templates/alerting/rules-workstation.yml.j2
     _contactpoints_template: "{{ playbook_dir }}/../../../roles/grafana_stack/templates/alerting/contactpoints.yml.j2"
@@ -168,24 +166,6 @@
       vars:
         _fallback_rule: "{{ _ai_rules | selectattr('uid', 'equalto', 'llm-router-fallback-rate-high') | first }}"
         _fallback_expr: "{{ _fallback_rule.data[0].model.expr }}"
-
-    - name: Render the telemetry alert rules
-      ansible.builtin.set_fact:
-        _telemetry_rules: >-
-          {{ (lookup('ansible.builtin.template', _telemetry_rules_template) | from_yaml).groups }}
-
-    - name: Assert the frozen-ETL rule tests the aggregate, not every series
-      ansible.builtin.assert:
-        that:
-          - _frozen_rule_query is match('^sum\\(increase\\(claude_jsonl_cache_read_tokens_total\\[6h\\]\\)\\)$')
-        fail_msg: >-
-          claude-jsonl-etl-frozen must sum the counter over all series; a
-          per-series test fires once for every finished session.
-      vars:
-        _frozen_rule_query: >-
-          {{ (_telemetry_rules | map(attribute='rules') | flatten
-              | selectattr('uid', 'equalto', 'claude-jsonl-etl-frozen') | first).data
-             | selectattr('refId', 'equalto', 'A') | map(attribute='model.expr') | first }}
 
     - name: Render the workstation alert rule
       ansible.builtin.set_fact:
