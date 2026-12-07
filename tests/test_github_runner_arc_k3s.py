@@ -11,6 +11,11 @@ K3S_TASKS = yaml.safe_load(
         encoding="utf-8"
     )
 )
+RUNNER_PLAYS = yaml.safe_load(
+    (ROOT / "playbooks" / "site" / "04b-github-runners.yml").read_text(
+        encoding="utf-8"
+    )
+)
 
 
 def test_k3s_role_uses_upstream_single_node_control_node_selection():
@@ -34,3 +39,30 @@ def test_k3s_role_uses_upstream_single_node_control_node_selection():
         if task.get("name") == "Gather the minimal facts the k3s role reads"
     )
     assert "ansible_facts.fqdn is not defined" in gather_facts["when"]
+
+
+def test_arc_play_targets_dynamic_enabled_host_group():
+    runner_play = next(
+        play
+        for play in RUNNER_PLAYS
+        if play.get("name") == "Deploy GitHub Actions runners"
+    )
+    group_by = next(
+        task
+        for task in runner_play["tasks"]
+        if "ansible.builtin.group_by" in task
+    )
+    arc_group = group_by["ansible.builtin.group_by"]["key"]
+    assert arc_group == "github_runner_arc"
+    assert group_by["when"] == "github_runner_arc_enabled | default(false) | bool"
+
+    arc_play = next(
+        play
+        for play in RUNNER_PLAYS
+        if any(
+            task.get("name") == "Include github_runner_arc role"
+            for parent in play.get("tasks", [])
+            for task in parent.get("block", [])
+        )
+    )
+    assert arc_play["hosts"] == arc_group
