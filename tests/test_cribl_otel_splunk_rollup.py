@@ -26,23 +26,26 @@ def test_zero_window_renders_no_rollup():
 PROMETHEUS_PIPELINE = "prometheus_to_netmon"
 
 
-def _downsample_drops(pipeline, minutes=5):
-    return [
-        step
-        for step in pipeline["functions"]
-        if f"% {minutes} !== 0" in step.get("filter", "")
-    ]
+def _downsample_drops(pipeline, minutes):
+    return [step for step in pipeline["functions"] if f"% {minutes} !== 0" in step.get("filter", "")]
 
 
 def test_prometheus_downsample_renders_for_listed_jobs_by_default():
-    drops = _downsample_drops(render(PROMETHEUS_PIPELINE))
+    drops = _downsample_drops(render(PROMETHEUS_PIPELINE), 5)
     assert len(drops) == 1
     assert drops[0]["filter"] == (
-        "/^(pve_node_exporter|guest_node_exporter|clickhouse)$/.test(job) "
+        "/^(pve_node_exporter|guest_node_exporter)$/.test(job) "
         "&& Math.floor(_time / 60) % 5 !== 0"
     )
 
 
+def test_prometheus_downsample_uses_the_configured_minutes():
+    drops = _downsample_drops(
+        render(PROMETHEUS_PIPELINE, cribl_stream_prometheus_splunk_downsample_minutes=3), 3)
+    assert len(drops) == 1
+    assert "% 3" in drops[0]["filter"]
+
+
 def test_prometheus_downsample_absent_when_minutes_is_zero():
     pipeline = render(PROMETHEUS_PIPELINE, cribl_stream_prometheus_splunk_downsample_minutes=0)
-    assert _downsample_drops(pipeline) == []
+    assert _downsample_drops(pipeline, 5) == []
