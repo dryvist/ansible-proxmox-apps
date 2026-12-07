@@ -114,11 +114,23 @@
                    | rejectattr('iam_roles', 'defined')
                    | list | length > 0)) }}
 
+    - name: Require the AppRole that reads the secrets arrangement
+      ansible.builtin.assert:
+        that:
+          - object_storage_iam_arrangement_role_id | length > 0
+          - object_storage_iam_arrangement_secret_id | length > 0
+        fail_msg: >-
+          A selected bucket takes its credential path from the secrets arrangement,
+          and the arrangement reader AppRole credentials are missing from the environment.
+        quiet: true
+      when: object_storage_iam_arrangement_required | bool
+
     - name: Read the secrets arrangement for non-legacy RustFS credentials
       community.hashi_vault.vault_kv2_get:
         url: "{{ object_storage_iam_bao_addr }}"
-        auth_method: token
-        token: "{{ lookup('env', 'BAO_TOKEN') }}"
+        auth_method: approle
+        role_id: "{{ object_storage_iam_arrangement_role_id }}"
+        secret_id: "{{ object_storage_iam_arrangement_secret_id }}"
         engine_mount_point: "{{ object_storage_iam_arrangement_mount }}"
         path: "{{ object_storage_iam_arrangement_path }}"
       register: object_storage_iam_arrangement_document

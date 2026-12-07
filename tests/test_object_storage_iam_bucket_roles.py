@@ -65,6 +65,11 @@ class BucketRoleSelection(unittest.TestCase):
         path = seed["vars"]["openbao_secrets_seed_path"]
         self.assertIn("dryvist.homelab.secret_path", path)
 
+    def test_arrangement_is_read_with_the_reader_approle(self):
+        tasks = yaml.safe_load(IAM.read_text(encoding="utf-8"))
+        read = _task(tasks, "Read the secrets arrangement for non-legacy RustFS credentials")
+        self.assertEqual(read["community.hashi_vault.vault_kv2_get"]["auth_method"], "approle")
+
     def test_terrakube_is_reader_only_without_bucket_settings(self):
         bucket = next(bucket for bucket in _buckets() if bucket["name"] == "terrakube")
         self.assertEqual(bucket["iam_roles"], ["ro"])

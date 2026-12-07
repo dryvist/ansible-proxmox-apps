@@ -27,6 +27,14 @@ object_storage_iam_legacy_buckets:
   - terrakube
 object_storage_iam_arrangement_mount: config
 object_storage_iam_arrangement_path: openbao/arrangement
+# The arrangement is read with the arrangement reader AppRole, the same env the
+# shared openbao_secrets role reads (the runner's own AppRole by default).
+object_storage_iam_arrangement_role_id: >-
+  {{ lookup('env', 'SECRET_STORE_ARRANGEMENT_ROLE_ID')
+     | default(lookup('env', 'OPENBAO_APPROLE_SEMAPHORE_ROLE_ID'), true) | default('', true) }}
+object_storage_iam_arrangement_secret_id: >-
+  {{ lookup('env', 'SECRET_STORE_ARRANGEMENT_SECRET_ID')
+     | default(lookup('env', 'OPENBAO_APPROLE_SEMAPHORE_SECRET_ID'), true) | default('', true) }}
 
 # Current path grammar:
 # - Legacy list: <object_storage_iam_kv_mount>/rustfs/<bucket>/<role>.
