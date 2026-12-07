@@ -1,0 +1,50 @@
+  middlewares:
+{# Always defined — every router references it, and an undefined middleware
+   makes Traefik drop the whole router. Setting a header to "" removes it from
+   the forwarded request, so a client cannot smuggle an identity into an app
+   that trusts these (Zammad auth_sso). This is the control that makes header
+   trust safe; do not make it conditional on sso_enabled. #}
+    strip-remote-headers:
+      headers:
+        customRequestHeaders:
+          Remote-User: ""
+          Remote-Groups: ""
+          Remote-Email: ""
+          Remote-Name: ""
+{# root_redirect (tofu-owned, optional): one redirectRegex per route, matching
+   only that route's own bare root, referenced solely by that route's own
+   router — never a shared middleware. #}
+{% for route in traefik_routes %}
+{% if route.source_ranges | default([]) | length > 0 %}
+    {{ route.name }}-source-allowlist:
+      ipAllowList:
+        sourceRange: {{ route.source_ranges | to_json }}
+{% endif %}
+{% if route.root_redirect | default('') | length > 0 %}
+    {{ route.name }}-root-redirect:
+      redirectRegex:
+        regex: "^https?://[^/]+/?$"
+        replacement: "https://{{ route.fqdn }}{{ route.root_redirect }}"
+{% if route.name in tunnel_route_names %}
+    {{ route.name }}-tunnel-root-redirect:
+      redirectRegex:
+        regex: "^https?://[^/]+/?$"
+        replacement: "https://{{ route.public_fqdn }}{{ route.root_redirect }}"
+{% endif %}
+{% endif %}
+{% endfor %}
+{% if traefik_dashboard_enabled %}
+    dashboard-auth:
+      basicAuth:
+        usersFile: "{{ traefik_dashboard_users_file }}"
+{% endif %}
+{% if sso_enabled %}
+    authelia:
+      forwardAuth:
+        address: "{{ authelia_routes[0].servers[0] }}/api/authz/forward-auth"
+        authResponseHeaders:
+          - Remote-User
+          - Remote-Groups
+          - Remote-Email
+          - Remote-Name
+{% endif %}
