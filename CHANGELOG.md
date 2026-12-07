@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.116.2](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.116.1...v5.116.2) (2026-12-07)
+
+
+### Bug Fixes
+
+* **github_runner_arc:** gather the facts the k3s role reads ([#4372](https://github.com/dryvist/ansible-proxmox-apps/issues/4372)) ([def00a4](https://github.com/dryvist/ansible-proxmox-apps/commit/def00a4adabbb8132aca36e80fa476b5dfaa8077))
+
 ## [5.116.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.116.0...v5.116.1) (2026-12-07)
 
 
