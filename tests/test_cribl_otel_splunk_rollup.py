@@ -26,8 +26,12 @@ def test_zero_window_renders_no_rollup():
 PROMETHEUS_PIPELINE = "prometheus_to_netmon"
 
 
-def _downsample_drops(pipeline):
-    return [step for step in pipeline["functions"] if "% 5 !== 0" in step.get("filter", "")]
+def _downsample_drops(pipeline, minutes=5):
+    return [
+        step
+        for step in pipeline["functions"]
+        if f"% {minutes} !== 0" in step.get("filter", "")
+    ]
 
 
 def test_prometheus_downsample_renders_for_listed_jobs_by_default():
