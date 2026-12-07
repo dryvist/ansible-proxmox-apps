@@ -1,5 +1,17 @@
 # Changelog
 
+## [5.120.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.119.1...v5.120.0) (2026-12-07)
+
+
+### Features
+
+* **cribl_edge:** keep every traefik access line ([#4403](https://github.com/dryvist/ansible-proxmox-apps/issues/4403)) ([508b051](https://github.com/dryvist/ansible-proxmox-apps/commit/508b051a3a9edfd7ef48d71beb9f7a52b62263d4))
+
+
+### Bug Fixes
+
+* **github_runner_arc:** ensure k3s has FQDN facts ([#4405](https://github.com/dryvist/ansible-proxmox-apps/issues/4405)) ([778591b](https://github.com/dryvist/ansible-proxmox-apps/commit/778591bebb52b00131ffd38b77d220bb0b809347))
+
 ## [5.119.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.119.0...v5.119.1) (2026-12-07)
 
 
