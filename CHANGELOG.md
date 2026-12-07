@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.123.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.122.1...v5.123.0) (2026-12-07)
+
+
+### Features
+
+* **cribl_stream:** keep a prefix of long Codex session text fields on the Splunk leg ([#4411](https://github.com/dryvist/ansible-proxmox-apps/issues/4411)) ([693ff6a](https://github.com/dryvist/ansible-proxmox-apps/commit/693ff6a2feaeb61751e6b51835a4b13ad9c9383a))
+
 ## [5.122.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.122.0...v5.122.1) (2026-12-07)
 
 
