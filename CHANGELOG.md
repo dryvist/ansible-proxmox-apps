@@ -1,5 +1,26 @@
 # Changelog
 
+## [5.116.3](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.116.2...v5.116.3) (2026-12-07)
+
+
+### Bug Fixes
+
+* **cribl_stream:** replace encrypted reasoning blobs with a marker on the ai_stamp Splunk leg ([#4373](https://github.com/dryvist/ansible-proxmox-apps/issues/4373)) ([1d75a09](https://github.com/dryvist/ansible-proxmox-apps/commit/1d75a09a6cb57b58a804ef281b135cb991340526))
+
+## [5.116.2](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.116.1...v5.116.2) (2026-12-07)
+
+
+### Bug Fixes
+
+* **github_runner_arc:** gather the facts the k3s role reads ([#4372](https://github.com/dryvist/ansible-proxmox-apps/issues/4372)) ([def00a4](https://github.com/dryvist/ansible-proxmox-apps/commit/def00a4adabbb8132aca36e80fa476b5dfaa8077))
+
+## [5.116.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.116.0...v5.116.1) (2026-12-07)
+
+
+### Bug Fixes
+
+* **cribl_stream:** pass only consumed events into the macOS fan-out pack ([#4368](https://github.com/dryvist/ansible-proxmox-apps/issues/4368)) ([8ef1850](https://github.com/dryvist/ansible-proxmox-apps/commit/8ef1850f54bbb2935a8db892996abe9526c9ab62))
+
 ## [5.116.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.115.0...v5.116.0) (2026-12-07)
 
 
