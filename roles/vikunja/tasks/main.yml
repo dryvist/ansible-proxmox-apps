@@ -132,13 +132,13 @@
       - create
       - "--username={{ vikunja_agent_tier.username }}"
       - "--email={{ vikunja_agent_tier.username }}@{{ tofu_data.domain }}"
-      - "--password={{ lookup('vars', vikunja_agent_tier.password_field) }}"
+      - "--password={{ vikunja_agent_passwords.get(vikunja_agent_tier.password_field, '') }}"
   loop: "{{ vikunja_agent_tiers }}"
   loop_control:
     loop_var: vikunja_agent_tier
     label: "{{ vikunja_agent_tier.id }}"
   when:
-    - lookup('vars', vikunja_agent_tier.password_field) | length > 0
+    - vikunja_agent_passwords.get(vikunja_agent_tier.password_field, '') | length > 0
     - >-
       not (vikunja_user_list.stdout | default('', true)
            | regex_search('(?:^|\\s|\\|)' ~ vikunja_agent_tier.username ~ '(?:\\s|\\||$)'))
@@ -153,14 +153,14 @@
       - create
       - "--username={{ vikunja_agent_role.username }}"
       - "--email={{ vikunja_agent_role.username }}@{{ tofu_data.domain }}"
-      - "--password={{ lookup('vars', vikunja_agent_role.password_field) }}"
+      - "--password={{ vikunja_agent_passwords.get(vikunja_agent_role.password_field, '') }}"
   loop: >-
     {{ vikunja_agent_roles_active }}
   loop_control:
     loop_var: vikunja_agent_role
     label: "{{ vikunja_agent_role.role }}"
   when:
-    - lookup('vars', vikunja_agent_role.password_field) | length > 0
+    - vikunja_agent_passwords.get(vikunja_agent_role.password_field, '') | length > 0
     - >-
       not (vikunja_user_list.stdout | default('', true)
            | regex_search('(?:^|\\s|\\|)' ~ vikunja_agent_role.username ~ '(?:\\s|\\||$)'))
