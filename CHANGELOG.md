@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.122.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.122.0...v5.122.1) (2026-12-07)
+
+
+### Bug Fixes
+
+* **github_runner_arc:** converge k3s in a play scoped to ARC hosts ([#4412](https://github.com/dryvist/ansible-proxmox-apps/issues/4412)) ([13cd802](https://github.com/dryvist/ansible-proxmox-apps/commit/13cd8024c08bf119bb5a85b8f8574738e658f007))
+
 ## [5.122.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.121.0...v5.122.0) (2026-12-07)
 
 
