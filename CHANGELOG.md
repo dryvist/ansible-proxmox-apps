@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.116.3](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.116.2...v5.116.3) (2026-12-07)
+
+
+### Bug Fixes
+
+* **cribl_stream:** replace encrypted reasoning blobs with a marker on the ai_stamp Splunk leg ([#4373](https://github.com/dryvist/ansible-proxmox-apps/issues/4373)) ([1d75a09](https://github.com/dryvist/ansible-proxmox-apps/commit/1d75a09a6cb57b58a804ef281b135cb991340526))
+
 ## [5.116.2](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.116.1...v5.116.2) (2026-12-07)
 
 
