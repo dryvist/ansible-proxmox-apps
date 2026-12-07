@@ -244,7 +244,7 @@ def test_audit_counts_passes_from_github_and_writes_pepper_limit(work_loop, monk
     router = FakeRouter(
         {"throughput": {"limit": 3, "intake_open": True}, "stale": {"stale": [7]}},
         {
-            "openhands:done": {"status": "ok", "items": done},
+            "List the latest 10 comments starting 'openhands:done'": {"status": "ok", "items": done},
             "labelled openhands-ready. Return each": {"status": "ok", "items": ready_tasks},
         },
     )
