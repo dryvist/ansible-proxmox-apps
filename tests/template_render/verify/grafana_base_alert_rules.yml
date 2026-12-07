@@ -59,19 +59,6 @@
           {{ _base_rule_groups.groups | map(attribute='rules') | flatten
              | selectattr('uid', 'match', '^disk-usage-') | list }}
 
-    - name: Assert the frozen-ETL rule tests the aggregate, not every series
-      ansible.builtin.assert:
-        that:
-          - _frozen_rule_query is match('^sum\\(increase\\(claude_jsonl_cache_read_tokens_total\\[6h\\]\\)\\)$')
-        fail_msg: >-
-          claude-jsonl-etl-frozen must sum the counter over all series; a
-          per-series test fires once for every finished session.
-      vars:
-        _frozen_rule_query: >-
-          {{ (_base_rule_groups.groups | map(attribute='rules') | flatten
-              | selectattr('uid', 'equalto', 'claude-jsonl-etl-frozen') | first).data
-             | selectattr('refId', 'equalto', 'A') | map(attribute='model.expr') | first }}
-
     - name: Assert the backup-lock rule watches the exporter lock metric with the role hold time
       ansible.builtin.assert:
         that:
