@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.116.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.115.0...v5.116.0) (2026-12-07)
+
+
+### Features
+
+* **prometheus_stack:** enable the quota exporter ([#4362](https://github.com/dryvist/ansible-proxmox-apps/issues/4362)) ([f57dfb1](https://github.com/dryvist/ansible-proxmox-apps/commit/f57dfb1c479398fe48e9da246d650e71dd34adac))
+
 ## [5.115.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.114.0...v5.115.0) (2026-12-07)
 
 
