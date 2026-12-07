@@ -1,5 +1,19 @@
 # Changelog
 
+## [5.123.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.122.1...v5.123.0) (2026-12-07)
+
+
+### Features
+
+* **cribl_stream:** keep a prefix of long Codex session text fields on the Splunk leg ([#4411](https://github.com/dryvist/ansible-proxmox-apps/issues/4411)) ([693ff6a](https://github.com/dryvist/ansible-proxmox-apps/commit/693ff6a2feaeb61751e6b51835a4b13ad9c9383a))
+
+## [5.122.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.122.0...v5.122.1) (2026-12-07)
+
+
+### Bug Fixes
+
+* **github_runner_arc:** converge k3s in a play scoped to ARC hosts ([#4412](https://github.com/dryvist/ansible-proxmox-apps/issues/4412)) ([13cd802](https://github.com/dryvist/ansible-proxmox-apps/commit/13cd8024c08bf119bb5a85b8f8574738e658f007))
+
 ## [5.122.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.121.0...v5.122.0) (2026-12-07)
 
 
