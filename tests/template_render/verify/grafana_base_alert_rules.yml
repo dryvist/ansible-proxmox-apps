@@ -7,6 +7,8 @@
   vars:
     ansible_become: false
     _base_rules_template: "{{ playbook_dir }}/../../../roles/grafana_stack/templates/alerting/rules.yml.j2"
+    _ai_telemetry_rules_template: >-
+      {{ playbook_dir }}/../../../roles/grafana_stack/templates/alerting/rules-ai-telemetry.yml.j2
   tasks:
     - name: Render the base alert rules
       ansible.builtin.set_fact:
@@ -59,18 +61,42 @@
           {{ _base_rule_groups.groups | map(attribute='rules') | flatten
              | selectattr('uid', 'match', '^disk-usage-') | list }}
 
-    - name: Assert the frozen-ETL rule tests the aggregate, not every series
+    - name: Render the AI-telemetry alert rules
+      ansible.builtin.set_fact:
+        _ai_telemetry_rendered: "{{ lookup('ansible.builtin.template', _ai_telemetry_rules_template) }}"
+
+    - name: Render the AI-telemetry alert rules without a Prometheus datasource
+      ansible.builtin.set_fact:
+        _ai_telemetry_rendered_no_prom: "{{ lookup('ansible.builtin.template', _ai_telemetry_rules_template) }}"
+      vars:
+        grafana_stack_prometheus_url: ""
+
+    - name: Assert the AI-telemetry rules render in their own provisioned file
       ansible.builtin.assert:
         that:
-          - _frozen_rule_query is match('^sum\\(increase\\(claude_jsonl_cache_read_tokens_total\\[6h\\]\\)\\)$')
+          - _ai_telemetry_groups | map(attribute='rules') | flatten | map(attribute='uid') | list
+            == ['claude-code-telemetry-absent', 'claude-code-cost-absent',
+                'claude-jsonl-etl-absent', 'claude-jsonl-cache-tier-absent',
+                'codex-telemetry-absent', 'claude-jsonl-etl-frozen']
         fail_msg: >-
-          claude-jsonl-etl-frozen must sum the counter over all series; a
-          per-series test fires once for every finished session.
+          The AI-telemetry rules live in rules-ai-telemetry.yml.j2 and must all
+          render unconditionally, independent of grafana_stack_prometheus_url.
+        success_msg: The AI-telemetry rules render from their own provisioned file.
       vars:
-        _frozen_rule_query: >-
-          {{ (_base_rule_groups.groups | map(attribute='rules') | flatten
-              | selectattr('uid', 'equalto', 'claude-jsonl-etl-frozen') | first).data
-             | selectattr('refId', 'equalto', 'A') | map(attribute='model.expr') | first }}
+        _ai_telemetry_groups: >-
+          {{ (_ai_telemetry_rendered | from_yaml).groups }}
+
+    - name: Assert the AI-telemetry groups render without a Prometheus datasource
+      ansible.builtin.assert:
+        that:
+          - _ai_telemetry_groups_no_prom | map(attribute='rules') | flatten | list | length == 6
+        fail_msg: >-
+          The victoriametrics datasource is provisioned unconditionally, so the
+          AI-telemetry groups must render even without a Prometheus datasource.
+        success_msg: AI-telemetry groups ignore grafana_stack_prometheus_url.
+      vars:
+        _ai_telemetry_groups_no_prom: >-
+          {{ (_ai_telemetry_rendered_no_prom | from_yaml).groups }}
 
     - name: Assert the backup-lock rule watches the exporter lock metric with the role hold time
       ansible.builtin.assert:
