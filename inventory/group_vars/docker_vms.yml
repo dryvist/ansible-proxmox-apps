@@ -147,15 +147,11 @@ github_runner_data_device: "/dev/disk/by-id/scsi-0QEMU_QEMU_HARDDISK_drive-scsi1
 # that already exist at their end, and no sooner than that retention after its
 # removal, so imfile's saved read positions have aged out.
 #
-# The k3s entry ships k3s pod logs (github_runner_arc pilot), same shape:
-# kubelet symlinks every container's log under /var/log/containers/*.log
-# regardless of pod count, so one wildcard input covers the cluster without
-# a per-pod entry to maintain. It reuses the os index -- no new route.
-# Gated on the same host_var that enables the ARC role, so a host without
-# k3s never gets an input with nothing to tail.
-syslog_forwarder_imfile_inputs: >-
-  {{ [{'file': '/var/log/containers/*.log', 'tag': 'k3s-containers'}]
-     if github_runner_arc_enabled | default(false) | bool else [] }}
+# The k3s entry is off too. Runner pod logs keep their full copy in the
+# GitHub Actions job log and in kubelet's own rotation on the host. Restore it
+# as {'file': '/var/log/containers/*.log', 'tag': 'k3s-containers'}, only on
+# hosts where github_runner_arc_enabled is true.
+syslog_forwarder_imfile_inputs: []
 
 # imfile keeps one open descriptor per file the runner-diag wildcard matches
 # and that set only grows (above), so the rsyslog unit here needs headroom
