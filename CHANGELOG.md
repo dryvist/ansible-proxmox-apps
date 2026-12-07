@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.113.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.112.0...v5.113.0) (2026-12-07)
+
+
+### Features
+
+* **github-runner-arc:** give the enterprise token to the scale sets only ([#4349](https://github.com/dryvist/ansible-proxmox-apps/issues/4349)) ([5440b60](https://github.com/dryvist/ansible-proxmox-apps/commit/5440b6088fca7d405b033baf51f452cf466ea9f7))
+
 ## [5.112.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.111.0...v5.112.0) (2026-12-07)
 
 
