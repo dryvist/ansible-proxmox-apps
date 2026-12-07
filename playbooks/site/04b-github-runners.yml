@@ -48,8 +48,6 @@
       block:
         # The include's own tags let a run scoped to one of them enter the role
         # without running every role task; they are not inherited by those tasks.
-        # public exposes the role's defaults to the github_runner_arc include
-        # below: the ARC lane labels in host_vars are built from them.
         - name: Include github_runner role
           ansible.builtin.include_role:
             name: github_runner
@@ -67,11 +65,53 @@
           vars:
             _isolated_play_name: github_runner
 
-    # Actions Runner Controller pilot (k3s + gha-runner-scale-set), alongside
-    # the systemd fleet above during the pilot. github_runner_arc_enabled
-    # defaults to false in the role itself — a host opts in via its own
-    # host_vars, never here. Same isolation shape as github_runner above: a
-    # failed pilot converge is recorded and does not abort the rest of site.yml.
+    # include_role public defaults are scoped to the current play. Preserve the
+    # effective runner values needed by ARC as an internal host fact so they
+    # remain available in its isolated play. This task is outside the rescued
+    # block, so it still runs after a recorded github_runner failure.
+    - name: Preserve shared runner defaults for ARC
+      ansible.builtin.set_fact:
+        _github_runner_arc_shared_defaults:
+          org: "{{ github_runner_org | default(none) }}"
+          group: "{{ github_runner_group | default(none) }}"
+          labels_common: "{{ github_runner_labels_common | default(none) }}"
+          labels_pool: "{{ github_runner_labels_pool | default(none) }}"
+          labels_extra: "{{ github_runner_labels_extra | default(none) }}"
+          heavy_pool_enabled: "{{ github_runner_heavy_pool_enabled | default(none) }}"
+          heavy_pool_label: "{{ github_runner_heavy_pool_label | default(none) }}"
+          review_slots: "{{ github_runner_review_slots | default(none) }}"
+          token_env_file: "{{ github_runner_token_env_file | default(none) }}"
+      when: github_runner_arc_enabled | default(false) | bool
+      no_log: true
+
+    - name: Add ARC enabled hosts to the dynamic group
+      ansible.builtin.group_by:
+        key: github_runner_arc
+      when: github_runner_arc_enabled | default(false) | bool
+
+- name: Deploy Actions Runner Controller
+  # The upstream k3s role scans ansible_play_hosts for every host, so ARC must
+  # run in a play scoped to its own group.
+  hosts: github_runner_arc
+  become: true
+  gather_facts: false
+  vars:
+    github_runner_org: "{{ _github_runner_arc_shared_defaults.org }}"
+    github_runner_group: "{{ _github_runner_arc_shared_defaults.group }}"
+    github_runner_labels_common: "{{ _github_runner_arc_shared_defaults.labels_common }}"
+    github_runner_labels_pool: "{{ _github_runner_arc_shared_defaults.labels_pool }}"
+    github_runner_labels_extra: "{{ _github_runner_arc_shared_defaults.labels_extra }}"
+    github_runner_heavy_pool_enabled: "{{ _github_runner_arc_shared_defaults.heavy_pool_enabled }}"
+    github_runner_heavy_pool_label: "{{ _github_runner_arc_shared_defaults.heavy_pool_label }}"
+    github_runner_review_slots: "{{ _github_runner_arc_shared_defaults.review_slots }}"
+    github_runner_token_env_file: "{{ _github_runner_arc_shared_defaults.token_env_file }}"
+  tags:
+    - github_runner
+    - ci
+    - openbao
+  tasks:
+    # ARC opts in per host; keeping the role gate here preserves an explicit
+    # skip for any group member that has not enabled the pilot.
     - name: Converge github_runner_arc (isolated — failure does not abort downstream plays)
       when: github_runner_arc_enabled | default(false) | bool
       block:

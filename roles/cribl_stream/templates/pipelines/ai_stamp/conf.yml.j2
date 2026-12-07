@@ -49,8 +49,9 @@
 # Email masking stays: that is PII with no diagnostic value here.
 functions:
   # Raw session files are not structured telemetry; OTLP uses a separate pipeline.
+  # Extra input ids come from cribl_stream_ai_splunk_drop_inputs.
   - id: drop
-    filter: "__inputId.includes('in_ai_claude_code')"
+    filter: "__inputId.includes('in_ai_claude_code'){% for input_id in cribl_stream_ai_splunk_drop_inputs | default([]) %} || __inputId.includes('{{ input_id }}'){% endfor %}"
     disabled: false
     conf: {}
 {% if cribl_stream_langfuse_app_suppress_enabled | default(false) | bool %}
@@ -119,6 +120,21 @@ functions:
     conf:
       rules:
 {% for rule in cribl_stream_ai_splunk_omit_rules %}
+        - matchRegex: '{{ rule.matchRegex }}'
+          replaceExpr: {{ rule.replaceExpr | to_json }}
+{% endfor %}
+      fields:
+        - _raw
+{% endif %}
+  # Codex session events keep a 240-character prefix of each long free-text
+  # value on the Splunk leg; the ClickHouse connection keeps the full event.
+{% if cribl_stream_codex_session_splunk_trim_enabled | default(false) | bool %}
+  - id: mask
+    filter: "__inputId.includes('in_ai_codex_cli')"
+    disabled: false
+    conf:
+      rules:
+{% for rule in cribl_stream_codex_session_splunk_trim_rules | default([]) %}
         - matchRegex: '{{ rule.matchRegex }}'
           replaceExpr: {{ rule.replaceExpr | to_json }}
 {% endfor %}
