@@ -329,7 +329,7 @@ class ObjectStorageProbes(unittest.TestCase):
             with self.subTest(task=task_name):
                 self.assertFalse(self._fails(task_name, var, _cli(0, ""), rel))
 
-    def test_bucket_check_defers_failures_to_the_redacted_reporter(self):
+    def test_bucket_check_reports_only_error_codes(self):
         check = _find(self.REL, "Check which default buckets already exist")
         self.assertIs(check["failed_when"], False)
 
@@ -355,6 +355,14 @@ class ObjectStorageProbes(unittest.TestCase):
                             **_cli(255, "An error occurred (SignatureDoesNotMatch) for fakekey0123456789fakekey"),
                             "item": {"name": "signed"},
                         },
+                        {
+                            **_cli(255, "unparsed failure echoing credentialwithoutanydigits"),
+                            "item": {"name": "opaque"},
+                        },
+                        {
+                            **_cli(255, 'Could not connect to the endpoint URL: "https://store.example.invalid/x"'),
+                            "item": {"name": "offline"},
+                        },
                     ]
                 }
             },
@@ -363,8 +371,12 @@ class ObjectStorageProbes(unittest.TestCase):
         self.assertIn("bucket=denied rc=255", errors)
         self.assertNotIn("bucket=absent", errors)
         self.assertNotIn("bucket=tolerated", errors)
-        self.assertIn("(SignatureDoesNotMatch)", errors)
-        self.assertNotIn("fakekey0123456789fakekey", errors)
+        self.assertIn("bucket=signed rc=255 error=SignatureDoesNotMatch", errors)
+        self.assertIn("bucket=opaque rc=255 error=unrecognised", errors)
+        self.assertNotIn("fakekey", errors)
+        self.assertNotIn("credentialwithoutanydigits", errors)
+        self.assertIn("bucket=offline rc=255 error=Could not connect to the endpoint URL", errors)
+        self.assertNotIn("example.invalid", errors)
 
 
 class TechnitiumZoneList(unittest.TestCase):

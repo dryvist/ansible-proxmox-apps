@@ -13,7 +13,8 @@
   failed_when: false
   no_log: true
 
-# Shows only bucket, rc and a redacted error; the aws tasks stay no_log because their environment carries credentials.
+# Shows only bucket, rc and the S3 error code or a fixed client error phrase, never stderr text.
+# The aws tasks stay no_log because their environment carries credentials.
 - name: Report failed default bucket checks
   ansible.builtin.assert:
     that:
@@ -28,10 +29,13 @@
           'NoSuchBucket' not in (result.stderr | default('')) and
           'NoSuchLifecycleConfiguration' not in (result.stderr | default('')) -%}
       bucket={{ result.item.name }} rc={{ result.rc }} error={{
-        result.stderr | default('')
-        | regex_replace('(?=[A-Za-z0-9/+=]*[0-9])[A-Za-z0-9/+=]{20,}', '<redacted>')
-        | regex_replace('[\r\n]+', ' ')
-        | truncate(300, true, '', 0)
+        (result.stderr | default('')
+         | regex_findall('An error occurred [(]([A-Za-z0-9]{1,64})[)]')
+         | first | default('', true))
+        or (result.stderr | default('')
+            | regex_search('Could not connect to the endpoint URL|Unable to locate credentials'
+                           ~ '|SSL validation failed|timeout'))
+        or 'unrecognised'
       }}{{ '\n' if not loop.last else '' }}
       {%- endfor -%}
 
@@ -59,7 +63,8 @@
   failed_when: false
   no_log: true
 
-# Shows only bucket, rc and a redacted error; the aws tasks stay no_log because their environment carries credentials.
+# Shows only bucket, rc and the S3 error code or a fixed client error phrase, never stderr text.
+# The aws tasks stay no_log because their environment carries credentials.
 - name: Report failed default bucket creation
   ansible.builtin.assert:
     that:
@@ -70,10 +75,13 @@
       {%- for result in object_storage_bucket_create.results
           if result.rc is defined and result.rc != 0 -%}
       bucket={{ result.item.item.name }} rc={{ result.rc }} error={{
-        result.stderr | default('')
-        | regex_replace('(?=[A-Za-z0-9/+=]*[0-9])[A-Za-z0-9/+=]{20,}', '<redacted>')
-        | regex_replace('[\r\n]+', ' ')
-        | truncate(300, true, '', 0)
+        (result.stderr | default('')
+         | regex_findall('An error occurred [(]([A-Za-z0-9]{1,64})[)]')
+         | first | default('', true))
+        or (result.stderr | default('')
+            | regex_search('Could not connect to the endpoint URL|Unable to locate credentials'
+                           ~ '|SSL validation failed|timeout'))
+        or 'unrecognised'
       }}{{ '\n' if not loop.last else '' }}
       {%- endfor -%}
 
