@@ -26,6 +26,7 @@
 ##                                    node_filesystem_size_bytes are scraped
 ##                                    under both PVE and guest exporter jobs
 ##                                    (inventory/group_vars/prometheus_group/60-scrape-configs.yml).
+##                                    See rules-disk.yml.j2 for those rules.
 ##   - secret-rotation-overdue DORMANT — depends on a node_exporter textfile
 ##                                     collector metric from the secret-age
 ##                                     auditor, a package not yet in develop.
@@ -154,41 +155,6 @@ groups:
         labels: {severity: warning}
         annotations:
           summary: "WAN ICMP latency to {{ '{{' }} $labels.instance {{ '}}' }} averaged above {{ grafana_stack_alert_wan_latency_seconds }}s over 5m."
-
-{# Replica datasets share one quota; grafana-dashboards alerts on it. #}
-{% set _fs = 'job=~"pve_node_exporter|guest_node_exporter", fstype!~"tmpfs|overlay", mountpoint!~"/bulk/replica(/.*)?"' %}
-{% for disk in grafana_stack_alert_disk_levels %}
-{% set _up = loop.nextitem | default(none) %}
-{# Lower bands end A with a PromQL comparison filter, e.g. `... <= 90`, so each disk fires one band. #}
-      - uid: {{ disk.uid }}
-        title: {{ disk.title }}
-        condition: B
-        data:
-          - refId: A
-            relativeTimeRange: {from: 300, to: 0}
-            datasourceUid: prometheus
-            model:
-              expr: >-
-                100 * (1 - node_filesystem_avail_bytes{ {{- _fs -}} } / node_filesystem_size_bytes{ {{- _fs -}} }){{ (' <= %s' % _up.pct) if _up else '' }}
-              instant: true
-              refId: A
-          - refId: B
-            relativeTimeRange: {from: 0, to: 0}
-            datasourceUid: __expr__
-            model:
-              type: threshold
-              expression: A
-              conditions:
-                - evaluator: {type: gt, params: [{{ disk.pct }}]}
-              refId: B
-        for: 15m
-        keepFiringFor: 15m
-        noDataState: OK
-        execErrState: Error
-        labels: {severity: {{ disk.severity }}}
-        annotations:
-          summary: "Disk usage on {{ '{{' }} $labels.instance {{ '}}' }} ({{ '{{' }} $labels.mountpoint {{ '}}' }}) above {{ disk.pct }}%."
-{% endfor %}
 
       # DORMANT — see file header. secret_age_days is a future textfile-collector
       # metric from a separate secret-age-audit package, not present in develop.

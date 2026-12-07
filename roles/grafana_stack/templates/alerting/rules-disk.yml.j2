@@ -1,0 +1,48 @@
+## Managed by Ansible (grafana_stack role) — do not edit by hand.
+## Disk usage alert rules, split from rules.yml.j2 to keep that file under
+## its token budget (.token-limits.yaml). These rules use the optional
+## prometheus datasource and render only when it is configured.
+apiVersion: 1
+
+groups:
+{% if grafana_stack_prometheus_url | trim | length > 0 %}
+  - orgId: 1
+    name: {{ grafana_stack_alert_folder }}
+    folder: {{ grafana_stack_alert_folder }}
+    interval: {{ grafana_stack_alert_eval_interval }}
+    rules:
+{# Replica datasets share one quota; grafana-dashboards alerts on it. #}
+{% set _fs = 'job=~"pve_node_exporter|guest_node_exporter", fstype!~"tmpfs|overlay", mountpoint!~"/bulk/replica(/.*)?"' %}
+{% for disk in grafana_stack_alert_disk_levels %}
+{% set _up = loop.nextitem | default(none) %}
+{# Lower bands end A with a PromQL comparison filter, e.g. `... <= 90`, so each disk fires one band. #}
+      - uid: {{ disk.uid }}
+        title: {{ disk.title }}
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: {from: 300, to: 0}
+            datasourceUid: prometheus
+            model:
+              expr: >-
+                100 * (1 - node_filesystem_avail_bytes{ {{- _fs -}} } / node_filesystem_size_bytes{ {{- _fs -}} }){{ (' <= %s' % _up.pct) if _up else '' }}
+              instant: true
+              refId: A
+          - refId: B
+            relativeTimeRange: {from: 0, to: 0}
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [{{ disk.pct }}]}
+              refId: B
+        for: 15m
+        keepFiringFor: 15m
+        noDataState: OK
+        execErrState: Error
+        labels: {severity: {{ disk.severity }}}
+        annotations:
+          summary: "Disk usage on {{ '{{' }} $labels.instance {{ '}}' }} ({{ '{{' }} $labels.mountpoint {{ '}}' }}) above {{ disk.pct }}%."
+{% endfor %}
+{% endif %}
