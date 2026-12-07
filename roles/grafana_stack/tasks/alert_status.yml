@@ -36,6 +36,35 @@
   register: grafana_stack_alert_status_alerts
   no_log: true
 
+- name: Read the alert rule titles
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ grafana_stack_port }}/api/v1/provisioning/alert-rules"
+    user: admin
+    password: "{{ grafana_stack_alert_status_pw.content | b64decode | trim }}"
+    force_basic_auth: true
+    return_content: true
+  register: grafana_stack_alert_status_titles
+  no_log: true
+
+- name: Read the alert state history
+  ansible.builtin.uri:
+    url: >-
+      {{ 'http://127.0.0.1:' ~ grafana_stack_port
+         ~ '/api/annotations?type=alert&from=' ~ grafana_stack_alert_status_history_from_ms
+         ~ '&to=' ~ grafana_stack_alert_status_history_to_ms
+         ~ '&limit=' ~ grafana_stack_alert_status_history_limit }}
+    user: admin
+    password: "{{ grafana_stack_alert_status_pw.content | b64decode | trim }}"
+    force_basic_auth: true
+    return_content: true
+  vars:
+    grafana_stack_alert_status_history_to_ms: "{{ (now().timestamp() * 1000) | int }}"
+    grafana_stack_alert_status_history_from_ms: >-
+      {{ grafana_stack_alert_status_history_to_ms | int
+         - (grafana_stack_alert_status_history_days | int * 86400000) }}
+  register: grafana_stack_alert_status_history
+  no_log: true
+
 - name: Report the alerting status
   ansible.builtin.debug:
     msg:
@@ -50,3 +79,23 @@
            | map('items2dict') | list }}
       firing: >-
         {{ grafana_stack_alert_status_alerts.json | map(attribute='labels') | map(attribute='alertname') | list }}
+
+- name: Report the alert state history
+  ansible.builtin.debug:
+    msg:
+      history_lines: "{{ grafana_stack_alert_status_history_lines_text.splitlines() | sort }}"
+      history_total: "{{ grafana_stack_alert_status_history.json | length }}"
+      history_truncated: >-
+        {{ grafana_stack_alert_status_history.json | length
+           == grafana_stack_alert_status_history_limit | int }}
+  vars:
+    # A literal block keeps one real line break per record; a Jinja '\n' renders as text.
+    grafana_stack_alert_status_history_lines_text: |-
+      {% for alert_group in grafana_stack_alert_status_history.json | groupby('alertId') %}
+      {% set rule_title = grafana_stack_alert_status_titles.json
+           | selectattr('id', 'equalto', alert_group.grouper | int)
+           | map(attribute='title') | first | default('rule-' ~ alert_group.grouper, true) %}
+      {% for state_group in alert_group.list | groupby('newState') %}
+      {{ rule_title }} {{ state_group.grouper }}={{ state_group.list | length }}
+      {% endfor %}
+      {% endfor %}

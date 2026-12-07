@@ -1,5 +1,58 @@
 # Changelog
 
+## [5.121.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.120.1...v5.121.0) (2026-12-07)
+
+
+### Features
+
+* **agent:** zcode run j-4f91478278eeab31 ([0fb08ba](https://github.com/dryvist/ansible-proxmox-apps/commit/0fb08bad6dd24e416dd2dc266d95e3cc1e70c6df))
+
+
+### Bug Fixes
+
+* **grafana_stack:** alert on GPU engine, DCGM and node exporter jobs with a 15m target-down rule ([#4385](https://github.com/dryvist/ansible-proxmox-apps/issues/4385)) ([a613676](https://github.com/dryvist/ansible-proxmox-apps/commit/a6136765fbe2108201270ad33a067c812978f1fe))
+* **grafana_stack:** fire probe-down and target-down rules for a series that reports 0 ([#4408](https://github.com/dryvist/ansible-proxmox-apps/issues/4408)) ([0fb08ba](https://github.com/dryvist/ansible-proxmox-apps/commit/0fb08bad6dd24e416dd2dc266d95e3cc1e70c6df))
+
+## [5.120.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.120.0...v5.120.1) (2026-12-07)
+
+
+### Bug Fixes
+
+* **object_storage:** show a sanitised error when bucket setup fails ([#4407](https://github.com/dryvist/ansible-proxmox-apps/issues/4407)) ([d70cbee](https://github.com/dryvist/ansible-proxmox-apps/commit/d70cbeee796abecf953969f9ad2658a0f40de8f4))
+
+## [5.120.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.119.1...v5.120.0) (2026-12-07)
+
+
+### Features
+
+* **cribl_edge:** keep every traefik access line ([#4403](https://github.com/dryvist/ansible-proxmox-apps/issues/4403)) ([508b051](https://github.com/dryvist/ansible-proxmox-apps/commit/508b051a3a9edfd7ef48d71beb9f7a52b62263d4))
+
+
+### Bug Fixes
+
+* **github_runner_arc:** ensure k3s has FQDN facts ([#4405](https://github.com/dryvist/ansible-proxmox-apps/issues/4405)) ([778591b](https://github.com/dryvist/ansible-proxmox-apps/commit/778591bebb52b00131ffd38b77d220bb0b809347))
+
+## [5.119.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.119.0...v5.119.1) (2026-12-07)
+
+
+### Bug Fixes
+
+* **github_runner_arc:** use upstream single-node k3s setup ([#4383](https://github.com/dryvist/ansible-proxmox-apps/issues/4383)) ([187d724](https://github.com/dryvist/ansible-proxmox-apps/commit/187d724bce3d2671d4ddf4b7517abd7fdbb51a74))
+
+## [5.119.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.118.0...v5.119.0) (2026-12-07)
+
+
+### Features
+
+* **cribl_stream:** suppress repeating lines on the Langfuse container log input ([#4398](https://github.com/dryvist/ansible-proxmox-apps/issues/4398)) ([d689c48](https://github.com/dryvist/ansible-proxmox-apps/commit/d689c483ed2255b9eead0789da634d3299ffe6b4))
+
+## [5.118.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.117.0...v5.118.0) (2026-12-07)
+
+
+### Features
+
+* **cribl_stream:** roll up OTel metrics and thin scrapes on the Splunk leg ([#4378](https://github.com/dryvist/ansible-proxmox-apps/issues/4378)) ([a6c6421](https://github.com/dryvist/ansible-proxmox-apps/commit/a6c64217d2f2ad4e45573c7ee2907647bc570b8c))
+
 ## [5.117.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.116.4...v5.117.0) (2026-12-07)
 
 

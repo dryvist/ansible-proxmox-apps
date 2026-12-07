@@ -53,6 +53,24 @@ functions:
     filter: "__inputId.includes('in_ai_claude_code')"
     disabled: false
     conf: {}
+{% if cribl_stream_langfuse_app_suppress_enabled | default(false) | bool %}
+  # Temporary volume guard for the Langfuse container log input: one event per
+  # repeating message key per 30 s; Suppress adds suppressCount to the next
+  # event it passes. Digits and hex ids are normalized out of the key so a
+  # repeating message with changing ids or timestamps shares one key.
+  - id: suppress
+    filter: "__inputId.includes('in_ai_langfuse_docker')"
+    disabled: false
+    conf:
+      keyExpr: >-
+        String(_raw).replace(/[0-9a-fA-F]{8,}/g, '').replace(/\d+/g, 'N').slice(0, 200)
+      allow: 1
+      suppressPeriodSec: 30
+      dropEventsMode: true
+      maxCacheSize: 50000
+      cacheIdleTimeoutPeriods: 2
+      numEventsIdleTimeoutTrigger: 10000
+{% endif %}
   - id: eval
     filter: "true"
     disabled: false

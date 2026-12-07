@@ -24,6 +24,7 @@
           - "'dcgm_exporter' in _maintained_rule.data[0].model.expr"
           - "'guest_node_exporter' in _maintained_rule.data[0].model.expr"
           - "'pve_node_exporter' in _maintained_rule.data[0].model.expr"
+          - "'== bool 0' in _maintained_rule.data[0].model.expr"
           - "'absent(up{job=\"llm_gpu_engine\"})' in _maintained_rule.data[0].model.expr"
           - "'absent(up{job=\"dcgm_exporter\"})' in _maintained_rule.data[0].model.expr"
           - "'absent(up{job=\"guest_node_exporter\"})' in _maintained_rule.data[0].model.expr"
@@ -110,4 +111,25 @@
         _frozen_rule_query: >-
           {{ (_ai_telemetry_rule_groups.groups | map(attribute='rules') | flatten
               | selectattr('uid', 'equalto', 'claude-jsonl-etl-frozen') | first).data
+             | selectattr('refId', 'equalto', 'A') | map(attribute='model.expr') | first }}
+
+    - name: Assert the down rules compare as a boolean the threshold can fire on
+      ansible.builtin.assert:
+        that:
+          - "'== bool 0' in _probe_down_query"
+          - "'== bool 0' in _targets_down_query"
+        fail_msg: >-
+          blackbox-probe-down and infra-targets-down must end query A with
+          `== bool 0`: a PromQL comparison without bool filters the series and
+          keeps the sample value 0, which the gt 0 threshold in condition B
+          never fires on.
+      vars:
+        _down_rules: >-
+          {{ _base_rule_groups.groups | map(attribute='rules') | flatten
+             | selectattr('uid', 'in', ['blackbox-probe-down', 'infra-targets-down']) | list }}
+        _probe_down_query: >-
+          {{ (_down_rules | selectattr('uid', 'equalto', 'blackbox-probe-down') | first).data
+             | selectattr('refId', 'equalto', 'A') | map(attribute='model.expr') | first }}
+        _targets_down_query: >-
+          {{ (_down_rules | selectattr('uid', 'equalto', 'infra-targets-down') | first).data
              | selectattr('refId', 'equalto', 'A') | map(attribute='model.expr') | first }}
