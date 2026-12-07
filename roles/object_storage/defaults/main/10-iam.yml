@@ -10,21 +10,13 @@
 # fields. It reads and writes each credential at its selected legacy or
 # arrangement-resolved mount/path.
 #
-# Legacy IAM-user buckets keep credentials at
+# Buckets flagged iam_legacy_path keep credentials at
 # <object_storage_iam_kv_mount>/rustfs/<bucket>/<role>; every other bucket's
 # path comes from the secrets arrangement.
-object_storage_iam_legacy_buckets:
-  - ai-harness-history
-  - artifacts
-  - dryvist-homebox-backups
-  - dryvist-homelab-backups
-  - dryvist-homelab-pgbackrest
-  - hindsight-bank-exports
-  - idrac
-  - logos
-  - splunk-addons
-  - system1
-  - terrakube
+object_storage_iam_legacy_buckets: >-
+  {{ object_storage_default_buckets
+     | selectattr('iam_legacy_path', 'defined') | selectattr('iam_legacy_path')
+     | map(attribute='name') | list }}
 object_storage_iam_arrangement_mount: config
 object_storage_iam_arrangement_path: openbao/arrangement
 # The arrangement is read with the arrangement reader AppRole, the same env the
@@ -37,7 +29,7 @@ object_storage_iam_arrangement_secret_id: >-
      | default(lookup('env', 'OPENBAO_APPROLE_SEMAPHORE_SECRET_ID'), true) | default('', true) }}
 
 # Current path grammar:
-# - Legacy list: <object_storage_iam_kv_mount>/rustfs/<bucket>/<role>.
+# - iam_legacy_path buckets: <object_storage_iam_kv_mount>/rustfs/<bucket>/<role>.
 # - Every other bucket: the secrets arrangement resolves mount/path for service
 #   rustfs, instance <bucket>, and access <role>.
 # The five credential values use bare vendor fields (the path already names

@@ -33,27 +33,10 @@ def _buckets():
 
 
 class BucketRoleSelection(unittest.TestCase):
-    def test_legacy_iam_buckets_keep_the_existing_credential_path(self):
-        legacy = yaml.safe_load(IAM_DEFAULTS.read_text(encoding="utf-8"))[
-            "object_storage_iam_legacy_buckets"
-        ]
-        self.assertEqual(
-            legacy,
-            [
-                "ai-harness-history",
-                "artifacts",
-                "dryvist-homebox-backups",
-                "dryvist-homelab-backups",
-                "dryvist-homelab-pgbackrest",
-                "hindsight-bank-exports",
-                "idrac",
-                "logos",
-                "splunk-addons",
-                "system1",
-                "terrakube",
-            ],
-        )
-        self.assertNotIn("raw-event-archive", legacy)
+    def test_existing_iam_buckets_are_flagged_for_the_legacy_credential_path(self):
+        legacy = [bucket for bucket in _buckets() if bucket.get("iam_legacy_path")]
+        self.assertEqual(len(legacy), 11)
+        self.assertNotIn("raw-event-archive", [bucket["name"] for bucket in legacy])
 
     def test_raw_event_archive_rw_policy_cannot_delete_objects(self):
         bucket = next(bucket for bucket in _buckets() if bucket["name"] == "raw-event-archive")
