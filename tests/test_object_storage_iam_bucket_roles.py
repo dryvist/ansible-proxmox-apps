@@ -35,11 +35,16 @@ def _buckets():
 class BucketRoleSelection(unittest.TestCase):
     def test_existing_iam_buckets_are_flagged_for_the_legacy_credential_path(self):
         legacy = [bucket for bucket in _buckets() if bucket.get("iam_legacy_path")]
-        self.assertEqual(len(legacy), 11)
+        self.assertEqual(len(legacy), 10)
         self.assertNotIn("raw-event-archive", [bucket["name"] for bucket in legacy])
+        self.assertNotIn("splunk-addons", [bucket["name"] for bucket in legacy])
 
     def test_raw_event_archive_rw_policy_cannot_delete_objects(self):
         bucket = next(bucket for bucket in _buckets() if bucket["name"] == "raw-event-archive")
+        self.assertNotIn("s3:DeleteObject", bucket["iam_policy_actions"]["rw"])
+
+    def test_splunk_addons_rw_policy_cannot_delete_objects(self):
+        bucket = next(bucket for bucket in _buckets() if bucket["name"] == "splunk-addons")
         self.assertNotIn("s3:DeleteObject", bucket["iam_policy_actions"]["rw"])
 
     def test_nonlegacy_seed_path_uses_the_secrets_arrangement(self):
