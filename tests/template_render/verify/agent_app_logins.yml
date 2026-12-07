@@ -1,0 +1,111 @@
+---
+# A registry caller with app logins (agent_callers_app_logins from
+# dryvist.homelab.agent_callers) gets a Vikunja agent role from the role
+# defaults alone, with no per-caller setting, and every existing agent renders
+# exactly as it does without callers. The caller here is a
+# fixture name that appears nowhere else in the repository, so nothing can be
+# keyed on a real caller's name. The rows mirror the registry's shape; the
+# released collection is not needed.
+- name: Verify registry callers get app logins with no per-caller config
+  hosts: localhost
+  connection: local
+  gather_facts: false
+
+  vars:
+    ansible_become: false
+    tofu_data:
+      domain: test.example
+    # The deployed on/off list, so every role the inventory enables is compared.
+    _enabled_roles: >-
+      {{ (lookup('file', playbook_dir ~ '/../../../inventory/group_vars/vikunja_group.yml')
+          | from_yaml).vikunja_agent_roles_enabled }}
+    _fixture_logins:
+      - {app: vikunja, agent: nightly, caller: false, tier: vikunja-nightly, credential: password,
+         login_path: vikunja-nightly-login, secret_field: vikunja_agent_nightly_password,
+         token_field: VIKUNJA_AGENT_NIGHTLY_TOKEN}
+      - {app: vikunja, agent: scout, caller: true, tier: vikunja-scout, credential: password,
+         login_path: vikunja-scout-login, secret_field: vikunja_agent_scout_password,
+         token_field: VIKUNJA_AGENT_SCOUT_TOKEN}
+      - {app: zammad, agent: write, caller: false, tier: zammad-write, credential: generated,
+         login_path: '', secret_field: zammad_agent_write_api_token, token_field: ZAMMAD_AGENT_WRITE_TOKEN}
+      - {app: zammad, agent: clerk, caller: false, tier: zammad-clerk, credential: minted,
+         login_path: '', secret_field: '', token_field: ZAMMAD_CLERK_TOKEN}
+      - {app: zammad, agent: scout, caller: true, tier: zammad-scout, credential: generated,
+         login_path: '', secret_field: zammad_agent_scout_api_token, token_field: ZAMMAD_AGENT_SCOUT_TOKEN}
+      - {app: youtrack, agent: scout, caller: true, tier: youtrack-scout, credential: minted,
+         login_path: '', secret_field: '', token_field: YOUTRACK_AGENT_SCOUT_TOKEN}
+
+  vars_files:
+    - "../../../roles/vikunja/defaults/main/00-base.yml"
+    - "../../../roles/vikunja/defaults/main/10-agent-tiers.yml"
+    - "../../../roles/vikunja/defaults/main/15-openhands.yml"
+    - "../../../roles/vikunja/defaults/main/16-clerk.yml"
+
+  tasks:
+    # Task vars outrank the defaults loaded above, which set the enabled list to [].
+    - name: Render the Vikunja active roles with a registry caller
+      ansible.builtin.set_fact:
+        _vikunja_with: "{{ vikunja_agent_roles_active | to_json | from_json }}"
+        _workstation: >-
+          {{ (vikunja_agent_roles | selectattr('role', 'equalto', 'workstation') | first)
+             | combine({'permissions': vikunja_agent_role_workstation_permissions}) }}
+      vars:
+        vikunja_agent_roles_enabled: "{{ _enabled_roles }}"
+        agent_callers_app_logins: "{{ _fixture_logins }}"
+
+    - name: Render the Vikunja active roles with no registry loaded
+      ansible.builtin.set_fact:
+        _vikunja_without: "{{ vikunja_agent_roles_active | to_json | from_json }}"
+      vars:
+        vikunja_agent_roles_enabled: "{{ _enabled_roles }}"
+
+    - name: Resolve a caller's password by its registry field with no variable of its own
+      ansible.builtin.set_fact:
+        _scout_password: "{{ vikunja_agent_passwords.get('vikunja_agent_scout_password', '') }}"
+      vars:
+        vikunja_agent_tier_secret_values:
+          vikunja_agent_scout_password: fixture-scout-password
+        vikunja_service_users: []
+
+    - name: The caller is an active Vikunja role after every existing one, unchanged
+      ansible.builtin.assert:
+        quiet: true
+        that:
+          - _vikunja_with | length == _enabled_roles | length + 1
+          - _vikunja_with[:-1] == _vikunja_without
+          - _vikunja_without | map(attribute='role') | list == _enabled_roles
+          - >-
+            _vikunja_without | map(attribute='username') | list
+            == _enabled_roles | map('regex_replace', '^', 'svc-agent-') | list
+          - >-
+            _vikunja_without | map(attribute='token_field') | list
+            == _enabled_roles | map('upper') | map('regex_replace', '^', 'VIKUNJA_AGENT_')
+               | map('regex_replace', '$', '_TOKEN') | list
+          - _scout_password == 'fixture-scout-password'
+        fail_msg: >-
+          Adding a registry caller changed or dropped an existing Vikunja agent role,
+          or the caller is not the one added row: {{ _vikunja_with | map(attribute='role') | list }}.
+
+    - name: The caller's Vikunja role takes its names from its registry row and the workstation reach minus deletes
+      vars:
+        _scout: "{{ _vikunja_with[-1] }}"
+      ansible.builtin.assert:
+        quiet: true
+        that:
+          - _scout.role == 'scout'
+          - _scout.username == 'svc-agent-scout'
+          - _scout.password_field == 'vikunja_agent_scout_password'
+          - _scout.openbao_mount == 'agent-tier'
+          - _scout.openbao_path == 'vikunja-scout'
+          - _scout.openbao_login_path == 'vikunja-scout-login'
+          - _scout.token_field == 'VIKUNJA_AGENT_SCOUT_TOKEN'
+          - _scout.project_permissions == _workstation.project_permissions
+          - _scout.permissions.mcp == ['access']
+          - _scout.permissions.keys() | sort == _workstation.permissions.keys() | sort
+          - >-
+            _scout.permissions | dict2items | map(attribute='value') | flatten
+            | select('search', '^delete') | list | length == 0
+          - >-
+            _scout.permissions.tasks_assignees == ['create', 'read_all']
+            and _scout.permissions.tasks == _workstation.permissions.tasks
+        fail_msg: "The registry caller's Vikunja role is wrong: {{ _scout }}."
