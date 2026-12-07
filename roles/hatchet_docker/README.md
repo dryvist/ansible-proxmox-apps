@@ -95,9 +95,12 @@ Hatchet never points at one by accident.
 ## Work-loop worker
 
 The optional `work-loop-worker` runs three Hatchet workflows: intake, dispatch
-and audit. Each run sends Pepper, the homelab work authority on the LLM router,
-one instruction. Each plain-words clerk request in Pepper's JSON answer goes to
-the Vikunja clerk unchanged. The workflows make no decisions of their own; every
+and audit. Each workflow gathers data through the Vikunja clerk and sends
+Pepper, the homelab work authority on the LLM router, one small judgment at a
+time (`classify`, `dedupe`, `estimate`, `start_or_halt`, `pick_next`,
+`throughput`, `stale`). Each judgment has its own instruction file in
+`files/work_loop/decisions/`. The workflow applies each answer through a fixed
+clerk request, one Vikunja task per write. The workflows decide nothing; every
 decision comes from Pepper. The worker is off by default
 (`hatchet_docker_work_loop_enabled: false`). When enabled, the role requires a
 Pepper model name, the audit task id, the OpenHands project id, a repository

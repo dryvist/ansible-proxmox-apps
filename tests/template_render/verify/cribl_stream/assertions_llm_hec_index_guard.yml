@@ -57,3 +57,13 @@
       - "'llm_hec_index_guard' not in _cribl_stream_mlx_pack_pipeline"
     fail_msg: mlx_metrics_only_to_pack rendered content differs from the expected drop and chain
     success_msg: mlx_metrics_only_to_pack rendered content is unchanged
+
+- name: Assert the macOS fan-out wrapper drops before it chains to the pack
+  ansible.builtin.assert:
+    that:
+      - "(_cribl_stream_macos_fanout_wrapper | from_yaml).functions | map(attribute='id') | list == ['drop', 'chain']"
+      - >-
+        (_cribl_stream_macos_fanout_wrapper | from_yaml).functions[1].conf.processor
+        == 'pack:cc-stream-macos-fanout-io'
+    fail_msg: macos_fanout_only_to_pack does not drop first and chain to pack:cc-stream-macos-fanout-io
+    success_msg: macos_fanout_only_to_pack drops first and chains to the macOS fan-out pack

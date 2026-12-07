@@ -1,5 +1,24 @@
 # Changelog
 
+## [5.116.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.115.0...v5.116.0) (2026-12-07)
+
+
+### Features
+
+* **prometheus_stack:** enable the quota exporter ([#4362](https://github.com/dryvist/ansible-proxmox-apps/issues/4362)) ([f57dfb1](https://github.com/dryvist/ansible-proxmox-apps/commit/f57dfb1c479398fe48e9da246d650e71dd34adac))
+
+## [5.115.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.114.0...v5.115.0) (2026-12-07)
+
+
+### Features
+
+* **hatchet_docker:** ask Pepper one small judgment at a time in the work loop ([#4361](https://github.com/dryvist/ansible-proxmox-apps/issues/4361)) ([19475d7](https://github.com/dryvist/ansible-proxmox-apps/commit/19475d7d3016c10c7f9373969c6a619ff630cd3e))
+
+
+### Bug Fixes
+
+* **github_runner:** expose runner defaults to the ARC scale sets ([#4358](https://github.com/dryvist/ansible-proxmox-apps/issues/4358)) ([8693c58](https://github.com/dryvist/ansible-proxmox-apps/commit/8693c581f8624100b4bb491640354806fd087ffe))
+
 ## [5.114.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.113.1...v5.114.0) (2026-12-07)
 
 
