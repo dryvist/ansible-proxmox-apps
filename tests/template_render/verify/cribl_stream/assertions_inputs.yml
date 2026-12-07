@@ -104,7 +104,7 @@
     _ai_functions: "{{ (_cribl_stream_ai_pipeline | from_yaml).functions }}"
   ansible.builtin.assert:
     that:
-      - _ai_functions | length == 5
+      - _ai_functions | length == 6
       - _ai_functions[0].id == 'drop'
       - _ai_functions[0].filter == "__inputId.includes('in_ai_claude_code')"
       - "'in_otel' not in _ai_functions[0].filter"
@@ -128,14 +128,16 @@
       - _ai_functions[3].id == 'mask'
       - "'encrypted_content' in _ai_functions[3].conf.rules[0].matchRegex"
       - "'<omitted>' in _ai_functions[3].conf.rules[0].replaceExpr"
-      - _ai_functions[4].id == 'mask'
-      - _ai_functions[4].filter == 'true'
-      - "'@[a-zA-Z0-9.-]+' in _ai_functions[4].conf.rules[0].matchRegex"
+      - _ai_functions[4].filter == "__inputId.includes('in_ai_codex_cli')"
+      - _ai_functions[5].id == 'mask'
+      - _ai_functions[5].filter == 'true'
+      - "'@[a-zA-Z0-9.-]+' in _ai_functions[5].conf.rules[0].matchRegex"
     fail_msg: >-
       ai_stamp must replace encrypted_content values with a marker in a mask
-      function placed before the email mask (functions[3] before functions[4]).
-      The encrypted reasoning blobs are opaque and dominate event size; the
-      ClickHouse connections use their own pipelines and keep the raw event.
+      function placed before the Codex text-trim mask and the email mask
+      (functions[3] before functions[4] before functions[5]). The encrypted
+      reasoning blobs are opaque and dominate event size; the ClickHouse
+      connections use their own pipelines and keep the raw event.
 
 - name: Assert ai_stamp derives source for the syslog inputs
   vars:

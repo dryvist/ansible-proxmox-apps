@@ -23,3 +23,13 @@ cribl_stream_arize_space_id: >-
 cribl_stream_ai_splunk_omit_rules:
   - matchRegex: '/"encrypted_content":"[A-Za-z0-9+\/=_-]*"/g'
     replaceExpr: "'\"encrypted_content\":\"<omitted>\"'"
+
+# Codex session events on the ai_stamp Splunk leg keep a 240-character prefix
+# of each long free-text value; ids, times, model, token counts, tool names,
+# exit codes and durations are separate keys and pass unchanged. The
+# ClickHouse connection on the same input keeps the complete raw event.
+cribl_stream_codex_session_splunk_trim_enabled: true
+cribl_stream_codex_session_splunk_trim_rules:
+  # The 11-key alternation makes the pattern one unbreakable token.
+  - matchRegex: '/"(text|aggregated_output|output|body|description|input|content|message|instructions|user_instructions|developer_instructions)":"((?:\\u[0-9a-fA-F]{4}|\\[^u]|[^"\\]){240})(?:\\u[0-9a-fA-F]{4}|\\[^u]|[^"\\])+"/g'  # yamllint disable-line rule:line-length
+    replaceExpr: "'\"' + g1 + '\":\"' + g2 + '...[trimmed]\"'"
