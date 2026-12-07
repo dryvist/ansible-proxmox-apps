@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.116.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.116.0...v5.116.1) (2026-12-07)
+
+
+### Bug Fixes
+
+* **cribl_stream:** pass only consumed events into the macOS fan-out pack ([#4368](https://github.com/dryvist/ansible-proxmox-apps/issues/4368)) ([8ef1850](https://github.com/dryvist/ansible-proxmox-apps/commit/8ef1850f54bbb2935a8db892996abe9526c9ab62))
+
 ## [5.116.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.115.0...v5.116.0) (2026-12-07)
 
 
