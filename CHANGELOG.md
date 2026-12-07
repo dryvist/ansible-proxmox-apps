@@ -1,5 +1,19 @@
 # Changelog
 
+## [5.118.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.117.0...v5.118.0) (2026-12-07)
+
+
+### Features
+
+* **cribl_stream:** roll up OTel metrics and thin scrapes on the Splunk leg ([#4378](https://github.com/dryvist/ansible-proxmox-apps/issues/4378)) ([a6c6421](https://github.com/dryvist/ansible-proxmox-apps/commit/a6c64217d2f2ad4e45573c7ee2907647bc570b8c))
+
+## [5.117.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.116.4...v5.117.0) (2026-12-07)
+
+
+### Features
+
+* **object_storage:** take bucket credential paths from the secrets arrangement ([#4382](https://github.com/dryvist/ansible-proxmox-apps/issues/4382)) ([e96c8f9](https://github.com/dryvist/ansible-proxmox-apps/commit/e96c8f97d40955f49958a2ba167c752f82225deb))
+
 ## [5.116.4](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.116.3...v5.116.4) (2026-12-07)
 
 
