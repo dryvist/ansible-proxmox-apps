@@ -240,9 +240,13 @@ def test_audit_counts_passes_from_github_and_writes_pepper_limit(work_loop, monk
         return {"check_runs": check_runs}
 
     monkeypatch.setattr(work_loop, "github_json", fake_github)
+    ready_tasks = [{"id": "11", "created": "2026-11-20T08:00:00Z"}]
     router = FakeRouter(
         {"throughput": {"limit": 3, "intake_open": True}, "stale": {"stale": [7]}},
-        {"openhands:done": {"status": "ok", "items": done}},
+        {
+            "openhands:done": {"status": "ok", "items": done},
+            "labelled openhands-ready. Return each": {"status": "ok", "items": ready_tasks},
+        },
     )
     monkeypatch.setattr(work_loop, "ask", router)
 
@@ -251,6 +255,9 @@ def test_audit_counts_passes_from_github_and_writes_pepper_limit(work_loop, monk
     throughput = router.judgment_data("throughput")[0]
     assert throughput["passed"] == 1
     assert throughput["reviewed"] == 2
+    stale_input = router.judgment_data("stale")[0]
+    assert stale_input["ready"] == ready_tasks
+    assert stale_input["running_or_dispatched"] == []
     writes = router.requests(work_loop.CLERK)
     assert any("limit 3; intake open; passed 1 of 2 reviewed; stale 7." in text for text in writes)
     assert "Comment on Vikunja task 7: work-loop audit: stale, what blocks this?" in writes

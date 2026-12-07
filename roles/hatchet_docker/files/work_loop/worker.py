@@ -333,9 +333,13 @@ def audit_steps(ctx: Context, run: str, memory: dict, event: dict) -> dict:
         ctx,
         run,
     )
-    now = utc_now()
-    stale = judge("stale", {"now": now, "tasks": openhands_tasks(ctx, run)}, ctx, run).get("stale", [])
-    stale = [str(task_id) for task_id in stale]
+    ready = clerk(
+        "List open tasks labelled openhands-ready. Return each as an item with exactly these fields: id, created.",
+        ctx,
+        run,
+    ).get("items", [])
+    stale_data = {"now": utc_now(), "running_or_dispatched": openhands_tasks(ctx, run), "ready": ready}
+    stale = [str(task_id) for task_id in judge("stale", stale_data, ctx, run).get("stale", [])]
     intake = "open" if throughput.get("intake_open") else "closed"
     stale_text = ", ".join(str(task_id) for task_id in stale) or "none"
     clerk(
