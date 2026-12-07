@@ -73,7 +73,7 @@ def _render_compose(defaults, active_executors=None):
 
 def test_role_declares_the_executor_url_module_and_window_mapping_once():
     defaults = _defaults()
-    assert defaults["prometheus_stack_json_exporter_quota_enabled"] is False
+    assert defaults["prometheus_stack_json_exporter_quota_enabled"] is True
     executors = defaults["prometheus_stack_json_exporter_executors"]
     assert executors == [
         {
@@ -144,7 +144,7 @@ def test_module_renders_bearer_auth_and_the_contract_series_for_both_windows():
 
 def test_disabled_flag_renders_the_files_without_the_feature():
     defaults = _defaults()
-    assert defaults["prometheus_stack_json_exporter_quota_enabled"] is False
+    defaults["prometheus_stack_json_exporter_quota_enabled"] = False
 
     # With the flag off the exporter config is byte for byte the render the
     # role produces without the feature: no module, no credential reference.

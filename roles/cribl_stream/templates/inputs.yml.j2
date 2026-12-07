@@ -142,12 +142,13 @@ inputs:
         pipeline: "pack:cc-stream-apple-mlx-metrics"
 {% if cribl_stream_macos_fanout_enabled | default(false) | bool %}
       # Fan out Mac Edge events to derived metrics on both metric stores.
-      # The pack must be installed first; otherwise events pass through
-      # unmodified as a duplicate.
+      # The macos_fanout_only_to_pack wrapper keeps only events a pack route
+      # consumes before the pack runs, so other events do not leave the
+      # pack unmodified as duplicates. The pack must be installed first.
       - output: splunk_hec
-        pipeline: "pack:cc-stream-macos-fanout-io"
+        pipeline: macos_fanout_only_to_pack
       - output: victoriametrics_rw
-        pipeline: "pack:cc-stream-macos-fanout-io"
+        pipeline: macos_fanout_only_to_pack
 {% endif %}
 {% if cribl_stream_clickhouse_url | default('') | length > 0 %}
       # zcode sessions arrive from the agent sandbox over this S2S hop. The
