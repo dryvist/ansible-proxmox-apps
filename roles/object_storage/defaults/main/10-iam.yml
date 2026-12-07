@@ -7,19 +7,35 @@
 #
 # The shared seed_generated task uses the short-lived ansible-converge
 # BAO_TOKEN to seed each key pair and reconcile the derived endpoint/region
-# fields. The OpenBao policy grants that identity create/update/read on
-# secret/rustfs/*.
+# fields. It reads and writes each credential at its selected legacy or
+# arrangement-resolved mount/path.
 #
-# Path grammar (the org's ratified secret-path convention, Vikunja EPIC 887):
-# <mount>/<service>/<instance>/<role>, always 4 segments --
-#   secret/rustfs/<bucket>/ro   AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY,
-#                               AWS_ENDPOINT_URL, AWS_REGION, BUCKET
-#   secret/rustfs/<bucket>/rw   (same five fields)
-# Field names are bare (no service/instance/role prefix -- the path already
-# says all of that) and are the vendor's own S3-credential names, matching
-# the convention's own row for "anything speaking S3: Backblaze, RustFS, AWS" --
-# all five fields that row lists, not only the key pair, so a consumer on
-# another host never has to invent the endpoint or region itself.
+# Buckets flagged iam_legacy_path keep credentials at
+# <object_storage_iam_kv_mount>/rustfs/<bucket>/<role>; every other bucket's
+# path comes from the secrets arrangement.
+object_storage_iam_legacy_buckets: >-
+  {{ object_storage_default_buckets
+     | selectattr('iam_legacy_path', 'defined') | selectattr('iam_legacy_path')
+     | map(attribute='name') | list }}
+object_storage_iam_arrangement_mount: config
+object_storage_iam_arrangement_path: openbao/arrangement
+# The arrangement is read with the arrangement reader AppRole, the same env the
+# shared openbao_secrets role reads (the runner's own AppRole by default).
+object_storage_iam_arrangement_role_id: >-
+  {{ lookup('env', 'SECRET_STORE_ARRANGEMENT_ROLE_ID')
+     | default(lookup('env', 'OPENBAO_APPROLE_SEMAPHORE_ROLE_ID'), true) | default('', true) }}
+object_storage_iam_arrangement_secret_id: >-
+  {{ lookup('env', 'SECRET_STORE_ARRANGEMENT_SECRET_ID')
+     | default(lookup('env', 'OPENBAO_APPROLE_SEMAPHORE_SECRET_ID'), true) | default('', true) }}
+
+# Current path grammar:
+# - iam_legacy_path buckets: <object_storage_iam_kv_mount>/rustfs/<bucket>/<role>.
+# - Every other bucket: the secrets arrangement resolves mount/path for service
+#   rustfs, instance <bucket>, and access <role>.
+# The five credential values use bare vendor fields (the path already names
+# service/instance/role): AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY,
+# AWS_ENDPOINT_URL, AWS_REGION, and BUCKET. Endpoint and region are included
+# alongside the key pair so consumers do not have to infer connection details.
 object_storage_iam_kv_mount: secret
 object_storage_iam_roles: [ro, rw]
 object_storage_iam_access_key_field: AWS_ACCESS_KEY_ID
