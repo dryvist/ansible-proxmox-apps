@@ -352,7 +352,11 @@ class ObjectStorageProbes(unittest.TestCase):
                             "item": {"name": "tolerated"},
                         },
                         {
-                            **_cli(255, "An error occurred (SignatureDoesNotMatch) for fakekey0123456789fakekey"),
+                            **_cli(
+                                255,
+                                "An error occurred (SignatureDoesNotMatch) when calling the HeadBucket "
+                                "operation: fakekey0123456789fakekey",
+                            ),
                             "item": {"name": "signed"},
                         },
                         {
@@ -377,6 +381,39 @@ class ObjectStorageProbes(unittest.TestCase):
         self.assertNotIn("credentialwithoutanydigits", errors)
         self.assertIn("bucket=offline rc=255 error=Could not connect to the endpoint URL", errors)
         self.assertNotIn("example.invalid", errors)
+
+    def test_bucket_create_reports_only_error_codes(self):
+        report = _find(self.REL, "Report failed default bucket creation")
+        errors = _render(
+            report["vars"]["object_storage_bucket_create_errors"],
+            {
+                "object_storage_bucket_create": {
+                    "results": [
+                        {"skipped": True, "item": {"item": {"name": "existing"}}},
+                        {**_cli(0, ""), "item": {"item": {"name": "created"}}},
+                        {
+                            **_cli(
+                                254,
+                                "An error occurred (BucketAlreadyOwnedByYou) when calling the "
+                                "CreateBucket operation: secretwithoutdigitsinthemessage",
+                            ),
+                            "item": {"item": {"name": "owned"}},
+                        },
+                        {
+                            **_cli(254, "noise (InvalidAccessKeyId) credentialwithoutdigits"),
+                            "item": {"item": {"name": "loose"}},
+                        },
+                    ]
+                }
+            },
+            wrap=False,
+        )
+        self.assertNotIn("bucket=existing", errors)
+        self.assertNotIn("bucket=created", errors)
+        self.assertIn("bucket=owned rc=254 error=BucketAlreadyOwnedByYou", errors)
+        self.assertIn("bucket=loose rc=254 error=unrecognised", errors)
+        self.assertNotIn("secretwithoutdigitsinthemessage", errors)
+        self.assertNotIn("credentialwithoutdigits", errors)
 
 
 class TechnitiumZoneList(unittest.TestCase):

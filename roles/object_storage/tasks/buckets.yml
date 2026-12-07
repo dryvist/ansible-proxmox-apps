@@ -14,6 +14,8 @@
   no_log: true
 
 # Shows only bucket, rc and the S3 error code or a fixed client error phrase, never stderr text.
+# The code slot is botocore's ClientError template, filled from the response's Error Code
+# (the HTTP status for HEAD), never from the request's credentials.
 # The aws tasks stay no_log because their environment carries credentials.
 - name: Report failed default bucket checks
   ansible.builtin.assert:
@@ -30,7 +32,7 @@
           'NoSuchLifecycleConfiguration' not in (result.stderr | default('')) -%}
       bucket={{ result.item.name }} rc={{ result.rc }} error={{
         (result.stderr | default('')
-         | regex_findall('An error occurred [(]([A-Za-z0-9]{1,64})[)]')
+         | regex_findall('^An error occurred [(]([A-Za-z0-9]{1,64})[)] when calling the ', multiline=True)
          | first | default('', true))
         or (result.stderr | default('')
             | regex_search('Could not connect to the endpoint URL|Unable to locate credentials'
@@ -64,6 +66,8 @@
   no_log: true
 
 # Shows only bucket, rc and the S3 error code or a fixed client error phrase, never stderr text.
+# The code slot is botocore's ClientError template, filled from the response's Error Code
+# (the HTTP status for HEAD), never from the request's credentials.
 # The aws tasks stay no_log because their environment carries credentials.
 - name: Report failed default bucket creation
   ansible.builtin.assert:
@@ -76,7 +80,7 @@
           if result.rc is defined and result.rc != 0 -%}
       bucket={{ result.item.item.name }} rc={{ result.rc }} error={{
         (result.stderr | default('')
-         | regex_findall('An error occurred [(]([A-Za-z0-9]{1,64})[)]')
+         | regex_findall('^An error occurred [(]([A-Za-z0-9]{1,64})[)] when calling the ', multiline=True)
          | first | default('', true))
         or (result.stderr | default('')
             | regex_search('Could not connect to the endpoint URL|Unable to locate credentials'
