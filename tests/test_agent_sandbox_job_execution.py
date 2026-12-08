@@ -1,63 +1,20 @@
-"""Exercise the configured dispatcher sources with isolated Git and service stubs."""
+"""Exercise the configured dispatcher sources with isolated Git and service stubs.
 
-import hashlib
+Split from the original single file to keep each file under the per-file
+token budget. The shared sources fixture and bash helper live in
+agent_sandbox_job_execution_support.
+"""
+
 import json
 import os
 import shutil
 import subprocess
 import sys
-import urllib.request
-from pathlib import Path
 
 import pytest
 import yaml
 
-ROOT = Path(__file__).resolve().parents[1]
-ROLE = ROOT / "roles/agent_sandbox"
-DEFAULTS = yaml.safe_load((ROLE / "defaults/main/00-runtime.yml").read_text())
-CHANGES = yaml.safe_load((ROLE / "vars/job_execution.yml").read_text())[
-    "agent_sandbox_job_source_changes"
-]
-
-
-@pytest.fixture(scope="module")
-def sources():
-    result = {}
-    for kind, filename in (("dispatcher", "agent-dispatch.sh"), ("entrypoint", "entrypoint.sh")):
-        url = (
-            "https://raw.githubusercontent.com/dryvist/nix-agent-sandbox/"
-            f"{DEFAULTS['agent_sandbox_dispatch_source_commit']}/scripts/{filename}"
-        )
-        with urllib.request.urlopen(url, timeout=30) as response:
-            raw = response.read()
-        if kind == "dispatcher":
-            pin = next(p for p in DEFAULTS["agent_sandbox_dispatch_sources"] if p["name"] == filename)
-            assert hashlib.sha256(raw).hexdigest() == pin["sha256"]
-        source = raw.decode()
-        result[kind + "_original"] = source
-        for change in CHANGES[kind]:
-            assert source.count(change["before"]) == change.get("count", 1)
-            source = source.replace(change["before"], change["after"])
-        if kind == "entrypoint":
-            source = source.replace(
-                "{{ agent_sandbox_zcode_refresh_stall_seconds | int }}",
-                str(DEFAULTS["agent_sandbox_zcode_refresh_stall_seconds"]),
-            )
-        checked = subprocess.run(
-            ["bash", "-n"], check=False, input=source, text=True, capture_output=True,
-        )
-        assert checked.returncode == 0, checked.stderr
-        result[kind] = source
-    return result
-
-
-def bash(script, tmp_path, *, timeout=None, **values):
-    env = dict(os.environ, **values)
-    env.update(GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_SYSTEM="/dev/null")
-    return subprocess.run(
-        ["bash", "-euo", "pipefail", "-c", script],
-        check=False, cwd=tmp_path, env=env, text=True, capture_output=True, timeout=timeout,
-    )
+from agent_sandbox_job_execution_support import CHANGES, DEFAULTS, ROLE, bash, sources
 
 
 def test_default_and_mount_contract():
@@ -362,101 +319,3 @@ def test_role_configures_source_idempotently(sources, tmp_path, kind):
         assert result.returncode == 0, result.stdout + result.stderr
         assert f"changed={changed}" in result.stdout
         assert destination.read_text() == sources[kind]
-
-
-def _zcode_guard_source(sources, stall_window=None):
-    source = sources["entrypoint"]
-    if stall_window is not None:
-        source = source.replace(
-            f"export AGENT_ZCODE_REFRESH_STALL_SECONDS={DEFAULTS['agent_sandbox_zcode_refresh_stall_seconds']}",
-            f"export AGENT_ZCODE_REFRESH_STALL_SECONDS={stall_window}",
-        )
-    start = source.index("    export AGENT_ZCODE_REFRESH_STALL_SECONDS=")
-    end = source.index("\n    ;;", start)
-    return source[start:end]
-
-
-def _zcode_shim(tmp_path, body):
-    binary = tmp_path / "bin/zcode"
-    binary.parent.mkdir()
-    binary.write_text("#!/bin/sh\n" + body)
-    binary.chmod(0o755)
-    return binary.parent
-
-
-def test_zcode_healthy_not_due_refresh_sequence_succeeds(sources, tmp_path):
-    assert DEFAULTS["agent_sandbox_zcode_refresh_stall_seconds"] == 1500
-    assert "export AGENT_ZCODE_REFRESH_STALL_SECONDS=1500" in sources["entrypoint"]
-    path = _zcode_shim(
-        tmp_path,
-        """printf '%s\\n' \\
-'ZCode Built-in missing' \\
-'ZCode Built-in skipped (not-due)' \\
-'ZCode Built-in skipped (not-due)' \\
-'ZCode Built-in skipped (not-due)' \\
-'ZCode Built-in skipped (not-due)' \\
-'ZCode Built-in skipped (not-due)' \\
-'exact final answer'\nexit 0\n""",
-    )
-    script = (
-        "status=0\n"
-        + _zcode_guard_source(sources)
-        + '\nexit "$status"\n'
-    )
-    result = bash(
-        script, tmp_path, timeout=8, PATH=f"{path}:{os.environ['PATH']}", AGENT_PROMPT="fixture"
-    )
-
-    assert result.returncode == 0, result.stderr
-    assert result.stdout.count("ZCode Built-in skipped (not-due)") == 5
-    assert "exact final answer" in result.stdout
-    assert "agent-entrypoint: zcode printed only refresh skips" not in result.stderr
-
-
-def test_zcode_stalled_refresh_diagnostics_fail_after_window(sources, tmp_path):
-    path = _zcode_shim(
-        tmp_path,
-        """printf '%s\\n' 'ZCode Built-in missing'
-while :; do
-  printf '%s\\n' 'ZCode Built-in skipped (not-due)'
-  sleep 0.05
-done
-""",
-    )
-    script = (
-        "status=0\n"
-        + _zcode_guard_source(sources, stall_window=2)
-        + '\nexit "$status"\n'
-    )
-    result = bash(
-        script, tmp_path, timeout=8, PATH=f"{path}:{os.environ['PATH']}", AGENT_PROMPT="fixture"
-    )
-
-    assert result.returncode == 75
-    assert "agent-entrypoint: zcode printed only refresh skips for the stall window; failing the job." in result.stderr
-
-
-def test_zcode_real_output_resets_refresh_stall_timer(sources, tmp_path):
-    path = _zcode_shim(
-        tmp_path,
-        """printf '%s\\n' 'ZCode Built-in missing'
-sleep 1.8
-printf '%s\\n' 'real zcode output'
-sleep 1.4
-printf '%s\\n' 'final answer after progress'
-exit 0
-""",
-    )
-    script = (
-        "status=0\n"
-        + _zcode_guard_source(sources, stall_window=2)
-        + '\nexit "$status"\n'
-    )
-    result = bash(
-        script, tmp_path, timeout=8, PATH=f"{path}:{os.environ['PATH']}", AGENT_PROMPT="fixture"
-    )
-
-    assert result.returncode == 0, result.stderr
-    assert "real zcode output" in result.stdout
-    assert "final answer after progress" in result.stdout
-    assert "agent-entrypoint: zcode printed only refresh skips" not in result.stderr
