@@ -1,16 +1,18 @@
 {#-
  status_line(row, value, history, dashboard_base=''): one status-post line,
    <mark> <component> <label> <value><unit>[ <sparkline> <arrow>][ <base/d/uid|dashboard>]
- row keys: component, label, unit (optional suffix), green and yellow (optional
- thresholds), higher_is_better (default true), decimals (optional), sparkline,
- dashboard (optional Grafana dashboard uid).
+ row keys: component, label, unit (optional suffix), green (optional target),
+ higher_is_better (default true), decimals (optional), sparkline, dashboard
+ (optional Grafana dashboard uid).
  value is a number, a numeric string, or none when unmeasured. history is the
  Prometheus query_range values ([time, "value"] pairs) or plain numbers,
  oldest first; the caller's range read sets how many points are drawn.
 
- The mark always comes from the unrounded value. Higher is better: green at or
- above green, yellow at or above yellow, else red; lower is better mirrors it
- with "at or below". No thresholds: green when measured. Unmeasured: red.
+ The mark is a pair of circles graded by share of target, computed from the
+ unrounded value: value / green when higher is better, green / value when lower
+ is better (value 0 is at target). Bands by share: under 1% 🔴🔴, under 10% 🔴🟠,
+ under 25% 🟠🟠, under 50% 🟠🟡, under 75% 🟡🟡, under 100% 🟡🟢, 100% and up 🟢🟢.
+ No green threshold: 🟢🟢 when measured. Unmeasured: ⚫⚫.
  Without decimals, a whole value prints as a whole number, anything else with
  one decimal; decimals rounds the printed number only. A sparkline scales from
  its own minimum to its own maximum, except a row with unit '%', which scales
@@ -32,18 +34,18 @@
 {%- macro status_line(row, value, history, dashboard_base='') -%}
 {%- set name = ([row.component | default('')] + [row.label | default('')]) | reject('equalto', '') | join(' ') -%}
 {%- if value is none or value | string | length == 0 -%}
-🔴 {{ name }} unmeasured
+⚫⚫ {{ name }} unmeasured
 {%- else -%}
 {%- set number = value | float -%}
 {%- set decimals = row.decimals | default(none) -%}
-{%- if row.green is defined and row.yellow is defined -%}
-{%- if row.higher_is_better | default(true) -%}
-{%- set mark = '🟢' if number >= row.green | float else ('🟡' if number >= row.yellow | float else '🔴') -%}
+{#- scaled >= t * base exactly when the share is at least t percent, with no division. -#}
+{%- if row.green is not defined or row.green is none -%}
+{%- set mark = '🟢🟢' -%}
 {%- else -%}
-{%- set mark = '🟢' if number <= row.green | float else ('🟡' if number <= row.yellow | float else '🔴') -%}
-{%- endif -%}
-{%- else -%}
-{%- set mark = '🟢' -%}
+{%- set higher = row.higher_is_better | default(true) -%}
+{%- set scaled = (number * 100) if higher else ((row.green | float) * 100) -%}
+{%- set base = (row.green | float) if higher else number -%}
+{%- set mark = '🔴🔴' if scaled < base else '🔴🟠' if scaled < 10 * base else '🟠🟠' if scaled < 25 * base else '🟠🟡' if scaled < 50 * base else '🟡🟡' if scaled < 75 * base else '🟡🟢' if scaled < 100 * base else '🟢🟢' -%}
 {%- endif -%}
 {{ mark }} {{ name }} {{ status_number(number, decimals) }}{{ row.unit | default('') }}
 {%- if row.sparkline | default(false) and history | length > 1 -%}
