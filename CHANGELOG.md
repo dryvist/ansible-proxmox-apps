@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.125.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.124.1...v5.125.0) (2026-12-08)
+
+
+### Features
+
+* **status-post:** grade status-line marks on a seven-step scale by share of target ([#4432](https://github.com/dryvist/ansible-proxmox-apps/issues/4432)) ([63a1b43](https://github.com/dryvist/ansible-proxmox-apps/commit/63a1b4391d3c5327620724761600323044548e3a))
+
 ## [5.124.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.124.0...v5.124.1) (2026-12-08)
 
 
