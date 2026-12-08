@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PLAYBOOK = ROOT / "playbooks/pr-status-post.yml"
 TEMPLATE = ROOT / "playbooks/templates/pr-status-message.j2"
 
-GREEN, YELLOW, RED = "\U0001f7e2", "\U0001f7e1", "\U0001f534"
+GREEN, YELLOW, BLACK = "\U0001f7e2\U0001f7e2", "\U0001f7e1\U0001f7e2", "⚫⚫"
 
 TOKEN_MARKERS = (
     "pr_status_bao_token",
@@ -212,7 +212,7 @@ def test_the_message_is_all_green_when_every_figure_is_on_target():
     )
 
 
-def test_the_message_turns_yellow_at_thirty_five_open_pull_requests():
+def test_the_message_grades_thirty_five_open_pull_requests_yellow_green():
     text = _render({
         "pr_status_generated_utc": "2026-01-01 13:00 UTC",
         "pr_status_open_total": 35,
@@ -240,14 +240,14 @@ def test_the_message_reports_unmeasured_when_the_jobs_query_fails():
         "2026-01-01 14:00 UTC pull-request status\n"
         f"{GREEN} open pull requests: 12\n"
         f"{GREEN} merged in the last 24 h: 0\n"
-        f"{RED} Hermes cron runs, last hour: unmeasured"
+        f"{BLACK} Hermes cron runs, last hour: unmeasured"
     )
 
 
-def test_open_pull_requests_are_green_at_30_and_yellow_from_31():
+def test_open_pull_requests_grade_down_from_the_target_of_30():
     def mark(total):
         text = _render({"pr_status_generated_utc": "t", "pr_status_open_total": total, "pr_status_merged_total": 0,
                         "pr_status_jobs_measured": False})
-        return next(line for line in text.splitlines() if "open pull requests:" in line)[0]
+        return next(line for line in text.splitlines() if "open pull requests:" in line).split(" ", 1)[0]
 
-    assert [mark(total) for total in (30, 31, 40, 41)] == [GREEN, YELLOW, YELLOW, RED]
+    assert [mark(total) for total in (30, 31, 40, 41)] == [GREEN, YELLOW, YELLOW, "\U0001f7e1\U0001f7e1"]
