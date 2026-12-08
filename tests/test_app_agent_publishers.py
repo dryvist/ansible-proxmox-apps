@@ -27,22 +27,27 @@ def test_zammad_agent_write_identity_uses_its_generated_token_and_publisher():
         _task(bootstrap_tasks, "Validate the bootstrap secrets are present")["ansible.builtin.assert"]["that"]
     )
 
-    bots = {bot["name"]: bot for bot in _yaml("roles/zammad/defaults/main/03-service-bots.yml")["zammad_service_bots"]}
-    assert bots["agent-write"] == {
+    bot_defaults = _yaml("roles/zammad/defaults/main/03-service-bots.yml")
+    overrides = bot_defaults["zammad_service_bot_overrides"]
+    assert overrides["write"] == {
         "name": "agent-write",
         "email": "{{ zammad_agent_write_email }}",
         "firstname": "Service",
         "lastname": "Agent Write",
-        "token": "{{ zammad_agent_write_api_token }}",
-        "permissions": ["ticket.agent"],
-        "access": {"groups": "{{ zammad_agent_write_groups }}", "rights": ["create", "change", "read"]},
-        "publish": {
-            "enabled": "{{ zammad_agent_token_publish_openbao }}",
-            "mount": "agent-tier",
-            "path": "zammad-write",
-            "key": "ZAMMAD_AGENT_WRITE_TOKEN",
-        },
+        "groups": "{{ zammad_agent_write_groups }}",
+        "publish_enabled": "{{ zammad_agent_token_publish_openbao }}",
     }
+    assert overrides["clerk"] == {
+        "name": "zammad-clerk",
+        "email": "{{ zammad_clerk_email }}",
+        "firstname": "Zammad",
+        "lastname": "Clerk",
+        "groups": "{{ zammad_clerk_groups }}",
+        "token": "{{ zammad_clerk_api_token }}",
+        "publish_enabled": "{{ zammad_clerk_token_publish_openbao }}",
+    }
+    assert bot_defaults["zammad_service_bot_token_permissions"] == ["ticket.agent"]
+    assert bot_defaults["zammad_service_bot_group_rights"] == ["create", "change", "read"]
     assert "service_bots = JSON.parse(env!('ZAMMAD_SERVICE_BOTS'))" in ruby
     assert "agent_role_permission_names = %w[ticket.agent knowledge_base.editor]" in ruby
     assert "([admin] + bot_users.values).reject { |u| scoped_user_ids.include?(u.id) }.each do |u|" in ruby
@@ -97,7 +102,7 @@ def test_zammad_agent_write_identity_uses_its_generated_token_and_publisher():
         "knowledge_base.editor",
         "ticket.agent",
     ]
-    bot_rows = {"zammad_service_bots": list(bots.values())}
+    bot_rows = {"zammad_service_bots": [{"name": "agent-write", "permissions": ["ticket.agent"]}]}
     assert _render(expected_facts["zammad_agent_write_expected_token_permission_names"], bot_rows) == ["ticket.agent"]
     assert "zammad_agent_write_effective_role_permission_names ==" in str(
         _task(verification, "Assert exact Agent role permissions and svc-agent-write token scope")

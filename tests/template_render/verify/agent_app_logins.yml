@@ -42,6 +42,10 @@
          login_path: '', secret_field: zammad_agent_scout_api_token, token_field: ZAMMAD_AGENT_SCOUT_TOKEN}
       - {app: youtrack, agent: scout, caller: true, tier: youtrack-scout, credential: minted,
          login_path: '', secret_field: '', token_field: YOUTRACK_AGENT_SCOUT_TOKEN}
+    _fixture_logins_without_zammad_scout: >-
+      {{ (_fixture_logins | rejectattr('app', 'equalto', 'zammad') | list)
+         + (_fixture_logins | selectattr('app', 'equalto', 'zammad')
+            | rejectattr('agent', 'equalto', 'scout') | list) }}
     _fixture_tier_values:
       zammad_agent_write_api_token: fixture-agent-write
       zammad_agent_scout_api_token: fixture-scout
@@ -127,42 +131,82 @@
 
     - name: Render the Zammad bots with a registry caller
       ansible.builtin.set_fact:
-        _zammad_with: "{{ zammad_bots | to_json | from_json }}"
-        _zammad_logins: "{{ zammad_agent_tier_logins | map(attribute='tier') | list }}"
+        _zammad_with_scout: "{{ zammad_bots | to_json | from_json }}"
+        _zammad_logins_with_scout: "{{ zammad_agent_tier_logins | map(attribute='tier') | list }}"
         _zammad_groups: "{{ zammad_groups }}"
       vars:
         agent_callers_app_logins: "{{ _fixture_logins }}"
         zammad_agent_tier_secret_values: "{{ _fixture_tier_values }}"
 
-    - name: Render the Zammad bots with no registry loaded
+    - name: Render the Zammad bots without the caller's Zammad row
       ansible.builtin.set_fact:
-        _zammad_without: "{{ zammad_bots | to_json | from_json }}"
+        _zammad_without_scout: "{{ zammad_bots | to_json | from_json }}"
+        _zammad_logins_without_scout: "{{ zammad_agent_tier_logins | map(attribute='tier') | list }}"
       vars:
+        agent_callers_app_logins: "{{ _fixture_logins_without_zammad_scout }}"
         zammad_agent_tier_secret_values: "{{ _fixture_tier_values }}"
 
-    - name: The caller is a Zammad bot after every existing one, unchanged
+    - name: Removing the caller's Zammad row removes only its bot
+      vars:
+        _agent_write: "{{ _zammad_without_scout | selectattr('name', 'equalto', 'agent-write') | first }}"
+        _clerk: "{{ _zammad_without_scout | selectattr('name', 'equalto', 'zammad-clerk') | first }}"
+        _expected_agent_write:
+          name: agent-write
+          email: "{{ zammad_agent_write_email }}"
+          firstname: Service
+          lastname: Agent Write
+          token: fixture-agent-write
+          permissions: [ticket.agent]
+          access:
+            groups: "{{ zammad_agent_write_groups }}"
+            rights: [create, change, read]
+          publish:
+            enabled: "{{ zammad_agent_token_publish_openbao }}"
+            mount: agent-tier
+            path: zammad-write
+            key: ZAMMAD_AGENT_WRITE_TOKEN
+        _expected_clerk:
+          name: zammad-clerk
+          email: "{{ zammad_clerk_email }}"
+          firstname: Zammad
+          lastname: Clerk
+          token: fixture-clerk
+          permissions: [ticket.agent]
+          access:
+            groups: "{{ zammad_clerk_groups }}"
+            rights: [create, change, read]
+          publish:
+            enabled: "{{ zammad_clerk_token_publish_openbao }}"
+            mount: agent-tier
+            path: zammad-clerk
+            key: ZAMMAD_CLERK_TOKEN
       ansible.builtin.assert:
         quiet: true
         that:
-          - _zammad_with[:-1] == _zammad_without
+          - _zammad_with_scout[:-1] == _zammad_without_scout
+          - _zammad_with_scout | length == _zammad_without_scout | length + 1
+          - _zammad_with_scout[-1].name == 'zammad-scout'
+          - _zammad_without_scout | selectattr('name', 'equalto', 'zammad-scout') | list | length == 0
           - >-
-            _zammad_without | map(attribute='name') | list
+            _zammad_without_scout | map(attribute='name') | list
             == ['hermes', 'ai', 'splunk', 'ntfy', 'cribl', 'agent-write', 'zammad-triage', 'zammad-clerk']
           - >-
-            _zammad_without | map(attribute='email') | list
+            _zammad_without_scout | map(attribute='email') | list
             == ['hermes@test.example', 'ai@test.example', 'splunk@test.example', 'ntfy@test.example',
                 'cribl@test.example', 'svc-agent-write@test.example', 'svc-zammad-triage@test.example',
                 'svc-zammad-clerk@test.example']
-          - (_zammad_without | selectattr('name', 'equalto', 'agent-write') | first).token == 'fixture-agent-write'
+          - _agent_write == _expected_agent_write
+          - _clerk == _expected_clerk
           # Only store-generated logins are read from a tier leaf; the minted clerk keeps its own source.
-          - _zammad_logins == ['zammad-write', 'zammad-scout']
+          - _zammad_logins_with_scout == ['zammad-write', 'zammad-scout']
+          - _zammad_logins_without_scout == ['zammad-write']
         fail_msg: >-
-          Adding a registry caller changed or dropped an existing Zammad bot, or the
-          caller is not the one added row: {{ _zammad_with | map(attribute='name') | list }}.
+          Removing a registry caller row changed an existing Zammad bot, or its bot was not
+          removed: {{ _zammad_without_scout | map(attribute='name') | list }}.
 
     - name: The caller's Zammad bot writes every group with ticket.agent only and publishes per its row
       vars:
-        _scout: "{{ _zammad_with[-1] }}"
+        _scout: "{{ _zammad_with_scout[-1] }}"
       ansible.builtin.assert:
         quiet: true
         that:

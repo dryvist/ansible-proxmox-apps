@@ -91,16 +91,18 @@ def test_vikunja_shared_leaf_publishes_only_interactive_url_and_tokens():
 
 
 def _zammad_bots() -> dict:
-    return {bot["name"]: bot for bot in _defaults("zammad")["zammad_service_bots"]}
+    defaults = _defaults("zammad")
+    rows = defaults["zammad_service_bots_before_agent_write"] + defaults["zammad_service_bots_after_agent_write"]
+    return {bot["name"]: bot for bot in rows}
 
 
 def test_zammad_agent_write_defaults_and_exact_access_are_single_sourced():
     defaults = _defaults("zammad")
     assert defaults["zammad_agent_write_groups"] == ["{{ zammad_groups[0] }}"]
-    assert _zammad_bots()["agent-write"]["access"] == {
-        "groups": "{{ zammad_agent_write_groups }}",
-        "rights": ["create", "change", "read"],
-    }
+    override = defaults["zammad_service_bot_overrides"]["write"]
+    assert override["groups"] == "{{ zammad_agent_write_groups }}"
+    assert defaults["zammad_service_bot_group_rights"] == ["create", "change", "read"]
+    assert override["publish_enabled"] == "{{ zammad_agent_token_publish_openbao }}"
     bootstrap = (ROOT / "roles/zammad/files/zammad_bootstrap/20-groups-and-tokens.rb").read_text()
     assert "scoped_bots = service_bots.select { |bot| bot['access'] }" in bootstrap
     assert "reject { |u| scoped_user_ids.include?(u.id) }" in bootstrap
@@ -112,13 +114,9 @@ def test_zammad_agent_write_defaults_and_exact_access_are_single_sourced():
 
 def test_zammad_clerk_token_publishes_to_private_tier_leaf():
     defaults = _defaults("zammad")
-    assert _zammad_bots()["zammad-clerk"]["publish"] == {
-        "enabled": "{{ zammad_clerk_token_publish_openbao }}",
-        "mount": "agent-tier",
-        "path": "zammad-clerk",
-        "key": "ZAMMAD_CLERK_TOKEN",
-    }
-    assert _zammad_bots()["zammad-clerk"]["token"] == "{{ zammad_clerk_api_token }}"
+    override = defaults["zammad_service_bot_overrides"]["clerk"]
+    assert override["publish_enabled"] == "{{ zammad_clerk_token_publish_openbao }}"
+    assert override["token"] == "{{ zammad_clerk_api_token }}"
     assert defaults["zammad_clerk_token_publish_openbao"] is False
 
 
@@ -158,6 +156,7 @@ def test_every_token_or_password_variable_in_app_tasks_is_no_log():
 
 def test_zammad_tracker_agents_get_their_own_users_tokens_and_exact_group_access():
     defaults = _defaults("zammad")
+    overrides = defaults["zammad_service_bot_overrides"]
     assert defaults["zammad_clerk_groups"] == ["{{ zammad_groups[0] }}", "Acceptance"]
     assert "Acceptance" in defaults["zammad_groups"]
     assert "Acceptance" not in defaults["zammad_agent_write_groups"]
@@ -165,10 +164,8 @@ def test_zammad_tracker_agents_get_their_own_users_tokens_and_exact_group_access
     assert defaults["zammad_clerk_api_token"] == "{{ lookup('env', 'ZAMMAD_CLERK_API_TOKEN') }}"
     bots = _zammad_bots()
     assert (bots["zammad-triage"]["firstname"], bots["zammad-triage"]["lastname"]) == ("Zammad", "Triage")
-    assert (bots["zammad-clerk"]["firstname"], bots["zammad-clerk"]["lastname"]) == ("Zammad", "Clerk")
+    assert (overrides["clerk"]["firstname"], overrides["clerk"]["lastname"]) == ("Zammad", "Clerk")
     assert bots["zammad-triage"]["access"] == {"groups": "{{ zammad_groups }}", "rights": ["read"]}
-    assert bots["zammad-clerk"]["access"] == {
-        "groups": "{{ zammad_clerk_groups }}",
-        "rights": ["create", "change", "read"],
-    }
-    assert bots["zammad-triage"]["permissions"] == bots["zammad-clerk"]["permissions"] == ["ticket.agent"]
+    assert overrides["clerk"]["groups"] == "{{ zammad_clerk_groups }}"
+    assert defaults["zammad_service_bot_group_rights"] == ["create", "change", "read"]
+    assert bots["zammad-triage"]["permissions"] == defaults["zammad_service_bot_token_permissions"] == ["ticket.agent"]

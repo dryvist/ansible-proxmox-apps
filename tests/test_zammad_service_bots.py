@@ -36,19 +36,46 @@ CALLER = {
     "access": {"groups": GROUPS, "rights": ["create", "change", "read"]},
     "publish": {"enabled": True, "mount": "agent-tier", "path": "zammad-scout", "key": "ZAMMAD_AGENT_SCOUT_TOKEN"},
 }
-
-
 def _role_bots() -> list[dict]:
-    """The role's own rows, with fixture emails and tokens and resolved group lists."""
-    rows = _yaml("roles/zammad/defaults/main/03-service-bots.yml")["zammad_service_bots"]
+    """The role's static rows and registry-backed service bots with fixture values."""
+    defaults = _yaml("roles/zammad/defaults/main/03-service-bots.yml")
+    before = defaults["zammad_service_bots_before_agent_write"]
+    after = defaults["zammad_service_bots_after_agent_write"]
     bots = []
-    for row in rows:
-        bot = {key: value for key, value in row.items() if key != "publish"}
-        bot["email"] = f"{row['name']}@example.test"
-        bot["token"] = f"fixture-secret-{row['name']}"
-        if "access" in row:
-            bot["access"] = {"groups": GROUP_LISTS[row["access"]["groups"]], "rights": row["access"]["rights"]}
-        bots.append(bot)
+
+    def resolve_static_rows(rows):
+        for row in rows:
+            bot = {key: value for key, value in row.items() if key != "publish"}
+            bot["email"] = f"{row['name']}@example.test"
+            bot["token"] = f"fixture-secret-{row['name']}"
+            if "access" in row:
+                bot["access"] = {"groups": GROUP_LISTS[row["access"]["groups"]], "rights": row["access"]["rights"]}
+            bots.append(bot)
+
+    resolve_static_rows(before)
+    bots.append(
+        {
+            "name": "agent-write",
+            "email": "svc-agent-write@example.test",
+            "firstname": "Service",
+            "lastname": "Agent Write",
+            "token": "fixture-secret-agent-write",
+            "permissions": ["ticket.agent"],
+            "access": {"groups": GROUP_LISTS["{{ zammad_agent_write_groups }}"], "rights": WRITE},
+        }
+    )
+    resolve_static_rows(after)
+    bots.append(
+        {
+            "name": "zammad-clerk",
+            "email": "svc-zammad-clerk@example.test",
+            "firstname": "Zammad",
+            "lastname": "Clerk",
+            "token": "fixture-secret-zammad-clerk",
+            "permissions": ["ticket.agent"],
+            "access": {"groups": GROUP_LISTS["{{ zammad_clerk_groups }}"], "rights": WRITE},
+        }
+    )
     return bots
 
 
@@ -86,6 +113,8 @@ def _run(tmp_path, bots: list[dict]) -> dict:
 def test_existing_bots_keep_their_users_access_and_tokens(tmp_path):
     state = _run(tmp_path, _role_bots())
     users = {user["email"].split("@")[0]: user for user in state["users"]}
+    users["agent-write"] = users["svc-agent-write"]
+    users["zammad-clerk"] = users["svc-zammad-clerk"]
     tokens = {token["name"]: token for token in state["tokens"]}
     full = {group: ["full"] for group in GROUPS}
 
@@ -104,7 +133,8 @@ def test_existing_bots_keep_their_users_access_and_tokens(tmp_path):
     assert users["zammad-triage"]["name"] == ["Zammad", "Triage"]
 
     for name, token in tokens.items():
-        assert token["owner"] == f"{name}@example.test"
+        owner = {"agent-write": "svc-agent-write", "zammad-clerk": "svc-zammad-clerk"}.get(name, name)
+        assert token["owner"] == f"{owner}@example.test"
         assert token["token"] == f"fixture-secret-{name}"
         assert token["persistent"] is True
         scopes = ["ticket.agent", "knowledge_base.editor"] if name in ("hermes", "ai") else ["ticket.agent"]

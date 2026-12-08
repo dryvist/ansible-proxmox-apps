@@ -14,7 +14,7 @@
 #   access       exact group rights, {groups, rights}; without it the user gets
 #                full access to every incident group
 #   publish      where the token goes: enabled, mount, path, key, url_key (API URL)
-zammad_service_bots:
+zammad_service_bots_before_agent_write:
   # The autonomous Hermes agent; its token is also the shared MCP connection.
   - name: hermes
     email: "{{ zammad_hermes_email }}"
@@ -65,21 +65,8 @@ zammad_service_bots:
     customer: true
     token: "{{ zammad_cribl_api_token }}"
     permissions: [ticket.agent]
-  # The LiteLLM write-tier caller: only its declared groups and ticket actions.
-  - name: agent-write
-    email: "{{ zammad_agent_write_email }}"
-    firstname: Service
-    lastname: Agent Write
-    token: "{{ zammad_agent_write_api_token }}"
-    permissions: [ticket.agent]
-    access:
-      groups: "{{ zammad_agent_write_groups }}"
-      rights: [create, change, read]
-    publish:
-      enabled: "{{ zammad_agent_token_publish_openbao }}"
-      mount: agent-tier
-      path: zammad-write
-      key: ZAMMAD_AGENT_WRITE_TOKEN
+
+zammad_service_bots_after_agent_write:
   # Reads every incident group and writes none.
   - name: zammad-triage
     email: "{{ zammad_triage_email }}"
@@ -90,20 +77,65 @@ zammad_service_bots:
     access:
       groups: "{{ zammad_groups }}"
       rights: [read]
-  - name: zammad-clerk
+
+# The registry supplies the tier, credential source, and token publish key.
+# These row-keyed values retain Zammad identity and access settings that its
+# login contract does not carry. The minted clerk token still uses its existing
+# environment-backed value; generated tokens come from the row's secret_field.
+zammad_service_bot_overrides:
+  write:
+    name: agent-write
+    email: "{{ zammad_agent_write_email }}"
+    firstname: Service
+    lastname: Agent Write
+    groups: "{{ zammad_agent_write_groups }}"
+    publish_enabled: "{{ zammad_agent_token_publish_openbao }}"
+  clerk:
+    name: zammad-clerk
     email: "{{ zammad_clerk_email }}"
     firstname: Zammad
     lastname: Clerk
+    groups: "{{ zammad_clerk_groups }}"
     token: "{{ zammad_clerk_api_token }}"
-    permissions: [ticket.agent]
-    access:
-      groups: "{{ zammad_clerk_groups }}"
-      rights: [create, change, read]
-    publish:
-      enabled: "{{ zammad_clerk_token_publish_openbao }}"
-      mount: agent-tier
-      path: zammad-clerk
-      key: ZAMMAD_CLERK_TOKEN
+    publish_enabled: "{{ zammad_clerk_token_publish_openbao }}"
+
+zammad_service_bot_token_permissions: [ticket.agent]
+zammad_service_bot_group_rights: [create, change, read]
+
+zammad_registry_service_bots: >-
+  {%- set _bots = [] -%}
+  {%- for _login in agent_callers_app_logins | default([])
+        if _login.app == 'zammad' and _login.agent in zammad_service_bot_overrides -%}
+  {%- set _override = zammad_service_bot_overrides[_login.agent] -%}
+  {%- set _token = ((zammad_agent_tier_secret_values | default({}, true))
+        .get(_login.secret_field, '') if _login.credential == 'generated'
+        else _override.token) -%}
+  {%- set _discard = _bots.append({
+        'name': _override.name,
+        'email': _override.email,
+        'firstname': _override.firstname,
+        'lastname': _override.lastname,
+        'token': _token,
+        'permissions': zammad_service_bot_token_permissions,
+        'access': {
+          'groups': _override.groups,
+          'rights': zammad_service_bot_group_rights,
+        },
+        'publish': {
+          'enabled': _override.publish_enabled,
+          'mount': 'agent-tier',
+          'path': _login.tier,
+          'key': _login.token_field,
+        },
+      }) -%}
+  {%- endfor -%}
+  {{ _bots }}
+
+zammad_service_bots: >-
+  {{ zammad_service_bots_before_agent_write
+     + (zammad_registry_service_bots | selectattr('name', 'equalto', 'agent-write') | list)
+     + zammad_service_bots_after_agent_write
+     + (zammad_registry_service_bots | selectattr('name', 'equalto', 'zammad-clerk') | list) }}
 
 # The registry's zammad logins whose token the store generates on an agent-tier
 # leaf (agent_callers_app_logins from dryvist.homelab.agent_callers). The role reads
