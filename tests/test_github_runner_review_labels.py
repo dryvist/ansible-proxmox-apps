@@ -55,7 +55,7 @@ def test_enterprise_registration_requires_an_enterprise_token_path():
     assert configured_path is True
 
 
-def test_openbao_agent_selects_enterprise_token_path_and_preserves_default_path():
+def test_openbao_agent_separates_static_and_arc_enterprise_tokens():
     variables = {**DEFAULTS, "ansible_managed": "test fixture",
                  "github_runner_bao_addr": "https://bao.example.invalid",
                  "github_runner_approle_dir": "/etc/github-runner/approle",
@@ -63,15 +63,33 @@ def test_openbao_agent_selects_enterprise_token_path_and_preserves_default_path(
                  "github_runner_token_env_file": "/etc/github-runner/access-token.env",
                  "github_runner_kv_mount": "secret",
                  "github_runner_e2e_env_file": "/etc/github-runner/e2e.env"}
-    default_rendered = _render(AGENT, variables)
-    enterprise_rendered = _render(
-        AGENT, {**variables, "github_runner_enterprise_name": "example-enterprise",
-                "github_runner_enterprise_token_path": "example/enterprise-token",
-                "github_runner_enterprise_token_field": "EXAMPLE_FIELD"})
-    assert 'secret \\"example/org-token\\"' in default_rendered
-    assert 'secret \\"example/enterprise-token\\"' in enterprise_rendered
-    assert "{{ .Data.data.EXAMPLE_FIELD }}" in enterprise_rendered
-    assert "{{ .Data.token }}" in default_rendered
+    arc_variables = {**variables,
+                     "github_runner_enterprise_name": "",
+                     "github_runner_enterprise_token_path": "example/enterprise-token",
+                     "github_runner_enterprise_token_field": "EXAMPLE_FIELD",
+                     "github_runner_arc_enabled": True,
+                     "github_runner_arc_enterprise_name": "example-enterprise"}
+    arc_rendered = _render(AGENT, arc_variables)
+    token_templates = [block for block in arc_rendered.split("template {")[1:]
+                      if "ACCESS_TOKEN=" in block]
+    static_template = next(block for block in token_templates
+                           if 'destination          = "/etc/github-runner/access-token.env"' in block)
+    arc_template = next(block for block in token_templates
+                        if 'destination          = "/etc/github-runner/arc-access-token.env"' in block)
+    assert len(token_templates) == 2
+    assert 'secret \\"example/org-token\\"' in static_template
+    assert "{{ .Data.token }}" in static_template
+    assert 'secret \\"example/enterprise-token\\"' in arc_template
+    assert "{{ .Data.data.EXAMPLE_FIELD }}" in arc_template
+
+    disabled_rendered = _render(
+        AGENT, {**arc_variables, "github_runner_arc_enabled": False})
+    disabled_token_templates = [block for block in disabled_rendered.split("template {")[1:]
+                                if "ACCESS_TOKEN=" in block]
+    assert len(disabled_token_templates) == 1
+    assert 'secret \\"example/org-token\\"' in disabled_token_templates[0]
+    assert "/etc/github-runner/arc-access-token.env" not in disabled_rendered
+    assert 'secret \\"example/enterprise-token\\"' not in disabled_rendered
 
 
 def test_review_slots_register_review_without_default_labels_or_self_hosted():

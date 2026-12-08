@@ -49,10 +49,29 @@
 # Email masking stays: that is PII with no diagnostic value here.
 functions:
   # Raw session files are not structured telemetry; OTLP uses a separate pipeline.
+  # Extra input ids come from cribl_stream_ai_splunk_drop_inputs.
   - id: drop
-    filter: "__inputId.includes('in_ai_claude_code')"
+    filter: "__inputId.includes('in_ai_claude_code'){% for input_id in cribl_stream_ai_splunk_drop_inputs | default([]) %} || __inputId.includes('{{ input_id }}'){% endfor %}"
     disabled: false
     conf: {}
+{% if cribl_stream_langfuse_app_suppress_enabled | default(false) | bool %}
+  # Temporary volume guard for the Langfuse container log input: one event per
+  # repeating message key per 30 s; Suppress adds suppressCount to the next
+  # event it passes. Digits and hex ids are normalized out of the key so a
+  # repeating message with changing ids or timestamps shares one key.
+  - id: suppress
+    filter: "__inputId.includes('in_ai_langfuse_docker')"
+    disabled: false
+    conf:
+      keyExpr: >-
+        String(_raw).replace(/[0-9a-fA-F]{8,}/g, '').replace(/\d+/g, 'N').slice(0, 200)
+      allow: 1
+      suppressPeriodSec: 30
+      dropEventsMode: true
+      maxCacheSize: 50000
+      cacheIdleTimeoutPeriods: 2
+      numEventsIdleTimeoutTrigger: 10000
+{% endif %}
   - id: eval
     filter: "true"
     disabled: false
@@ -90,6 +109,38 @@ functions:
           value: >-
             Date.parse((String(_raw).match(/openbao-audit: \{"time":"([^"]+)"/) || [])[1]) / 1000
             || _time
+  # Agent session events carry opaque encrypted reasoning blobs (base64,
+  # often tens of KB each). They cannot be read in Splunk, so this leg keeps
+  # a marker in their place; the ClickHouse connection on the same input
+  # keeps the complete raw event.
+{% if cribl_stream_ai_splunk_omit_rules | default([]) | length > 0 %}
+  - id: mask
+    filter: "true"
+    disabled: false
+    conf:
+      rules:
+{% for rule in cribl_stream_ai_splunk_omit_rules %}
+        - matchRegex: '{{ rule.matchRegex }}'
+          replaceExpr: {{ rule.replaceExpr | to_json }}
+{% endfor %}
+      fields:
+        - _raw
+{% endif %}
+  # Codex session events keep a 240-character prefix of each long free-text
+  # value on the Splunk leg; the ClickHouse connection keeps the full event.
+{% if cribl_stream_codex_session_splunk_trim_enabled | default(false) | bool %}
+  - id: mask
+    filter: "__inputId.includes('in_ai_codex_cli')"
+    disabled: false
+    conf:
+      rules:
+{% for rule in cribl_stream_codex_session_splunk_trim_rules | default([]) %}
+        - matchRegex: '{{ rule.matchRegex }}'
+          replaceExpr: {{ rule.replaceExpr | to_json }}
+{% endfor %}
+      fields:
+        - _raw
+{% endif %}
   - id: mask
     filter: "true"
     disabled: false

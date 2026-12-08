@@ -16,14 +16,22 @@
 
   vars:
     keepalived_manage_services: false
-    tofu_data:
-      ingress_vip: "192.168.5.2"
-      ingress_hosts:
-        - "192.168.5.101"
-        - "192.168.5.107"
-      constants:
-        ingress_ports:
-          keepalived_vrid: 51
+    tofu_data: >-
+      {{ {
+           'ingress_vip': '192.168.5.2',
+           'ingress_hosts': ['192.168.5.101', '192.168.5.107'],
+           'constants': {'ingress_ports': {'keepalived_vrid': 51}},
+           'ingress_vips_by_vlan': {
+             'vlan5': '192.168.5.2',
+             'vlan20': '192.0.2.2'
+           },
+           'ingress_legs': {
+             'vlan20': {
+               groups['all'][0]: {'address': '192.0.2.101', 'interface': 'eth1'},
+               groups['all'][1]: {'address': '192.0.2.107', 'interface': 'eth1'}
+             }
+           }
+         } }}
 
   tasks:
     # import_role exposes the role's defaults (derived vars) to the assertions.
@@ -78,3 +86,64 @@
         fail_msg: "rendered keepalived.conf missing VIP/vrid/peer on {{ inventory_hostname }}"
       vars:
         rendered: "{{ keepalived_rendered.content | b64decode }}"
+
+    - name: Render the captured baseline with empty optional VLAN data
+      ansible.builtin.template:
+        src: "{{ playbook_dir }}/../../tests/keepalived/empty_ingress_baseline.conf.j2"
+        dest: /tmp/keepalived-empty-baseline.conf
+        mode: "0600"
+      vars:
+        tofu_data:
+          ingress_vip: "192.168.5.2"
+          ingress_hosts: ["192.168.5.101", "192.168.5.107"]
+          constants:
+            ingress_ports:
+              keepalived_vrid: 51
+        keepalived_vlan_instances: []
+
+    - name: Render the current template with empty optional VLAN data
+      ansible.builtin.template:
+        src: "{{ playbook_dir }}/../../roles/keepalived/templates/keepalived.conf.j2"
+        dest: /tmp/keepalived-current-empty.conf
+        mode: "0600"
+      vars:
+        tofu_data:
+          ingress_vip: "192.168.5.2"
+          ingress_hosts: ["192.168.5.101", "192.168.5.107"]
+          constants:
+            ingress_ports:
+              keepalived_vrid: 51
+        keepalived_vlan_instances: []
+
+    - name: Read the baseline and empty-data renders
+      ansible.builtin.slurp:
+        src: "{{ item }}"
+      loop:
+        - /tmp/keepalived-empty-baseline.conf
+        - /tmp/keepalived-current-empty.conf
+      register: keepalived_empty_renders
+
+    - name: Assert empty VLAN data renders byte-identically to the captured baseline
+      ansible.builtin.assert:
+        that:
+          - keepalived_empty_renders.results[0].content == keepalived_empty_renders.results[1].content
+        fail_msg: >-
+          Empty per-VLAN inventory changed the existing keepalived render.
+
+    - name: Assert the second VLAN instance uses its interface, distinct id, and peer
+      ansible.builtin.assert:
+        that:
+          - rendered | regex_findall('(?m)^vrrp_instance ') | length == 2
+          - "'vrrp_instance ingress_vlan20 {' in rendered"
+          - "'interface eth1' in vlan_instance"
+          - "'virtual_router_id 100' in vlan_instance"
+          - "'virtual_router_id 51' not in vlan_instance"
+          - >-
+            ('192.0.2.107' in vlan_instance) if container_ip == '192.168.5.101'
+            else ('192.0.2.101' in vlan_instance)
+        fail_msg: >-
+          The per-VLAN instance did not render the expected interface, id, and
+          opposite-host peer on {{ inventory_hostname }}.
+      vars:
+        rendered: "{{ keepalived_rendered.content | b64decode }}"
+        vlan_instance: "{{ rendered.split('vrrp_instance ingress_vlan20', 1)[-1] }}"

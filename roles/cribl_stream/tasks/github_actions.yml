@@ -80,78 +80,49 @@
     daemon_reload: true
   when: not ansible_check_mode or cribl_stream_github_actions_agent_unit_file.stat.exists
 
-- name: Ensure each generated owner collector directory exists
+- name: Find legacy GitHub Actions collector directories
+  ansible.builtin.find:
+    paths: "{{ cribl_stream_install_dir }}/local/cribl/collectors"
+    patterns: "github_actions_*"
+    file_type: directory
+  register: cribl_stream_github_actions_legacy_dirs
+
+- name: Remove legacy GitHub Actions collector directories
   ansible.builtin.file:
-    path: >-
-      {{ cribl_stream_install_dir ~ '/local/cribl/collectors/github_actions_'
-         ~ (item | lower | regex_replace('[^a-z0-9_]', '_')) }}
-    state: directory
-    owner: "{{ cribl_stream_user }}"
-    group: "{{ cribl_stream_group }}"
-    mode: "0755"
-  loop: "{{ cribl_stream_github_actions_owners }}"
+    path: "{{ item.path }}"
+    state: absent
+  loop: "{{ cribl_stream_github_actions_legacy_dirs.files }}"
   loop_control:
-    label: "{{ item }}"
-
-- name: Ensure the runner collector directory exists
-  ansible.builtin.file:
-    path: "{{ cribl_stream_install_dir }}/local/cribl/collectors/github_actions_runners"
-    state: directory
-    owner: "{{ cribl_stream_user }}"
-    group: "{{ cribl_stream_group }}"
-    mode: "0755"
-
-- name: Deploy one GitHub Actions GraphQL collector per owner
-  ansible.builtin.template:
-    src: collectors/github_actions/collector.yml.j2
-    dest: >-
-      {{ cribl_stream_install_dir ~ '/local/cribl/collectors/github_actions_'
-         ~ (cribl_stream_github_actions_owner | lower | regex_replace('[^a-z0-9_]', '_'))
-         ~ '/collector.yml' }}
-    owner: "{{ cribl_stream_user }}"
-    group: "{{ cribl_stream_group }}"
-    mode: "0644"
-  loop: "{{ cribl_stream_github_actions_owners }}"
-  loop_control:
-    loop_var: cribl_stream_github_actions_owner
-    label: "{{ cribl_stream_github_actions_owner }}"
+    label: "{{ item.path | basename }}"
   notify: Restart cribl stream
 
-- name: Deploy the self-hosted runner REST collector
-  ansible.builtin.template:
-    src: collectors/github_actions/runners-collector.yml.j2
-    dest: "{{ cribl_stream_install_dir }}/local/cribl/collectors/github_actions_runners/collector.yml"
+- name: Read existing Cribl collection jobs for GitHub Actions
+  ansible.builtin.slurp:
+    src: "{{ cribl_stream_install_dir }}/local/cribl/jobs.yml"
+  register: cribl_stream_github_actions_jobs_live
+  # A missing jobs.yml is a first run; any other read error must stop the play
+  # so the copy below never overwrites jobs it could not read.
+  failed_when: >-
+    cribl_stream_github_actions_jobs_live.failed | default(false)
+    and 'not found' not in (cribl_stream_github_actions_jobs_live.msg | default(''))
+  no_log: true
+
+- name: Merge GitHub Actions jobs into the shared Cribl jobs file
+  ansible.builtin.set_fact:
+    cribl_stream_github_actions_jobs_merged: >-
+      {{ (cribl_stream_github_actions_jobs_live.content | default('') | b64decode
+          | from_yaml | default({}, true))
+         | combine((lookup('ansible.builtin.template',
+                          cribl_stream_role_dir ~ '/templates/jobs/github_actions.yml.j2')
+                   | from_yaml)) }}
+  no_log: true
+
+- name: Deploy the merged GitHub Actions collection jobs
+  ansible.builtin.copy:
+    content: "{{ cribl_stream_github_actions_jobs_merged | to_nice_yaml }}"
+    dest: "{{ cribl_stream_install_dir }}/local/cribl/jobs.yml"
     owner: "{{ cribl_stream_user }}"
     group: "{{ cribl_stream_group }}"
     mode: "0644"
   notify: Restart cribl stream
-
-- name: Deploy one GitHub Actions schedule per owner collector
-  ansible.builtin.template:
-    src: collectors/github_actions/schedule.yml.j2
-    dest: >-
-      {{ cribl_stream_install_dir ~ '/local/cribl/collectors/github_actions_'
-         ~ (cribl_stream_github_actions_owner | lower | regex_replace('[^a-z0-9_]', '_'))
-         ~ '/schedule.yml' }}
-    owner: "{{ cribl_stream_user }}"
-    group: "{{ cribl_stream_group }}"
-    mode: "0644"
-  vars:
-    cribl_stream_github_actions_collector_id: >-
-      github_actions_{{ cribl_stream_github_actions_owner | lower | regex_replace('[^a-z0-9_]', '_') }}
-  loop: "{{ cribl_stream_github_actions_owners }}"
-  loop_control:
-    loop_var: cribl_stream_github_actions_owner
-    label: "{{ cribl_stream_github_actions_owner }}"
-  notify: Restart cribl stream
-
-- name: Deploy the self-hosted runner schedule
-  ansible.builtin.template:
-    src: collectors/github_actions/schedule.yml.j2
-    dest: "{{ cribl_stream_install_dir }}/local/cribl/collectors/github_actions_runners/schedule.yml"
-    owner: "{{ cribl_stream_user }}"
-    group: "{{ cribl_stream_group }}"
-    mode: "0644"
-  vars:
-    cribl_stream_github_actions_collector_id: github_actions_runners
-  notify: Restart cribl stream
+  no_log: true

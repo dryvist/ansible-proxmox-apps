@@ -1,0 +1,175 @@
+---
+# Split Horizon is installed per DNS server, like Log Exporter. The APP record
+# is written only on the primary child zone after its A record has been removed.
+
+- name: List installed DNS apps for Split Horizon
+  delegate_to: localhost
+  ansible.builtin.uri:
+    url: "{{ technitium_dns_api_url }}/api/apps/list?token={{ technitium_dns_api_token }}"
+    method: GET
+    return_content: true
+    timeout: "{{ technitium_dns_api_timeout }}"
+  register: technitium_dns_split_horizon_apps
+  check_mode: false
+  changed_when: false
+  failed_when: >-
+    technitium_dns_split_horizon_apps.failed or
+    technitium_dns_split_horizon_apps.json is not defined or
+    technitium_dns_split_horizon_apps.json.status != "ok"
+  no_log: true
+
+- name: Determine whether the Split Horizon app is already installed
+  ansible.builtin.set_fact:
+    technitium_dns_split_horizon_app_installed: >-
+      {{ technitium_dns_split_horizon_app_name in
+         (technitium_dns_split_horizon_apps.json.response.apps | default([])
+          | map(attribute='name') | list) }}
+
+- name: Install the Split Horizon app from the internal object-storage mirror
+  delegate_to: localhost
+  ansible.builtin.uri:
+    url: >-
+      {{ technitium_dns_api_url }}/api/apps/downloadAndInstall?token={{
+      technitium_dns_api_token }}&name={{
+      technitium_dns_split_horizon_app_name | urlencode }}&url={{
+      technitium_dns_split_horizon_app_url | urlencode }}
+    method: GET
+    return_content: true
+    timeout: "{{ technitium_dns_api_timeout }}"
+  register: technitium_dns_split_horizon_install
+  changed_when: technitium_dns_split_horizon_install.json.status == "ok"
+  failed_when: >-
+    technitium_dns_split_horizon_install.failed or
+    technitium_dns_split_horizon_install.json is not defined or
+    technitium_dns_split_horizon_install.json.status != "ok"
+  when:
+    - not ansible_check_mode
+    - not technitium_dns_split_horizon_app_installed
+  no_log: true
+
+- name: Initialize Split Horizon record data with the current ingress target
+  ansible.builtin.set_fact:
+    technitium_dns_split_horizon_record_data:
+      private:
+        - "{{ technitium_dns_ingress_target_ip }}"
+      public:
+        - "{{ technitium_dns_ingress_target_ip }}"
+  no_log: true
+
+- name: Require a published subnet for every ingress VLAN
+  ansible.builtin.assert:
+    quiet: true
+    that:
+      - (tofu_data.ingress_vips_by_vlan | default({})).keys()
+        | difference((tofu_data.vlan_cidrs | default({})).keys()) | length == 0
+    fail_msg: >-
+      Every VLAN in ingress_vips_by_vlan needs its subnet in the inventory's
+      vlan_cidrs (tofu-proxmox inventory_published_vlans). Missing:
+      {{ (tofu_data.ingress_vips_by_vlan | default({})).keys()
+         | difference((tofu_data.vlan_cidrs | default({})).keys()) | join(', ') }}
+
+- name: Add each ingress VLAN CIDR and VIP to Split Horizon record data
+  ansible.builtin.set_fact:
+    technitium_dns_split_horizon_record_data: >-
+      {{ technitium_dns_split_horizon_record_data | combine({
+           tofu_data.vlan_cidrs[item.key]: [item.value]
+         }) }}
+  loop: >-
+    {{ (tofu_data.ingress_vips_by_vlan | default({}) | dict2items)
+       | sort(attribute='key') }}
+  loop_control:
+    label: "{{ item.key }}"
+  no_log: true
+
+- name: Read existing Split Horizon name records
+  delegate_to: localhost
+  ansible.builtin.uri:
+    url: >-
+      {{ technitium_dns_api_url }}/api/zones/records/get?token={{
+      technitium_dns_api_token }}&domain={{
+      (item ~ '.' ~ technitium_dns_ingress_domain) | urlencode }}&zone={{
+      technitium_dns_zone | urlencode }}
+    method: GET
+    return_content: true
+    timeout: "{{ technitium_dns_api_timeout }}"
+  loop: "{{ technitium_dns_split_horizon_names }}"
+  loop_control:
+    label: "{{ item }}"
+  register: technitium_dns_split_horizon_records
+  check_mode: false
+  changed_when: false
+  when:
+    - technitium_dns_role == 'primary'
+    - technitium_dns_ingress_target_ip | length > 0
+  no_log: true
+
+- name: Build Split Horizon A-record deletions
+  ansible.builtin.set_fact:
+    technitium_dns_split_horizon_a_records: >-
+      {{ technitium_dns_split_horizon_records.results | default([])
+         | map(attribute='json.response.records', default=[])
+         | flatten | selectattr('type', 'equalto', 'A') | list }}
+  when: technitium_dns_role == 'primary'
+
+- name: Remove A records before publishing Split Horizon APP records
+  delegate_to: localhost
+  ansible.builtin.uri:
+    url: "{{ technitium_dns_api_url }}/api/zones/records/delete?token={{ technitium_dns_api_token }}"
+    method: POST
+    body_format: form-urlencoded
+    body:
+      domain: "{{ item.name }}"
+      zone: "{{ technitium_dns_zone }}"
+      type: A
+      ipAddress: "{{ item.rData.ipAddress }}"
+    return_content: true
+    timeout: "{{ technitium_dns_api_timeout }}"
+  loop: "{{ technitium_dns_split_horizon_a_records | default([]) }}"
+  loop_control:
+    label: "{{ item.name }} -> {{ item.rData.ipAddress }}"
+  register: technitium_dns_split_horizon_delete
+  changed_when: technitium_dns_split_horizon_delete.json.status == "ok"
+  failed_when: technitium_dns_split_horizon_delete.json.status | default('') != "ok"
+  when:
+    - technitium_dns_role == 'primary'
+    - technitium_dns_ingress_target_ip | length > 0
+  no_log: true
+
+- name: Create or update Split Horizon APP records when data differs
+  delegate_to: localhost
+  ansible.builtin.uri:
+    url: "{{ technitium_dns_api_url }}/api/zones/records/add?token={{ technitium_dns_api_token }}"
+    method: POST
+    body_format: form-urlencoded
+    body:
+      domain: "{{ item.item }}.{{ technitium_dns_ingress_domain }}"
+      zone: "{{ technitium_dns_zone }}"
+      type: APP
+      appName: "{{ technitium_dns_split_horizon_app_name }}"
+      classPath: SplitHorizon.SimpleAddress
+      recordData: "{{ technitium_dns_split_horizon_record_data | to_json }}"
+      ttl: "{{ technitium_dns_zone_ttl }}"
+      overwrite: "true"
+    return_content: true
+    timeout: "{{ technitium_dns_api_timeout }}"
+  vars:
+    _technitium_dns_split_horizon_live_record: >-
+      {{ item.json.response.records | default([])
+         | selectattr('type', 'equalto', 'APP') | first | default({}) }}
+    _technitium_dns_split_horizon_live_data: >-
+      {{ _technitium_dns_split_horizon_live_record.rData.recordData
+         | default('{}', true) | from_json }}
+  loop: "{{ technitium_dns_split_horizon_records.results | default([]) }}"
+  loop_control:
+    label: "{{ item.item }}"
+  register: technitium_dns_split_horizon_write
+  changed_when: technitium_dns_split_horizon_write.json.status == "ok"
+  failed_when: technitium_dns_split_horizon_write.json.status | default('') != "ok"
+  when:
+    - technitium_dns_role == 'primary'
+    - technitium_dns_ingress_target_ip | length > 0
+    - >-
+      _technitium_dns_split_horizon_live_data != technitium_dns_split_horizon_record_data or
+      _technitium_dns_split_horizon_live_record.rData.appName | default('') != technitium_dns_split_horizon_app_name or
+      _technitium_dns_split_horizon_live_record.rData.classPath | default('') != 'SplitHorizon.SimpleAddress'
+  no_log: true

@@ -38,49 +38,22 @@
         file: "{{ _role_dir }}/defaults/main/56-github-actions.yml"
         name: _github_actions_defaults
 
+    - name: Resolve the configured GitHub Actions owners for the jobs template
+      ansible.builtin.set_fact:
+        cribl_stream_github_actions_owners: >-
+          {{ _github_actions_defaults.cribl_stream_github_actions_owners }}
+
     - name: Create the isolated template output directory
       ansible.builtin.file:
         path: "{{ _fixture_dir }}"
         state: directory
         mode: "0755"
 
-    - name: Render the per-owner GraphQL collector
+    - name: Render the GitHub Actions jobs.yml fragment
       ansible.builtin.template:
-        src: "{{ _template_dir }}/collectors/github_actions/collector.yml.j2"
-        dest: "{{ _fixture_dir }}/{{ cribl_stream_github_actions_owner }}_collector.yml"
+        src: "{{ _template_dir }}/jobs/github_actions.yml.j2"
+        dest: "{{ _fixture_dir }}/jobs.yml"
         mode: "0644"
-      vars:
-        cribl_stream_github_actions_owner: "{{ item }}"
-      loop: "{{ _github_actions_defaults.cribl_stream_github_actions_owners }}"
-      loop_control:
-        label: "{{ item }}"
-
-    - name: Render each generated owner schedule
-      ansible.builtin.template:
-        src: "{{ _template_dir }}/collectors/github_actions/schedule.yml.j2"
-        dest: "{{ _fixture_dir }}/{{ cribl_stream_github_actions_owner }}_schedule.yml"
-        mode: "0644"
-      vars:
-        cribl_stream_github_actions_collector_id: >-
-          github_actions_{{ cribl_stream_github_actions_owner | lower | regex_replace('[^a-z0-9_]', '_') }}
-      loop: "{{ _github_actions_defaults.cribl_stream_github_actions_owners }}"
-      loop_control:
-        loop_var: cribl_stream_github_actions_owner
-        label: "{{ cribl_stream_github_actions_owner }}"
-
-    - name: Render the self-hosted runner collector
-      ansible.builtin.template:
-        src: "{{ _template_dir }}/collectors/github_actions/runners-collector.yml.j2"
-        dest: "{{ _fixture_dir }}/runners_collector.yml"
-        mode: "0644"
-
-    - name: Render the self-hosted runner schedule
-      ansible.builtin.template:
-        src: "{{ _template_dir }}/collectors/github_actions/schedule.yml.j2"
-        dest: "{{ _fixture_dir }}/runners_schedule.yml"
-        mode: "0644"
-      vars:
-        cribl_stream_github_actions_collector_id: github_actions_runners
 
     - name: Render the GitHub Actions Splunk pipeline
       ansible.builtin.template:
@@ -108,14 +81,18 @@
 
     - name: Load rendered GitHub Actions YAML contracts
       ansible.builtin.set_fact:
-        _collector: >-
-          {{ lookup('file', _fixture_dir ~ '/dryvist_collector.yml') | from_yaml }}
-        _schedule: >-
-          {{ lookup('file', _fixture_dir ~ '/dryvist_schedule.yml') | from_yaml }}
+        _jobs: "{{ lookup('file', _fixture_dir ~ '/jobs.yml') | from_yaml }}"
+        _collector: "{{ (lookup('file', _fixture_dir ~ '/jobs.yml') | from_yaml).github_actions_dryvist.collector }}"
+        _schedule: "{{ (lookup('file', _fixture_dir ~ '/jobs.yml') | from_yaml)['github_actions_dryvist'] }}"
         _runner_collector: >-
-          {{ lookup('file', _fixture_dir ~ '/runners_collector.yml') | from_yaml }}
-        _runner_schedule: >-
-          {{ lookup('file', _fixture_dir ~ '/runners_schedule.yml') | from_yaml }}
+          {{ (lookup('file', _fixture_dir ~ '/jobs.yml') | from_yaml).github_actions_runners.collector }}
+        _runner_schedule: "{{ (lookup('file', _fixture_dir ~ '/jobs.yml') | from_yaml)['github_actions_runners'] }}"
+        _github_actions_job_ids: >-
+          {{ _github_actions_defaults.cribl_stream_github_actions_owners
+             | map('lower')
+             | map('regex_replace', '[^a-z0-9_]', '_')
+             | map('regex_replace', '^', 'github_actions_')
+             | list + ['github_actions_runners'] }}
         _events_pipeline: >-
           {{ lookup('file', _fixture_dir ~ '/events_pipeline.yml') | from_yaml }}
         _metrics_pipeline: >-
@@ -125,8 +102,10 @@
       ansible.builtin.assert:
         quiet: true
         that:
+          - _jobs.keys() | list | sort == _github_actions_job_ids | sort
           - "'dryvist' in _github_actions_defaults.cribl_stream_github_actions_owners"
-          - _collector.id == 'github_actions_dryvist'
+          - _schedule.type == 'collection'
+          - _schedule.collector.type == 'rest'
           - _collector.conf.discovery.discoverType == 'http'
           - _collector.conf.discovery.pagination.maxPages | int == 0
           - "'repo.archived' in _collector.conf.discovery.discoverCode"
@@ -138,23 +117,34 @@
           - "'pull_requests' in _collector.conf.loginBody"
           - "'contents' not in _collector.conf.loginBody"
           - _collector.conf.authHeaderExpr == '`Bearer ${token}`'
+          - _schedule.schedule.enabled | bool
           - _schedule.schedule.cronSchedule == '*/5 * * * *'
+          - _schedule.schedule.run.mode == 'run'
           - _schedule.workerAffinity | bool
+          - _schedule.input.type == 'collection'
+          - not (_schedule.input.sendToRoutes | bool)
           - _schedule.input.connections | length == 2
           - _schedule.input.connections[0].output == 'splunk_hec_github_actions'
           - _schedule.input.connections[1].output == 'victoriametrics_rw'
-        fail_msg: "The generated owner collector or schedule differs from the GitHub Actions contract."
+        fail_msg: "The GitHub Actions jobs.yml owner entry differs from its REST, schedule, or fan-out contract."
 
     - name: Assert the runner collector is REST-only and uses the admin token path
       ansible.builtin.assert:
         quiet: true
         that:
-          - _runner_collector.id == 'github_actions_runners'
+          - _jobs.github_actions_runners.type == 'collection'
+          - _runner_collector.type == 'rest'
           - _runner_collector.conf.discovery.discoverType == 'none'
           - _runner_collector.conf.authentication == 'login'
           - _runner_collector.conf.loginUrl.endswith('/v1/github-admin/token/exporter-dryvist')
-          - _runner_schedule.collector == 'github_actions_runners'
+          - _runner_schedule.schedule.enabled | bool
           - _runner_schedule.schedule.cronSchedule == '*/5 * * * *'
+          - _runner_schedule.schedule.run.mode == 'run'
+          - _runner_schedule.input.type == 'collection'
+          - not (_runner_schedule.input.sendToRoutes | bool)
+          - _runner_schedule.input.connections | length == 2
+          - _runner_schedule.input.connections[0].output == 'splunk_hec_github_actions'
+          - _runner_schedule.input.connections[1].output == 'victoriametrics_rw'
         fail_msg: "The runner REST collector does not use the dryvist App installation token route."
 
     - name: Assert the pipelines derive exact event and metric families

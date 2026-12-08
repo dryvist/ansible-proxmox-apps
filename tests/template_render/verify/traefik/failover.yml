@@ -51,6 +51,38 @@
       - "'loadBalancer' in _traefik_dynamic_yaml.http.services.plex"
       - "'failover' not in _traefik_dynamic_yaml.http.services.plex"
       - "'plex-primary' not in _traefik_dynamic_yaml.http.services"
+      # local_first keeps the router pointed at its own service while placing one local
+      # server in main and the complete set in fallback. Both children retain
+      # the route's strategy, traffic port, health path, and health port.
+      - _traefik_dynamic_yaml.http.routers['llm-nearest'].service == "llm-nearest"
+      - >-
+        _traefik_dynamic_yaml.http.services['llm-nearest'].failover
+        == {'service': 'llm-nearest-local', 'fallback': 'llm-nearest-fallback', 'healthCheck': {}}
+      - >-
+        _traefik_dynamic_yaml.http.services['llm-nearest-local'].loadBalancer.servers
+        == [{"url": "http://llm-router-1.example.com:4000"}]
+      - >-
+        _traefik_dynamic_yaml.http.services['llm-nearest-fallback'].loadBalancer.servers
+        == [{"url": "http://llm-router-1.example.com:4000"},
+        {"url": "http://llm-router-3.example.com:4000"}]
+      - >-
+        _traefik_dynamic_yaml.http.services['llm-nearest-local'].loadBalancer.healthCheck
+        == {'scheme': 'http', 'path': '/health/liveliness', 'port': 4200,
+        'interval': '10s', 'timeout': '5s'}
+      - >-
+        _traefik_dynamic_yaml.http.services['llm-nearest-fallback'].loadBalancer.healthCheck
+        == {'scheme': 'http', 'path': '/health/liveliness', 'port': 4200,
+        'interval': '10s', 'timeout': '5s'}
+      - _traefik_dynamic_yaml.http.services['llm-nearest-local'].loadBalancer.strategy == "hrw"
+      - _traefik_dynamic_yaml.http.services['llm-nearest-fallback'].loadBalancer.strategy == "hrw"
+      # local_first with no local backend stays the ordinary loadBalancer under
+      # the route name, with no extra failover services.
+      - "'loadBalancer' in _traefik_dynamic_yaml.http.services['llm-remote']"
+      - "'failover' not in _traefik_dynamic_yaml.http.services['llm-remote']"
+      - >-
+        _traefik_dynamic_yaml.http.services['llm-remote'].loadBalancer.servers
+        == [{"url": "http://llm-router-2.example.com:4000"},
+        {"url": "http://llm-router-4.example.com:4000"}]
     fail_msg: >-
       dynamic.yml.j2 did not render a failover_fallback route as a Traefik
       `failover` service (service/fallback/healthCheck) over two nested

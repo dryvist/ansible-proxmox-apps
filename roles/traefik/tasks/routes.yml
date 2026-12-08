@@ -28,6 +28,16 @@
                      | map('regex_replace', '^', (item.scheme | default('http')) ~ '://')
                      | map('regex_replace', '$', ':' ~ (item.port | string))
                      | list,
+          'local_first': item.local_first | default(false),
+          'local_servers': ((item.backends | default([item.ip | default('')]))
+                     | select('in', item.backend_nodes | default({}) | dict2items
+                       | selectattr('value', 'equalto',
+                           ((tofu_data | default({})).get('containers', {})
+                            .get(inventory_hostname, {})).get('node', ''))
+                       | map(attribute='key') | list)
+                     | map('regex_replace', '^', (item.scheme | default('http')) ~ '://')
+                     | map('regex_replace', '$', ':' ~ (item.port | string))
+                     | list) if item.local_first | default(false) else [],
           'scheme': item.scheme | default('http'),
           'insecure_tls': item.insecure_tls | default(false),
           'sticky': item.sticky | default(false),

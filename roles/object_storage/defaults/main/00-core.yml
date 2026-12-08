@@ -7,7 +7,7 @@
 # "-latest" asset) and is tracked + bumped by Renovate via the annotation.
 
 # renovate: datasource=github-releases depName=rustfs/rustfs
-object_storage_rustfs_version: "1.0.7"
+object_storage_rustfs_version: "1.0.6"
 object_storage_binary_base: "https://github.com/rustfs/rustfs/releases/download"
 # gnu, matching every guest this role actually converges: this estate's one
 # shared LXC template (proxmox_ct_template_debian in tofu-proxmox) is Debian
@@ -97,24 +97,31 @@ object_storage_aws_env:
 #   reporting success — the exact failure the dual-repo arrangement exists to
 #   make structurally impossible.
 object_storage_default_buckets:
+  # Add-on uploaders can put and list objects but cannot delete them.
   - name: splunk-addons
     policy: download
+    iam_policy_actions: {rw: ['s3:PutObject', 's3:ListBucket', 's3:GetBucketLocation']}
     versioning: true
     lifecycle_enabled: false
   # Private archive of original log events before downstream aggregation.
   # Current objects have no prefix expiry rule; lifecycle keeps only the
   # default noncurrent-version safety window.
+  # Archive writers can put and list objects but cannot delete them.
   - name: raw-event-archive
     versioning: true
     iam_roles: [ro, rw]
+    iam_policy_actions: {rw: ['s3:PutObject', 's3:ListBucket', 's3:GetBucketLocation']}
     prefix_lifecycle_rules: []
   - name: artifacts
+    iam_legacy_path: true
     policy: download
     versioning: true
   - name: idrac
+    iam_legacy_path: true
     policy: download
     versioning: true
   - name: dryvist-homelab-backups
+    iam_legacy_path: true
     versioning: true
     offsite_owner: pgbackrest
     # MUST stay short, and this is the one bucket where the 10-year default is
@@ -141,6 +148,7 @@ object_storage_default_buckets:
   #   retention and deletes expired objects itself; `offsite_owner: pgbackrest`
   #   keeps the scheduled offsite copy away from it.
   - name: dryvist-homelab-pgbackrest
+    iam_legacy_path: true
     offsite_owner: pgbackrest
   # - dryvist-homebox-backups: the Homebox restic repository (the local copy).
   #   PRIVATE, like the other backup buckets. `offsite_owner` marks it as owned:
@@ -149,6 +157,7 @@ object_storage_default_buckets:
   #   versioned bucket those deletes free no space until the noncurrent versions
   #   expire, so the expiry stays short.
   - name: dryvist-homebox-backups
+    iam_legacy_path: true
     versioning: true
     offsite_owner: restic
     noncurrent_expiration_days: 30
@@ -165,6 +174,7 @@ object_storage_default_buckets:
   #   growth only, and the whole point of the bucket is to outlive the short
   #   local retention window on the source machines.
   - name: ai-harness-history
+    iam_legacy_path: true
     versioning: true
   # hindsight-bank-exports: nightly `hindsight-admin export-bank` archives for
   # EVERY Hindsight memory bank (ansible-proxmox-ai roles/hindsight_bank_dr),
@@ -176,6 +186,7 @@ object_storage_default_buckets:
   # rule) — it maintains no offsite copy of its own, so the scheduled copy
   # below must cover it once a B2 key pair exists for it.
   - name: hindsight-bank-exports
+    iam_legacy_path: true
     versioning: true
     noncurrent_expiration_days: 30
   # system1: versioned training datasets and model artifacts for the local
@@ -183,14 +194,17 @@ object_storage_default_buckets:
   # `policy` key: the datasets carry private text and must never be readable
   # without credentials.
   - name: system1
+    iam_legacy_path: true
     versioning: true
   # logos: logo and icon artwork under version-prefixed keys. PRIVATE, with no
   # `policy` key, because some marks belong to other companies.
   - name: logos
+    iam_legacy_path: true
     versioning: true
   # The state bucket already exists; declare only its reader credential tier.
   # Omitting policy/versioning leaves the existing bucket configuration alone.
   - name: terrakube
+    iam_legacy_path: true
     iam_roles: [ro]
   # Langfuse event and media blobs. Raw events expire after 90 days; media is
   # kept. PRIVATE, with no policy key. No versioning key leaves it as found.

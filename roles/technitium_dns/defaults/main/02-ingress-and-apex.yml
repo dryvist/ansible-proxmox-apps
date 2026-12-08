@@ -6,6 +6,18 @@ technitium_dns_apex_domain: >-
      | mandatory('PROXMOX_SUBDOMAIN required')
      | split('.', 1) | last }}
 
+# Forward the parent apex domain to this resolver's default gateway, which owns
+# the apex hostnames; the child subdomain zone stays authoritative here.
+technitium_dns_apex_forwarder_enabled: true
+# Every conditional Forwarder zone this role manages: DHCP guest names plus the
+# parent apex domain when enabled.
+technitium_dns_conditional_forwarder_zones: >-
+  {{ technitium_dns_dhcp_guest_fqdns
+     + ([technitium_dns_apex_domain]
+        if (technitium_dns_apex_forwarder_enabled | bool
+            and technitium_dns_apex_domain | length > 0)
+        else []) }}
+
 # Traefik HTTPS ingress aliases. Each fronted service hostname resolves to the
 # Traefik LXC (A record -> traefik's IP), so clients reach the service over TLS
 # at https://<name>.{domain}. The name list is NOT hand-maintained here — it is
@@ -64,6 +76,10 @@ technitium_dns_ingress_probe_timeout: 5
 # now the WEB UI and must be aliased like every other fronted service, so it
 # gets an ACME cert and is reachable over 443 like the rest of the estate.
 technitium_dns_ingress_alias_exclude: []
+# Names whose child-zone A records become Split Horizon APP records when the
+# published inventory contains more than one ingress VLAN VIP.
+technitium_dns_split_horizon_names:
+  - llm
 # Apex ingress rows (the Proxmox cluster UI fronted at the bare subdomain) are
 # EXCLUDED here — they resolve at the zone root, not as <name>.<subdomain> — and
 # are handled by technitium_dns_ingress_apex below instead. The tofu ingress rows

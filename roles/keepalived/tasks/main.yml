@@ -29,6 +29,29 @@
           is inconsistent; keepalived cannot pick a deterministic priority.
         quiet: true
 
+    - name: Resolve per-VLAN ingress instances
+      ansible.builtin.set_fact:
+        # The VLAN whose VIP is the existing ingress VIP is already the
+        # `ingress` instance, so it is matched by address and left out.
+        keepalived_vlan_instances: >-
+          {{ tofu_data.ingress_vips_by_vlan | default({}) | dict2items
+             | rejectattr('value', 'equalto', keepalived_vip)
+             | sort(attribute='key') }}
+
+    - name: Assert per-VLAN VRRP identifiers fit the protocol range
+      ansible.builtin.assert:
+        quiet: true
+        that:
+          - keepalived_vlan_vrid_base | int >= 1
+          - keepalived_vlan_vrid_base | int + keepalived_vlan_instances | length - 1 <= 255
+          - >-
+            keepalived_vrid | int < keepalived_vlan_vrid_base | int or
+            keepalived_vrid | int > keepalived_vlan_vrid_base | int + keepalived_vlan_instances | length - 1
+        fail_msg: >-
+          The per-VLAN VRRP id range starting at {{ keepalived_vlan_vrid_base }}
+          must fit in 1-255 and stay distinct from ingress id {{ keepalived_vrid }}.
+      when: keepalived_vlan_instances | length > 0
+
     # Under --check a first install only previews, so the service steps below skip.
     - name: Install keepalived
       ansible.builtin.apt:

@@ -91,7 +91,11 @@
       overwrite: "true"
     return_content: true
     timeout: "{{ technitium_dns_api_timeout }}"
-  loop: "{{ technitium_dns_ingress_aliases | default([]) }}"
+  loop: >-
+    {{ technitium_dns_ingress_aliases | default([])
+       | reject('in', technitium_dns_split_horizon_names
+           if (tofu_data.ingress_vips_by_vlan | default({}) | length > 1)
+           else []) | list }}
   loop_control:
     label: "{{ item }} -> {{ technitium_dns_ingress_target_ip }}"
   register: technitium_dns_ingress_result
@@ -105,6 +109,12 @@
     - technitium_dns_apply | bool
     # Points at the ingress VIP when published, else the single Traefik LXC's IP.
     - technitium_dns_ingress_target_ip | length > 0
+
+- name: Configure Split Horizon app and records for multiple ingress VLANs
+  ansible.builtin.include_tasks: ../split_horizon.yml
+  when:
+    - technitium_dns_apply | bool
+    - tofu_data.ingress_vips_by_vlan | default({}) | length > 1
 
 # The SAME Traefik-fronted names also carry a record in the PARENT apex zone
 # (technitium_dns_apex_domain) left over from before this role narrowed to the

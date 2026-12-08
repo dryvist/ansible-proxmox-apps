@@ -1,10 +1,11 @@
 ---
 # One (bucket, role) pair -- object_storage_iam_bucket / object_storage_iam_role,
-# set by the caller's loop in iam_bucket.yml. Seeds the pair's RustFS key pair
-# and derived endpoint and region, plus the bucket name, at
-# secret/rustfs/<bucket>/<role> through the
-# shared seed_generated task (dryvist.homelab.openbao_secrets), on the
-# controller, with the short-lived ansible-converge token.
+# set by the caller's loop in iam_bucket.yml. Seeds the pair's RustFS key pair,
+# endpoint, region, and bucket name through the shared task below.
+# Legacy buckets use <object_storage_iam_kv_mount>/rustfs/<bucket>/<role>;
+# every other bucket uses the secrets arrangement to resolve its mount and
+# path. The shared seed_generated task (dryvist.homelab.openbao_secrets) runs
+# on the controller with the short-lived ansible-converge token.
 #
 # seed_generated keeps every stored field. A key pair is generated only while
 # absent. The endpoint and region carry a valid_pattern, so a stored value that
@@ -25,8 +26,20 @@
       vars:
         openbao_secrets_seed_addr: "{{ object_storage_iam_bao_addr }}"
         openbao_secrets_seed_token: "{{ lookup('env', 'BAO_TOKEN') }}"
-        openbao_secrets_seed_mount: "{{ object_storage_iam_kv_mount }}"
-        openbao_secrets_seed_path: "rustfs/{{ object_storage_iam_bucket }}/{{ object_storage_iam_role }}"
+        openbao_secrets_seed_mount: >-
+          {{ object_storage_iam_kv_mount
+             if object_storage_iam_bucket in object_storage_iam_legacy_buckets
+             else ({'service': 'rustfs', 'instance': object_storage_iam_bucket,
+                    'access': object_storage_iam_role}
+                   | dryvist.homelab.secret_path('mount',
+                       services=object_storage_iam_arrangement_services)) }}
+        openbao_secrets_seed_path: >-
+          {{ 'rustfs/' ~ object_storage_iam_bucket ~ '/' ~ object_storage_iam_role
+             if object_storage_iam_bucket in object_storage_iam_legacy_buckets
+             else ({'service': 'rustfs', 'instance': object_storage_iam_bucket,
+                    'access': object_storage_iam_role}
+                   | dryvist.homelab.secret_path('path',
+                       services=object_storage_iam_arrangement_services)) }}
         openbao_secrets_seed_fields:
           - name: "{{ object_storage_iam_access_key_field }}"
             length: "{{ object_storage_iam_access_key_length }}"

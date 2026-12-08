@@ -56,3 +56,41 @@ vrrp_instance ingress {
         chk_traefik
     }
 }
+{%- for vlan_instance in keepalived_vlan_instances | default([]) -%}
+{%- set vlan_legs = (tofu_data.ingress_legs | default({})).get(vlan_instance.key, {}) -%}
+{%- set local_leg = vlan_legs.get(inventory_hostname) -%}
+{%- if local_leg -%}{{ '\n' }}
+vrrp_instance ingress_{{ vlan_instance.key }} {
+    state {{ 'MASTER' if keepalived_priority | int >= keepalived_priority_base else 'BACKUP' }}
+    interface {{ local_leg.interface }}
+    virtual_router_id {{ keepalived_vlan_vrid_base | int + loop.index0 }}
+    priority {{ keepalived_priority }}
+    advert_int 1
+    preempt_delay {{ keepalived_preempt_delay_seconds }}
+
+    unicast_src_ip {{ local_leg.address }}
+    unicast_peer {
+{% for peer_host, peer_leg in vlan_legs | dictsort %}
+{% if peer_host != inventory_hostname %}
+        {{ peer_leg.address }}
+{% endif %}
+{% endfor %}
+    }
+{% if keepalived_auth_pass | length > 0 %}
+
+    authentication {
+        auth_type PASS
+        auth_pass {{ keepalived_auth_pass[:8] }}
+    }
+{% endif %}
+
+    virtual_ipaddress {
+        {{ vlan_instance.value }}
+    }
+
+    track_script {
+        chk_traefik
+    }
+}
+{% endif %}
+{%- endfor -%}{{ '\n' }}

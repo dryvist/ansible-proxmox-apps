@@ -21,6 +21,11 @@ node loss or a local Traefik failure — there is no manual DR step.
   but not responding), so the VIP leaves even if the process is technically alive.
 - **No-op when not HA-ready.** With `< 2` ingress instances or no published VIP,
   the role skips cleanly (single-ingress / pre-HA deployments stay green).
+- **Per-VLAN VIPs are optional.** When `ingress_vips_by_vlan` and
+  `ingress_legs` are published, each configured VLAN other than the existing
+  ingress VIP gets an additional VRRP instance on this host's declared
+  interface. A host without a leg for that VLAN skips its instance. Empty or
+  absent per-VLAN data leaves the existing render unchanged.
 
 ## Requirements
 
@@ -34,6 +39,7 @@ node loss or a local Traefik failure — there is no manual DR step.
 | `keepalived_vip` | `tofu_data.ingress_vip` | The floating VIP. |
 | `keepalived_peers_all` | `tofu_data.ingress_hosts` | All ingress instance addresses. |
 | `keepalived_vrid` | `tofu_data.constants.ingress_ports.keepalived_vrid` | VRRP router id. |
+| `keepalived_vlan_vrid_base` | `100` | First id used for sorted additional VLAN instances. |
 | `keepalived_interface` | `eth0` | LXC NIC carrying the VLAN + VIP. |
 | `keepalived_auth_pass` | `env KEEPALIVED_AUTH_PASS` | Optional unicast VRRP PASS (omitted when empty). |
 | `keepalived_manage_services` | `true` | Set `false` for CI / template-render (no live service). |
