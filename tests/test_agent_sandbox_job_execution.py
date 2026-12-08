@@ -1,56 +1,20 @@
-"""Exercise the configured dispatcher sources with isolated Git and service stubs."""
+"""Exercise the configured dispatcher sources with isolated Git and service stubs.
 
-import hashlib
+Split from the original single file to keep each file under the per-file
+token budget. The shared sources fixture and bash helper live in
+agent_sandbox_job_execution_support.
+"""
+
 import json
 import os
-from pathlib import Path
-import subprocess
 import shutil
+import subprocess
 import sys
-import urllib.request
 
 import pytest
 import yaml
 
-ROOT = Path(__file__).resolve().parents[1]
-ROLE = ROOT / "roles/agent_sandbox"
-DEFAULTS = yaml.safe_load((ROLE / "defaults/main/00-runtime.yml").read_text())
-CHANGES = yaml.safe_load((ROLE / "vars/job_execution.yml").read_text())[
-    "agent_sandbox_job_source_changes"
-]
-
-
-@pytest.fixture(scope="module")
-def sources():
-    result = {}
-    for kind, filename in (("dispatcher", "agent-dispatch.sh"), ("entrypoint", "entrypoint.sh")):
-        url = (
-            "https://raw.githubusercontent.com/dryvist/nix-agent-sandbox/"
-            f"{DEFAULTS['agent_sandbox_dispatch_source_commit']}/scripts/{filename}"
-        )
-        with urllib.request.urlopen(url, timeout=30) as response:
-            raw = response.read()
-        if kind == "dispatcher":
-            pin = next(p for p in DEFAULTS["agent_sandbox_dispatch_sources"] if p["name"] == filename)
-            assert hashlib.sha256(raw).hexdigest() == pin["sha256"]
-        source = raw.decode()
-        result[kind + "_original"] = source
-        for change in CHANGES[kind]:
-            assert source.count(change["before"]) == change.get("count", 1)
-            source = source.replace(change["before"], change["after"])
-        checked = subprocess.run(["bash", "-n"], input=source, text=True, capture_output=True)
-        assert checked.returncode == 0, checked.stderr
-        result[kind] = source
-    return result
-
-
-def bash(script, tmp_path, **values):
-    env = dict(os.environ, **values)
-    env.update(GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_SYSTEM="/dev/null")
-    return subprocess.run(
-        ["bash", "-euo", "pipefail", "-c", script],
-        cwd=tmp_path, env=env, text=True, capture_output=True,
-    )
+from agent_sandbox_job_execution_support import CHANGES, DEFAULTS, ROLE, bash, sources
 
 
 def test_default_and_mount_contract():
@@ -327,6 +291,7 @@ def test_role_configures_source_idempotently(sources, tmp_path, kind):
         "hosts": "localhost", "connection": "local", "gather_facts": False,
         "vars": {
             "ansible_become": False,
+            "agent_sandbox_zcode_refresh_stall_seconds": DEFAULTS["agent_sandbox_zcode_refresh_stall_seconds"],
             "job_source": {
                 "path": str(destination),
                 "text": "{{ lookup('file', '" + str(original) + "', rstrip=false) }}",
@@ -350,7 +315,7 @@ def test_role_configures_source_idempotently(sources, tmp_path, kind):
     for changed in (1, 0):
         result = subprocess.run(
             [shutil.which("ansible-playbook"), str(playbook), "-i", str(inventory)],
-            text=True, capture_output=True,
+            check=False, text=True, capture_output=True,
         )
         assert result.returncode == 0, result.stdout + result.stderr
         assert f"changed={changed}" in result.stdout
