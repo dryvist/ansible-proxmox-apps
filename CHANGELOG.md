@@ -1,5 +1,40 @@
 # Changelog
 
+## [5.124.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.124.0...v5.124.1) (2026-12-08)
+
+
+### Bug Fixes
+
+* **agent_sandbox:** fail ZCode jobs stuck on refresh diagnostics ([#4429](https://github.com/dryvist/ansible-proxmox-apps/issues/4429)) ([36ab39f](https://github.com/dryvist/ansible-proxmox-apps/commit/36ab39fc51ff7cc8511c72367d2e6a41cd364d9e))
+
+## [5.124.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.123.1...v5.124.0) (2026-12-07)
+
+
+### Features
+
+* **hatchet_docker:** enable the work-loop worker and log each event to stdout ([#4370](https://github.com/dryvist/ansible-proxmox-apps/issues/4370)) ([6f3d978](https://github.com/dryvist/ansible-proxmox-apps/commit/6f3d9784336c35a638506f4361ede41a25bc2066))
+
+## [5.123.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.123.0...v5.123.1) (2026-12-07)
+
+
+### Bug Fixes
+
+* **object_storage:** pin RustFS to 1.0.6 and skip 1.0.7 ([#4424](https://github.com/dryvist/ansible-proxmox-apps/issues/4424)) ([9655afa](https://github.com/dryvist/ansible-proxmox-apps/commit/9655afaa3090cc39b81b5ff8f7bbcdbb9b50ebb0))
+
+## [5.123.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.122.1...v5.123.0) (2026-12-07)
+
+
+### Features
+
+* **cribl_stream:** keep a prefix of long Codex session text fields on the Splunk leg ([#4411](https://github.com/dryvist/ansible-proxmox-apps/issues/4411)) ([693ff6a](https://github.com/dryvist/ansible-proxmox-apps/commit/693ff6a2feaeb61751e6b51835a4b13ad9c9383a))
+
+## [5.122.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.122.0...v5.122.1) (2026-12-07)
+
+
+### Bug Fixes
+
+* **github_runner_arc:** converge k3s in a play scoped to ARC hosts ([#4412](https://github.com/dryvist/ansible-proxmox-apps/issues/4412)) ([13cd802](https://github.com/dryvist/ansible-proxmox-apps/commit/13cd8024c08bf119bb5a85b8f8574738e658f007))
+
 ## [5.122.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.121.0...v5.122.0) (2026-12-07)
 
 
