@@ -11,7 +11,7 @@ PLAYBOOK = ROOT / "playbooks/status-post.yml"
 TEMPLATES = ROOT / "playbooks/templates"
 TRACKER = ROOT / "playbooks/vars/status-posts/tracker.yml"
 
-GREEN, YELLOW, RED = "\U0001f7e2", "\U0001f7e1", "\U0001f534"
+GREEN, YELLOW, RED, BLACK = "\U0001f7e2\U0001f7e2", "\U0001f7e1\U0001f7e1", "\U0001f534\U0001f534", "⚫⚫"
 
 ENV = jinja2.Environment(loader=jinja2.FileSystemLoader(str(TEMPLATES)), extensions=["jinja2.ext.do"])
 
@@ -81,30 +81,33 @@ def test_the_tracker_spec_has_a_title_and_a_query_on_every_row():
 
 
 @pytest.mark.parametrize(
-    ("value", "mark"),
-    [(50, GREEN), (49.9, YELLOW), (25, YELLOW), (24.9, RED)],
+    ("row", "value", "mark"),
+    [
+        ({"component": "lane", "label": "busy:", "green": 100}, 0.5, "\U0001f534\U0001f534"),
+        ({"component": "lane", "label": "busy:", "green": 100}, 1, "\U0001f534\U0001f7e0"),
+        ({"component": "lane", "label": "busy:", "green": 100}, 10, "\U0001f7e0\U0001f7e0"),
+        ({"component": "lane", "label": "busy:", "green": 100}, 25, "\U0001f7e0\U0001f7e1"),
+        ({"component": "lane", "label": "busy:", "green": 100}, 50, YELLOW),
+        ({"component": "lane", "label": "busy:", "green": 100}, 75, "\U0001f7e1\U0001f7e2"),
+        ({"component": "lane", "label": "busy:", "green": 100}, 99.9, "\U0001f7e1\U0001f7e2"),
+        ({"component": "lane", "label": "busy:", "green": 100}, 100, GREEN),
+        ({"component": "lane", "label": "busy:", "green": 100}, 150, GREEN),
+        ({"component": "Zammad", "label": "open tickets:", "green": 10, "higher_is_better": False}, 20, YELLOW),
+        ({"component": "Zammad", "label": "open tickets:", "green": 10, "higher_is_better": False}, 0, GREEN),
+        ({"component": "jobs:"}, 5, GREEN),
+    ],
 )
-def test_higher_is_better_boundaries(value, mark):
-    row = {"component": "lane", "label": "busy:", "green": 50, "yellow": 25, "unit": "%"}
+def test_marks_grade_by_share_of_target(row, value, mark):
     assert _line(row, value).startswith(mark)
 
 
-@pytest.mark.parametrize(
-    ("value", "mark"),
-    [(500, GREEN), (500.1, YELLOW), (800, YELLOW), (801, RED)],
-)
-def test_lower_is_better_boundaries(value, mark):
-    row = {"component": "Zammad", "label": "open tickets:", "green": 500, "yellow": 800, "higher_is_better": False}
-    assert _line(row, value).startswith(mark)
-
-
-def test_unmeasured_is_red():
-    assert _line({"component": "Zammad", "label": "open tickets:"}, None) == f"{RED} Zammad open tickets: unmeasured"
+def test_unmeasured_is_black():
+    assert _line({"component": "Zammad", "label": "open tickets:"}, None) == f"{BLACK} Zammad open tickets: unmeasured"
 
 
 def test_decimals_round_the_number_but_not_the_mark():
-    row = {"component": "lane", "label": "busy:", "green": 50, "yellow": 25, "unit": "%", "decimals": 0}
-    assert _line(row, 49.6) == f"{YELLOW} lane busy: 50%"
+    row = {"component": "lane", "label": "busy:", "green": 50, "unit": "%", "decimals": 0}
+    assert _line(row, 49.6) == "\U0001f7e1\U0001f7e2 lane busy: 50%"
 
 
 def test_default_formatting_is_whole_or_one_decimal():
@@ -152,21 +155,21 @@ def test_a_message_with_every_read_failed_is_all_red():
     lines = _message(rows, [{"status": -1} for _ in rows]).splitlines()
     assert lines[0] == "2026-11-20 08:37 UTC Tracker status"
     assert len(lines) == len(rows) + 1
-    assert all(line.startswith(RED) and line.endswith("unmeasured") for line in lines[1:])
+    assert all(line.startswith(BLACK) and line.endswith("unmeasured") for line in lines[1:])
 
 
 def test_a_message_renders_rows_in_spec_order_with_history():
     rows = [
-        {"component": "Vikunja", "label": "open tasks:", "query": "a", "green": 4000, "yellow": 5500,
+        {"component": "Vikunja", "label": "open tasks:", "query": "a", "green": 4000,
          "higher_is_better": False, "sparkline": True},
-        {"component": "Zammad", "label": "open tickets:", "query": "b", "green": 500, "yellow": 800,
+        {"component": "Zammad", "label": "open tickets:", "query": "b", "green": 500,
          "higher_is_better": False},
     ]
     ranged = [{"status": 200, "status_post_row": rows[0],
                "json": {"data": {"result": [{"values": [[0, "3900"], [1, "4100"]]}]}}}]
     lines = _message(rows, [_ok(4100), _ok(900)], ranged).splitlines()
-    assert lines[1] == f"{YELLOW} Vikunja open tasks: 4100 ▁█ ↑200"
-    assert lines[2] == f"{RED} Zammad open tickets: 900"
+    assert lines[1] == "\U0001f7e1\U0001f7e2 Vikunja open tasks: 4100 ▁█ ↑200"
+    assert lines[2] == f"{YELLOW} Zammad open tickets: 900"
 
 
 def _series(lane, value):
@@ -175,7 +178,7 @@ def _series(lane, value):
 
 def test_a_by_row_prints_one_sorted_line_per_series_with_its_own_history():
     row = {"component": "lanes", "label": "tokens, 4 h:", "query": "q", "by": "accelerator", "unit": "%",
-           "decimals": 0, "green": 90, "yellow": 45, "sparkline": True}
+           "decimals": 0, "green": 90, "sparkline": True}
     instant = {"status": 200, "json": {"data": {"result": [_series("lane-b", 95), _series("lane-a", 49.6)]}}}
     ranged = [{"status": 200, "status_post_row": row, "json": {"data": {"result": [
         {"metric": {"accelerator": "lane-a"}, "values": [[0, "40"], [1, "50"]]},
@@ -191,7 +194,7 @@ def test_a_by_row_prints_one_sorted_line_per_series_with_its_own_history():
 def test_a_by_row_with_no_series_is_one_unmeasured_line():
     row = {"component": "lanes", "label": "slot duty, 4 h:", "query": "q", "by": "accelerator"}
     empty = {"status": 200, "json": {"data": {"result": []}}}
-    assert _message([row], [empty]).splitlines()[1:] == [f"{RED} lanes slot duty, 4 h: unmeasured"]
+    assert _message([row], [empty]).splitlines()[1:] == [f"{BLACK} lanes slot duty, 4 h: unmeasured"]
 
 
 def test_the_gpu_spec_expands_every_row_by_accelerator():
@@ -204,7 +207,7 @@ def test_the_gpu_spec_expands_every_row_by_accelerator():
 def test_the_gpu_spec_has_no_generation_rate_row():
     spec = yaml.safe_load((ROOT / "playbooks/vars/status-posts/gpu.yml").read_text(encoding="utf-8"))
     assert not [row for row in spec["status_post_rows"] if "tok/s" in row["label"]]
-    assert all(row.get("green") is not None and row.get("yellow") is not None for row in spec["status_post_rows"])
+    assert all(row.get("green") is not None for row in spec["status_post_rows"])
 
 
 def test_a_row_with_a_dashboard_uid_links_it_after_the_arrow():
