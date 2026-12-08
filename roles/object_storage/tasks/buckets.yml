@@ -10,17 +10,36 @@
   register: object_storage_bucket_check
   check_mode: false
   changed_when: false
-  # A DENIED read is not an ABSENT one: `head-bucket` and the `get-*` calls
-  # return 403 and 404 with no rc-level distinction, so tolerate ONLY the
-  # not-found answers -- the same way the head-object probe below does.
-  failed_when: >-
-    object_storage_bucket_check.rc is defined and
-    object_storage_bucket_check.rc != 0 and
-    '404' not in (object_storage_bucket_check.stderr | default('')) and
-    'Not Found' not in (object_storage_bucket_check.stderr | default('')) and
-    'NoSuchBucket' not in (object_storage_bucket_check.stderr | default('')) and
-    'NoSuchLifecycleConfiguration' not in (object_storage_bucket_check.stderr | default(''))
+  failed_when: false
   no_log: true
+
+# Shows only bucket, rc and the S3 error code or a fixed client error phrase, never stderr text.
+# The code slot is botocore's ClientError template, filled from the response's Error Code
+# (the HTTP status for HEAD), never from the request's credentials.
+# The aws tasks stay no_log because their environment carries credentials.
+- name: Report failed default bucket checks
+  ansible.builtin.assert:
+    that:
+      - object_storage_bucket_check_errors | default('', true) | length == 0
+    fail_msg: "{{ object_storage_bucket_check_errors | default('', true) }}"
+  vars:
+    object_storage_bucket_check_errors: >-
+      {%- for result in object_storage_bucket_check.results
+          if result.rc is defined and result.rc != 0 and
+          '404' not in (result.stderr | default('')) and
+          'Not Found' not in (result.stderr | default('')) and
+          'NoSuchBucket' not in (result.stderr | default('')) and
+          'NoSuchLifecycleConfiguration' not in (result.stderr | default('')) -%}
+      bucket={{ result.item.name }} rc={{ result.rc }} error={{
+        (result.stderr | default('')
+         | regex_findall('^An error occurred [(]([A-Za-z0-9]{1,64})[)] when calling the ', multiline=True)
+         | first | default('', true))
+        or (result.stderr | default('')
+            | regex_search('Could not connect to the endpoint URL|Unable to locate credentials'
+                           ~ '|SSL validation failed|timeout'))
+        or 'unrecognised'
+      }}{{ '\n' if not loop.last else '' }}
+      {%- endfor -%}
 
 - name: Report create missing default buckets (check mode)
   ansible.builtin.debug:
@@ -42,7 +61,33 @@
   environment: "{{ object_storage_aws_env }}"
   when: item.rc != 0
   changed_when: true
+  register: object_storage_bucket_create
+  failed_when: false
   no_log: true
+
+# Shows only bucket, rc and the S3 error code or a fixed client error phrase, never stderr text.
+# The code slot is botocore's ClientError template, filled from the response's Error Code
+# (the HTTP status for HEAD), never from the request's credentials.
+# The aws tasks stay no_log because their environment carries credentials.
+- name: Report failed default bucket creation
+  ansible.builtin.assert:
+    that:
+      - object_storage_bucket_create_errors | default('', true) | length == 0
+    fail_msg: "{{ object_storage_bucket_create_errors | default('', true) }}"
+  vars:
+    object_storage_bucket_create_errors: >-
+      {%- for result in object_storage_bucket_create.results
+          if result.rc is defined and result.rc != 0 -%}
+      bucket={{ result.item.item.name }} rc={{ result.rc }} error={{
+        (result.stderr | default('')
+         | regex_findall('^An error occurred [(]([A-Za-z0-9]{1,64})[)] when calling the ', multiline=True)
+         | first | default('', true))
+        or (result.stderr | default('')
+            | regex_search('Could not connect to the endpoint URL|Unable to locate credentials'
+                           ~ '|SSL validation failed|timeout'))
+        or 'unrecognised'
+      }}{{ '\n' if not loop.last else '' }}
+      {%- endfor -%}
 
 - name: Read current versioning status
   ansible.builtin.command:
