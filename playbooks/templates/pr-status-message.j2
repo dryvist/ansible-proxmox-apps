@@ -1,11 +1,10 @@
 {#-
  Message for playbooks/pr-status-post.yml: a header line with the UTC time,
- then one line per figure, each starting with a mark — a green circle when the
- figure is on target, yellow when it is behind, red when it is failing or
- unmeasured. Targets:
-   open pull requests: green at 30 or below, yellow from 31 to 40, red above 40
- The merged-in-the-last-24-h and Hermes cron runs lines carry no target, so they are green
- when measured and red when unmeasured.
+ then one line per figure, each starting with a pair of marks graded by share of
+ target (see status-lines.j2). Target:
+   open pull requests: green at 30 or below (share = 30 / value)
+ The merged-in-the-last-24-h and Hermes cron runs lines carry no target, so they are
+ green circles when measured and black circles when unmeasured.
 
  Rendered from these variables:
    pr_status_generated_utc   the run time, formatted UTC
@@ -19,6 +18,6 @@
 -#}
 {%- from 'status-lines.j2' import status_line -%}
 {{ pr_status_generated_utc }} pull-request status
-{{ status_line({'component': 'open', 'label': 'pull requests:', 'green': 30, 'yellow': 40, 'higher_is_better': false}, pr_status_open_total, []) }}
+{{ status_line({'component': 'open', 'label': 'pull requests:', 'green': 30, 'higher_is_better': false}, pr_status_open_total, []) }}
 {{ status_line({'component': 'merged', 'label': 'in the last 24 h:'}, pr_status_merged_total, []) }}
 {{ status_line({'component': 'Hermes cron runs, last hour:'}, pr_status_jobs_text if pr_status_jobs_measured else none, []) }}
