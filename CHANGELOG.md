@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.124.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.124.0...v5.124.1) (2026-12-08)
+
+
+### Bug Fixes
+
+* **agent_sandbox:** fail ZCode jobs stuck on refresh diagnostics ([#4429](https://github.com/dryvist/ansible-proxmox-apps/issues/4429)) ([36ab39f](https://github.com/dryvist/ansible-proxmox-apps/commit/36ab39fc51ff7cc8511c72367d2e6a41cd364d9e))
+
 ## [5.124.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.123.1...v5.124.0) (2026-12-07)
 
 
