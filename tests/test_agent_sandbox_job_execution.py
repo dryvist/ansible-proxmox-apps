@@ -291,6 +291,7 @@ def test_role_configures_source_idempotently(sources, tmp_path, kind):
         "hosts": "localhost", "connection": "local", "gather_facts": False,
         "vars": {
             "ansible_become": False,
+            "agent_sandbox_zcode_refresh_stall_seconds": DEFAULTS["agent_sandbox_zcode_refresh_stall_seconds"],
             "job_source": {
                 "path": str(destination),
                 "text": "{{ lookup('file', '" + str(original) + "', rstrip=false) }}",
