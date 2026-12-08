@@ -1,7 +1,6 @@
 """Shared sources fixture and bash helper for the agent-sandbox job tests.
 
-Not a test module itself. Split out of test_agent_sandbox_job_execution.py so
-each file stays under the per-file token budget.
+Not a test module itself. Kept separate so each test file stays under the per-file token budget.
 """
 
 import hashlib
@@ -41,7 +40,7 @@ def sources():
             source = source.replace(change["before"], change["after"])
         if kind == "entrypoint":
             source = source.replace(
-                "{{ agent_sandbox_zcode_refresh_stall_seconds | default(1500) | int }}",
+                "{{ agent_sandbox_zcode_refresh_stall_seconds | default(1500) }}",
                 str(DEFAULTS["agent_sandbox_zcode_refresh_stall_seconds"]),
             )
         checked = subprocess.run(
