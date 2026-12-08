@@ -57,6 +57,73 @@ agent_sandbox_job_source_changes:
       after: '  if [ "${AGENT_MODE:-start}" = fix ] || [ "${AGENT_JOB_GITHUB_WRITE:-false}" != true ]; then'
     - before: '      git checkout --detach "${AGENT_EXPECTED_SHA}"'
       after: '      git checkout --no-track -b "${branch}" "${AGENT_EXPECTED_SHA}" || exit $?'
+    - before: '    zcode --prompt "${AGENT_PROMPT}" --mode yolo || status=$?'
+      # Rendered with the role's own default when the job-source contract test
+      # replays the change without the role's variable context, so the stall
+      # window stays tunable through the role variable while the change itself
+      # renders in both contexts.
+      after: |2-
+            export AGENT_ZCODE_REFRESH_STALL_SECONDS={{ agent_sandbox_zcode_refresh_stall_seconds | default(1500) }}
+            coproc zcode_cli { exec zcode --prompt "${AGENT_PROMPT}" --mode yolo 2>&1; }
+            zcode_cli_pid="${zcode_cli_PID}"
+            exec {zcode_cli_output_fd}<&"${zcode_cli[0]}"
+            stall_window_microseconds=$((AGENT_ZCODE_REFRESH_STALL_SECONDS * 1000000))
+            now=${EPOCHREALTIME}
+            stall_deadline_microseconds=$((10#${now%%.*} * 1000000 + 10#${now#*.} + stall_window_microseconds))
+            stalled=false
+            while :; do
+              now=${EPOCHREALTIME}
+              remaining_microseconds=$((stall_deadline_microseconds - (10#${now%%.*} * 1000000 + 10#${now#*.})))
+              if [ "${remaining_microseconds}" -le 0 ]; then
+                stalled=true
+                break
+              fi
+              remaining_seconds=$((remaining_microseconds / 1000000))
+              remaining_fraction=$((remaining_microseconds % 1000000))
+              printf -v remaining_timeout '%d.%06d' "${remaining_seconds}" "${remaining_fraction}"
+              line=
+              if IFS= read -r -t "${remaining_timeout}" line <&"${zcode_cli_output_fd}"; then
+                line_complete=true
+              else
+                read_status=$?
+                line_complete=false
+              fi
+              line_is_progress=false
+              if [ "${line_complete}" = true ] || [ -n "${line}" ]; then
+                if [ "${line_complete}" = true ]; then
+                  printf '%s\n' "${line}"
+                else
+                  printf '%s' "${line}"
+                fi
+                case "${line}" in
+                  *"ZCode Built-in missing"*|*"ZCode Built-in skipped (not-due)"*) ;;
+                  *)
+                    now=${EPOCHREALTIME}
+                    stall_deadline_microseconds=$((10#${now%%.*} * 1000000 + 10#${now#*.} + stall_window_microseconds))
+                    line_is_progress=true
+                    ;;
+                esac
+              fi
+              if [ "${line_complete}" = true ]; then
+                continue
+              fi
+              if [ "${read_status}" -gt 128 ] && [ "${line_is_progress}" = true ]; then
+                continue
+              fi
+              if [ "${read_status}" -gt 128 ]; then
+                stalled=true
+              fi
+              break
+            done
+            if [ "${stalled}" = true ]; then
+              echo "agent-entrypoint: zcode printed only refresh skips for the stall window; failing the job." >&2
+              kill "${zcode_cli_pid}" 2>/dev/null || true
+              wait "${zcode_cli_pid}" 2>/dev/null || true
+              status=75
+            elif [ "${status}" -eq 0 ]; then
+              wait "${zcode_cli_pid}" || status=$?
+            fi
+            exec {zcode_cli_output_fd}<&-
     - before: |-
         if [ "${AGENT_MODE}" = fix ]; then
           make_fix_outputs || exit $?
