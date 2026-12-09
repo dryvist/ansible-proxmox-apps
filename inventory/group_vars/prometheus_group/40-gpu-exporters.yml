@@ -8,14 +8,17 @@
 # job rather than rendering one that 401s.
 prometheus_stack_llm_router_bearer: "{{ bao_apps_secrets.prometheus_llm_router_key | default('', true) }}"
 
-# GPU engine scrape targets use the dynamically-added serving group and its
-# resolved container address, regardless of engine. Empty until one is in inventory.
+# GPU engine scrape targets use the dynamically-added serving group and each
+# guest's scrape address from prometheus_guest_scrape_meta (static IPv4, or the
+# published DNS label with ingress_domain as its zone), regardless of engine.
+# Empty until one is in inventory.
 prometheus_stack_llm_gpu_metrics_guests: >-
   {%- set guests = [] -%}
   {%- for name in groups['llm_gpu_engine_group'] | default([]) -%}
-  {%- set address = hostvars[name].container_ip | default('', true) -%}
-  {%- if address | length > 0 -%}
   {%- set _meta = prometheus_guest_scrape_meta.get(name, {}) -%}
+  {%- set address = _meta.address if _meta.has_ip | default(false)
+                    else hostvars[name].container_ip | default('', true) -%}
+  {%- if address | length > 0 -%}
   {%- set _ = guests.append({'name': name,
                              'address': address,
                              'labels': _meta.labels | default({'guest': name})}) -%}
@@ -28,9 +31,10 @@ prometheus_stack_dcgm_exporter_guests: >-
   {%- set guests = [] -%}
   {%- set guest_names = (groups['llm_vllm_group'] | default([])) + (groups['nvidia_gpu_group'] | default([])) -%}
   {%- for name in guest_names | unique | list -%}
-  {%- set address = hostvars[name].container_ip | default('', true) -%}
-  {%- if address | length > 0 -%}
   {%- set _meta = prometheus_guest_scrape_meta.get(name, {}) -%}
+  {%- set address = _meta.address if _meta.has_ip | default(false)
+                    else hostvars[name].container_ip | default('', true) -%}
+  {%- if address | length > 0 -%}
   {%- set _ = guests.append({'name': name,
                              'address': address,
                              'labels': _meta.labels | default({'guest': name})}) -%}
