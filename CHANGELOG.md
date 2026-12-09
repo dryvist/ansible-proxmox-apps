@@ -1,5 +1,40 @@
 # Changelog
 
+## [5.125.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.125.0...v5.125.1) (2026-12-09)
+
+
+### Bug Fixes
+
+* **grafana_stack:** wait 15 minutes before the router fallback rate alert fires. ([#4393](https://github.com/dryvist/ansible-proxmox-apps/issues/4393)) ([e000472](https://github.com/dryvist/ansible-proxmox-apps/commit/e000472d6d74281be2d7b5d6fafc8d003626d048))
+
+## [5.125.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.124.1...v5.125.0) (2026-12-08)
+
+
+### Features
+
+* **status-post:** grade status-line marks on a seven-step scale by share of target ([#4432](https://github.com/dryvist/ansible-proxmox-apps/issues/4432)) ([63a1b43](https://github.com/dryvist/ansible-proxmox-apps/commit/63a1b4391d3c5327620724761600323044548e3a))
+
+## [5.124.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.124.0...v5.124.1) (2026-12-08)
+
+
+### Bug Fixes
+
+* **agent_sandbox:** fail ZCode jobs stuck on refresh diagnostics ([#4429](https://github.com/dryvist/ansible-proxmox-apps/issues/4429)) ([36ab39f](https://github.com/dryvist/ansible-proxmox-apps/commit/36ab39fc51ff7cc8511c72367d2e6a41cd364d9e))
+
+## [5.124.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.123.1...v5.124.0) (2026-12-07)
+
+
+### Features
+
+* **hatchet_docker:** enable the work-loop worker and log each event to stdout ([#4370](https://github.com/dryvist/ansible-proxmox-apps/issues/4370)) ([6f3d978](https://github.com/dryvist/ansible-proxmox-apps/commit/6f3d9784336c35a638506f4361ede41a25bc2066))
+
+## [5.123.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.123.0...v5.123.1) (2026-12-07)
+
+
+### Bug Fixes
+
+* **object_storage:** pin RustFS to 1.0.6 and skip 1.0.7 ([#4424](https://github.com/dryvist/ansible-proxmox-apps/issues/4424)) ([9655afa](https://github.com/dryvist/ansible-proxmox-apps/commit/9655afaa3090cc39b81b5ff8f7bbcdbb9b50ebb0))
+
 ## [5.123.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.122.1...v5.123.0) (2026-12-07)
 
 
