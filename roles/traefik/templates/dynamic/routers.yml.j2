@@ -1,0 +1,162 @@
+{% if traefik_openbao_oauth_callback_enabled and openbao_routes | length > 0 %}
+    openbao-oauth-callback:
+      rule: "Host(`{{ openbao_routes[0].fqdn }}`) && Path(`{{ traefik_openbao_oauth_callback_path }}`)"
+      priority: {{ traefik_openbao_oauth_callback_priority }}
+      # noop@internal returns a fixed 418 and retains no authorization code.
+      # Do not attach Authelia: it would redirect the OAuth return URL.
+      service: noop@internal
+      entryPoints:
+        - websecure
+      tls:
+        certResolver: letsencrypt
+        domains:
+          - main: "{{ traefik_base_domain }}"
+            sans:
+              - "*.{{ traefik_base_domain }}"
+{% endif %}
+{% for route in traefik_routes %}
+{% set _hosts = [] %}
+{% for _host in ([route.fqdn] + (route.host_aliases | default([]))) | unique %}
+{% set _ = _hosts.append('Host(`' ~ _host ~ '`)') %}
+{% endfor %}
+{% set _path_clause = " && PathPrefix(`" ~ route.path_prefix ~ "`)" if route.path_prefix | default('') | length > 0 else "" %}
+{% set _rule = ('(' ~ (_hosts | join(' || ')) ~ ')' if _hosts | length > 1 else _hosts[0]) ~ _path_clause %}
+{% set _priority = route.priority | default(0) | int %}
+{# Traefik's own default priority (left unset) is the rule string's length --
+   longer rules win ties. Computed here so the kiosk router below can always
+   render an explicit priority higher than whatever the base router actually
+   runs at, whether or not the base row set one. #}
+{% set _effective_priority = _priority if _priority > 0 else _rule | length %}
+    {{ route.name }}:
+      rule: "{{ _rule }}"
+{% if _priority > 0 %}
+      priority: {{ _priority }}
+{% endif %}
+      service: {{ route.name }}
+      entryPoints:
+        - websecure
+{# strip-remote-headers goes on EVERY router, ahead of authelia, and is not
+   optional: an app that trusts Remote-User (Zammad's auth_sso) would otherwise
+   accept whatever a client sent. Ungated and bypassed paths need it MOST —
+   they never reach Authelia, so nothing else would overwrite a forged header.
+   Authelia re-adds the real values via authResponseHeaders on gated routes. #}
+{# route.name != 'authelia': the portal must never gate itself (auth loop),
+   even if its inventory row is ever mis-flagged sso: true. #}
+      middlewares:
+        - strip-remote-headers
+{% if route.source_ranges | default([]) | length > 0 %}
+        - {{ route.name }}-source-allowlist
+{% endif %}
+{% if route.root_redirect | default('') | length > 0 %}
+        - {{ route.name }}-root-redirect
+{% endif %}
+{% if sso_enabled and route.name != 'authelia' and route.sso | default(false) %}
+        - authelia
+{% endif %}
+      tls:
+        certResolver: letsencrypt
+        domains:
+{% if route.tls_domains | default([]) | length > 0 %}
+          - main: "{{ route.tls_domains[0] }}"
+{% if route.tls_domains | length > 1 %}
+            sans:
+{% for _domain in route.tls_domains[1:] %}
+              - "{{ _domain }}"
+{% endfor %}
+{% endif %}
+{% else %}
+          - main: "{{ traefik_base_domain }}"
+            sans:
+              - "*.{{ traefik_base_domain }}"
+{% endif %}
+{% if sso_enabled and route.sso | default(false) and route.name in traefik_wall_kiosk_route_names and kiosk_networks | length > 0 %}
+{# Same router as above in every way except the rule gains a ClientIP match
+   and authelia is dropped from the middleware chain -- the display-only
+   kiosk cannot complete a login, so it needs to reach this route even while
+   Authelia itself is unreachable. Priority is always explicit and one above
+   the base router's own effective priority, so this can never win a tie
+   against it for a client outside the kiosk networks. #}
+    {{ route.name }}-kiosk:
+      rule: "{{ _rule }} && ({{ kiosk_clientip_rules | join(' || ') }})"
+      priority: {{ _effective_priority + 1 }}
+      service: {{ route.name }}
+      entryPoints:
+        - websecure
+      middlewares:
+        - strip-remote-headers
+{% if route.source_ranges | default([]) | length > 0 %}
+        - {{ route.name }}-source-allowlist
+{% endif %}
+{% if route.root_redirect | default('') | length > 0 %}
+        - {{ route.name }}-root-redirect
+{% endif %}
+      tls:
+        certResolver: letsencrypt
+        domains:
+          - main: "{{ traefik_base_domain }}"
+            sans:
+              - "*.{{ traefik_base_domain }}"
+{% endif %}
+{% if route.name in tunnel_route_names %}
+{# Public ingress: the same service under the row's public name, reached only
+   through the loopback entryPoint the local cloudflared dials. Cloudflare
+   Access is the gate, so authelia is dropped; strip-remote-headers stays,
+   because nothing here sets those headers. No TLS: cloudflared terminates it
+   at Cloudflare's edge and speaks plain HTTP over loopback. #}
+    {{ route.name }}-tunnel:
+      rule: "Host(`{{ route.public_fqdn }}`){{ _path_clause }}"
+{% if _priority > 0 %}
+      priority: {{ _priority }}
+{% endif %}
+      service: {{ route.name }}
+      entryPoints:
+        - {{ traefik_public_entrypoint }}
+      middlewares:
+        - strip-remote-headers
+{% if route.root_redirect | default('') | length > 0 %}
+        - {{ route.name }}-tunnel-root-redirect
+{% endif %}
+{% endif %}
+{% endfor %}
+{% if traefik_dashboard_enabled %}
+    dashboard:
+      rule: "Host(`traefik.{{ traefik_base_domain }}`)"
+      service: api@internal
+      entryPoints:
+        - websecure
+      middlewares:
+        - strip-remote-headers
+{# Authelia gates the public dashboard so the operator signs in with the estate
+   identity. If SSO is unavailable (no authelia row in the inventory) this MUST
+   fall back to basicAuth — the dashboard is never left unauthenticated. #}
+{% if sso_enabled and traefik_dashboard_sso %}
+        - authelia
+{% else %}
+        - dashboard-auth
+{% endif %}
+      tls:
+        certResolver: letsencrypt
+        domains:
+          - main: "{{ traefik_base_domain }}"
+            sans:
+              - "*.{{ traefik_base_domain }}"
+{% if traefik_dashboard_breakglass_enabled %}
+{# Break-glass: its own private entryPoint, basicAuth only, no Host rule. This
+   router must NEVER carry the authelia middleware — its whole purpose is to
+   still work when Authelia does not. #}
+    dashboard-breakglass:
+      rule: "PathPrefix(`/`)"
+      service: api@internal
+      entryPoints:
+        - {{ traefik_dashboard_breakglass_entrypoint }}
+      middlewares:
+        - strip-remote-headers
+        - dashboard-auth
+      tls:
+        certResolver: letsencrypt
+        domains:
+          - main: "{{ traefik_base_domain }}"
+            sans:
+              - "*.{{ traefik_base_domain }}"
+{% endif %}
+{% endif %}

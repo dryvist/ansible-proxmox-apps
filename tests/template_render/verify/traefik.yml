@@ -63,6 +63,10 @@
     traefik_openbao_oauth_callback_enabled: true
     traefik_openbao_oauth_callback_path: /oauth/slack/callback
     traefik_openbao_oauth_callback_priority: 10000
+    # Public ingress (tofu `public_ingress`): rows below that carry public_fqdn
+    # get a <name>-tunnel router on the loopback entryPoint.
+    traefik_public_ingress: { domain: "pub.example.com", origin_port: 8480 }
+    traefik_public_entrypoint: tunnel
     # Wall/glance kiosk bypass. The role derives the route names from
     # inventory/group_vars/all.yml's wall_kiosk_route_names; this render loads
     # no defaults, so it sets the result directly. The network is set here
@@ -83,7 +87,7 @@
         localhost:
           node: proxmox1.example.com
     traefik_ingress_routes:
-      - { name: plex, ip: "192.0.2.10", port: 32400 }
+      - { name: plex, ip: "192.0.2.10", port: 32400, public_fqdn: "plex.pub.example.com" }
       # The OAuth return receiver uses this existing OpenBao ingress hostname;
       # it is a no-op Traefik router, not an OpenBao backend request.
       - { name: openbao, ip: "192.0.2.20", port: 8200, sticky: true, health_check: true }
@@ -100,7 +104,7 @@
       - { name: hermes-dashboard, hostname: hermes, ip: "192.0.2.15", port: 8080,
           sso: true }
       - { name: hermes, hostname: hermes, path_prefix: /webhooks/, priority: 100,
-          ip: "192.0.2.15", port: 8644, sso: false }
+          ip: "192.0.2.15", port: 8644, sso: false, public_fqdn: "hermes.pub.example.com" }
       # Proxmox cluster-UI apex: load-balanced pool over the node FQDNs, sticky
       # + health-checked, https to self-signed node backends.
       - name: proxmox
@@ -189,7 +193,8 @@
       # UI host whose bare root redirects to its own /ui/ admin path —
       # root_redirect renders a redirectRegex middleware scoped to this
       # router only.
-      - { name: llm-ui, ip: "192.0.2.40", port: 4000, sso: true, root_redirect: "/ui/" }
+      - { name: llm-ui, ip: "192.0.2.40", port: 4000, sso: true, root_redirect: "/ui/",
+          public_fqdn: "llm-ui.pub.example.com" }
       # Display-only kiosks: sso-gated by default, but eligible for the kiosk
       # bypass router (traefik_wall_kiosk_route_names above) so they stay
       # reachable to the kiosk clients when Authelia is down.
@@ -199,7 +204,8 @@
           ip: "192.0.2.60", port: 8080, sso: false }
       - { name: git-mirror-all, hostname: git-mirror-all, path_prefix: /all, priority: 100,
           ip: "192.0.2.60", port: 8081, sso: false,
-          source_ranges: ["192.0.2.0/24", "198.51.100.0/24"] }
+          source_ranges: ["192.0.2.0/24", "198.51.100.0/24"],
+          public_fqdn: "git-mirror-all.pub.example.com", root_redirect: /all/ }
     _template_dir: "../../../roles/traefik/templates"
 
   tasks:
@@ -214,6 +220,9 @@
 
     - name: Render and assert the wall/glance kiosk bypass router
       ansible.builtin.include_tasks: traefik/wall_kiosk.yml
+
+    - name: Render and assert the public ingress tunnel routers
+      ansible.builtin.include_tasks: traefik/public_ingress.yml
 
     - name: Render and assert the ACME EnvironmentFile
       ansible.builtin.include_tasks: traefik/acme_env.yml
