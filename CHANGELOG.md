@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.126.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.126.0...v5.126.1) (2026-12-09)
+
+
+### Bug Fixes
+
+* **zammad:** read the incident seed domain from the environment ([#4439](https://github.com/dryvist/ansible-proxmox-apps/issues/4439)) ([8fde47e](https://github.com/dryvist/ansible-proxmox-apps/commit/8fde47e18c7315348c5f2fc70e103f0c6c116f35))
+
 ## [5.126.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.125.1...v5.126.0) (2026-12-09)
 
 
