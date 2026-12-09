@@ -1,26 +1,44 @@
 ---
-# Guest node_exporter metrics: every Linux guest runs node_exporter. Targets are each guest's
-# inventory address (FQDN, or its static address for critical-tier guests);
-# WinRM guests run no node_exporter and are left out. One static_config per
-# guest so the `guest` label carries the inventory name, which Stream's
-# prometheus_to_netmon pipeline uses as the host for index=host_metrics.
-guest_node_exporter_static_configs: >-
-  {%- set out = [] -%}
+# Shared guest scrape metadata: target address (IPv4 stays an IP; FQDN
+# resolves via <inventory name>.<ingress_domain>) and labels (`guest` plus
+# `pve_node` when the guest declares a Proxmox node).
+prometheus_guest_scrape_meta: >-
+  {%- set out = {} -%}
   {%- set guests = (tofu_data['containers'] | default({}))
                    | combine(tofu_data['vms'] | default({})) -%}
   {%- for name, g in guests | dictsort -%}
-  {%- if (g.ip | default('')) | length > 0
-        and g.ansible_connection | default('') != 'winrm' -%}
-  {%- set _ = out.append({'targets': [g.ip ~ ':' ~ node_exporter_scrape_port],
-                          'labels': {'guest': name}}) -%}
+  {%- set _has_ip = (g.ip | default('')) | length > 0 -%}
+  {%- set _host = g.ip if (g.ip | default('')) is match('^[0-9]+(\.[0-9]+){3}$')
+                  else (name ~ '.' ~ ingress_domain) -%}
+  {%- set _labels = {'guest': name} -%}
+  {%- if (g.node | default('')) | length > 0 -%}
+  {%- set _ = _labels.update({'pve_node': g.node}) -%}
+  {%- endif -%}
+  {%- set _ = out.update({name: {'address': _host,
+                                 'has_ip': _has_ip,
+                                 'winrm': (g.ansible_connection | default('') == 'winrm'),
+                                 'labels': _labels}}) -%}
+  {%- endfor -%}
+  {{ out }}
+
+# Guest node_exporter metrics: every Linux guest runs node_exporter. Targets are each guest's
+# static IPv4 address or <inventory name>.<ingress_domain>; WinRM guests run no node_exporter
+# and are left out. One static_config per guest so the `guest` label carries the inventory name,
+# which Stream's prometheus_to_netmon pipeline uses as the host for index=host_metrics.
+guest_node_exporter_static_configs: >-
+  {%- set out = [] -%}
+  {%- for name, meta in prometheus_guest_scrape_meta | dictsort -%}
+  {%- if meta.has_ip and not meta.winrm -%}
+  {%- set _ = out.append({'targets': [meta.address ~ ':' ~ node_exporter_scrape_port],
+                          'labels': meta.labels}) -%}
   {%- endif -%}
   {%- endfor -%}
   {{ out }}
 
 # pgBackRest exporter targets come from the PostgreSQL inventory groups, each
-# reached by name (<inventory name>.<ingress_domain>). The enabled flag
-# defaults to the postgres role default, with per-host inventory overrides
-# controlling membership here as well.
+# reached by name (<inventory name>.<ingress_domain>) or static IPv4 from
+# prometheus_guest_scrape_meta. The enabled flag defaults to the postgres role
+# default, with per-host inventory overrides controlling membership here as well.
 pgbackrest_exporter_scrape_port: >-
   {{ hostvars.get('localhost', {}).get('tofu_data', {}).get('constants', {})
      .get('service_ports', {}).get('pgbackrest_exporter', 9854) }}
@@ -31,9 +49,10 @@ pgbackrest_exporter_static_configs: >-
                             | unique | sort -%}
   {%- for name in postgres_hosts -%}
   {%- if hostvars[name].postgres_pgbackrest_enabled | default(true) | bool -%}
-  {%- set _ = out.append({'targets': [name ~ '.' ~ ingress_domain ~ ':'
-                                      ~ (pgbackrest_exporter_scrape_port | string)],
-                          'labels': {'guest': name}}) -%}
+  {%- set _meta = prometheus_guest_scrape_meta.get(name, {}) -%}
+  {%- set _ = out.append({'targets': [(_meta.address | default(name ~ '.' ~ ingress_domain))
+                                      ~ ':' ~ (pgbackrest_exporter_scrape_port | string)],
+                          'labels': _meta.labels | default({'guest': name})}) -%}
   {%- endif -%}
   {%- endfor -%}
   {{ out }}
