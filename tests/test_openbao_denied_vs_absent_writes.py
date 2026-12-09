@@ -29,103 +29,21 @@ to end by dryvist.secrets_management/tests/openbao_secrets/verify_read_gate.yml.
 from pathlib import Path
 import unittest
 
-import yaml
-from ansible.parsing.dataloader import DataLoader
-from ansible.template import Templar, trust_as_template
-
-from secrets_collection_support import HOMELAB_ROLES, SECRETS_DOMAIN_CATALOG, SECRETS_ROLES
-
-ROOT = Path(__file__).resolve().parents[1]
-
-# The real markers, read out of the role defaults rather than retyped.
-BAO_ABSENT = yaml.safe_load(
-    (SECRETS_ROLES / "openbao/defaults/main/01b-app-secrets.yml").read_text()
-)["openbao_absent_stderr_marker"]
-MOD_ABSENT = yaml.safe_load(SECRETS_DOMAIN_CATALOG.read_text(encoding="utf-8"))[
-    "openbao_secrets_absent_msg_marker"
-]
-
-# What the two tools actually emit, taken from the CLI and from
-# community.hashi_vault's vault_kv2_get source.
-CLI_ABSENT = f"{BAO_ABSENT} at secret/apps/nope\n"
-CLI_DENIED = "Code: 403. Errors:\n\n* 1 error occurred:\n\t* permission denied\n"
-MOD_ABSENT_MSG = (
-    f"{MOD_ABSENT} ['apps/nope'] with secret version 'latest'. "
-    "Check the path or secret version."
+from openbao_denied_vs_absent_writes_support import (
+    BAO_ABSENT,
+    CLI_ABSENT,
+    CLI_DENIED,
+    MOD_ABSENT_MSG,
+    MOD_DENIED_MSG,
+    ROOT,
+    SECRETS_ROLES,
+    HOMELAB_ROLES,
+    _all,
+    _cli,
+    _find,
+    _render,
+    _writes_to_openbao,
 )
-MOD_DENIED_MSG = "Forbidden: Permission Denied to path ['apps/nope']."
-
-
-def _tasks(path):
-    return yaml.safe_load((ROOT / path).read_text(encoding="utf-8"))
-
-
-def _find(rel, name):
-    def walk(items):
-        for t in items or []:
-            if t.get("name") == name:
-                return t
-            for key in ("block", "rescue", "always"):
-                if key in t:
-                    hit = walk(t[key])
-                    if hit:
-                        return hit
-        return None
-
-    hit = walk(_tasks(rel))
-    if hit is None:
-        raise AssertionError(f"task {name!r} not found in {rel}")
-    return hit
-
-
-def _render(expr, variables, wrap=True):
-    templar = Templar(loader=DataLoader())
-    templar.available_variables = variables
-    text = "{{ " + expr + " }}" if wrap else expr
-    return templar.template(trust_as_template(text))
-
-
-def _all(conds, variables):
-    """Render a `failed_when` / `when` list. Ansible ANDs the elements.
-
-    A bare YAML boolean is passed through rather than templated. That keeps the
-    negative control honest: with the pre-fix `failed_when: false` this returns
-    False, so the DENIED assertions fail (the real detection) while the absent
-    and success assertions still pass -- absence was always tolerated correctly,
-    and it is only the denial that was conflated with it. Templating the boolean
-    instead would raise, turning every case red and hiding which one changed.
-    """
-    if not isinstance(conds, list):
-        conds = [conds]
-    return all(
-        c if isinstance(c, bool) else bool(_render(c, variables)) for c in conds
-    )
-
-
-def _cli(rc, stderr, stdout="{}"):
-    return {"rc": rc, "stderr": stderr, "stdout": stdout}
-
-
-OPENBAO_WRITE_METHODS = {"POST", "PUT", "PATCH"}
-OPENBAO_WRITE_COMMANDS = ("bao kv put", "bao kv patch", "bao write", "vault kv put", "vault kv patch", "vault write")
-
-
-def _writes_to_openbao(items):
-    """Names of the tasks under items, recursively, that write to OpenBao."""
-    found = []
-    for task in items or []:
-        for key in ("block", "rescue", "always"):
-            found += _writes_to_openbao(task.get(key))
-        request = task.get("ansible.builtin.uri") or task.get("uri")
-        if request and str(request.get("method", "GET")).upper() in OPENBAO_WRITE_METHODS:
-            found.append(task.get("name", "?"))
-        for module in ("ansible.builtin.command", "ansible.builtin.shell", "command", "shell"):
-            body = task.get(module)
-            if body is not None and any(w in str(body).lower() for w in OPENBAO_WRITE_COMMANDS):
-                found.append(task.get("name", "?"))
-        if "community.hashi_vault.vault_write" in task:
-            found.append(task.get("name", "?"))
-    return found
 
 
 class SeedContext7Key(unittest.TestCase):
@@ -289,163 +207,6 @@ class KvRetentionProbe(unittest.TestCase):
         self.assertFalse(
             self._write_fires(_cli(0, "", '{"data": {"max_versions": 10}}'))
         )
-
-
-class ObjectStorageProbes(unittest.TestCase):
-    """head-bucket returns 403 and 404 with no rc-level distinction."""
-
-    REL = ROOT / "roles/object_storage/tasks/buckets.yml"
-    LIFECYCLE_REL = ROOT / "roles/object_storage/tasks/lifecycle.yml"
-    CASES = [
-        ("Read current versioning status", "object_storage_versioning_current", REL),
-        (
-            "Read current lifecycle configuration on managed buckets",
-            "object_storage_lifecycle_current",
-            LIFECYCLE_REL,
-        ),
-    ]
-
-    def _fails(self, task_name, var, result, rel):
-        return _all(_find(rel, task_name)["failed_when"], {var: result})
-
-    def test_a_DENIED_probe_fails_every_site(self):
-        for task_name, var, rel in self.CASES:
-            with self.subTest(task=task_name):
-                self.assertTrue(
-                    self._fails(task_name, var, _cli(255, "An error occurred (403)"), rel)
-                )
-
-    def test_a_genuinely_absent_object_does_NOT_fail(self):
-        for task_name, var, rel in self.CASES:
-            with self.subTest(task=task_name):
-                self.assertFalse(
-                    self._fails(
-                        task_name, var, _cli(255, "An error occurred (404) Not Found"), rel
-                    )
-                )
-
-    def test_success_does_NOT_fail(self):
-        for task_name, var, rel in self.CASES:
-            with self.subTest(task=task_name):
-                self.assertFalse(self._fails(task_name, var, _cli(0, ""), rel))
-
-    def test_bucket_check_reports_only_error_codes(self):
-        check = _find(self.REL, "Check which default buckets already exist")
-        self.assertIs(check["failed_when"], False)
-
-        report = _find(self.REL, "Report failed default bucket checks")
-        errors = _render(
-            report["vars"]["object_storage_bucket_check_errors"],
-            {
-                "object_storage_bucket_check": {
-                    "results": [
-                        {
-                            **_cli(255, "An error occurred (403) Access denied"),
-                            "item": {"name": "denied"},
-                        },
-                        {
-                            **_cli(255, "An error occurred (404) Not Found"),
-                            "item": {"name": "absent"},
-                        },
-                        {
-                            **_cli(255, "NoSuchLifecycleConfiguration"),
-                            "item": {"name": "tolerated"},
-                        },
-                        {
-                            **_cli(
-                                255,
-                                "An error occurred (SignatureDoesNotMatch) when calling the HeadBucket "
-                                "operation: fakekey0123456789fakekey",
-                            ),
-                            "item": {"name": "signed"},
-                        },
-                        {
-                            **_cli(255, "unparsed failure echoing credentialwithoutanydigits"),
-                            "item": {"name": "opaque"},
-                        },
-                        {
-                            **_cli(255, 'Could not connect to the endpoint URL: "https://store.example.invalid/x"'),
-                            "item": {"name": "offline"},
-                        },
-                    ]
-                }
-            },
-            wrap=False,
-        )
-        self.assertIn("bucket=denied rc=255", errors)
-        self.assertNotIn("bucket=absent", errors)
-        self.assertNotIn("bucket=tolerated", errors)
-        self.assertIn("bucket=signed rc=255 error=SignatureDoesNotMatch", errors)
-        self.assertIn("bucket=opaque rc=255 error=unrecognised", errors)
-        self.assertNotIn("fakekey", errors)
-        self.assertNotIn("credentialwithoutanydigits", errors)
-        self.assertIn("bucket=offline rc=255 error=Could not connect to the endpoint URL", errors)
-        self.assertNotIn("example.invalid", errors)
-
-    def test_bucket_create_reports_only_error_codes(self):
-        report = _find(self.REL, "Report failed default bucket creation")
-        errors = _render(
-            report["vars"]["object_storage_bucket_create_errors"],
-            {
-                "object_storage_bucket_create": {
-                    "results": [
-                        {"skipped": True, "item": {"item": {"name": "existing"}}},
-                        {**_cli(0, ""), "item": {"item": {"name": "created"}}},
-                        {
-                            **_cli(
-                                254,
-                                "An error occurred (BucketAlreadyOwnedByYou) when calling the "
-                                "CreateBucket operation: secretwithoutdigitsinthemessage",
-                            ),
-                            "item": {"item": {"name": "owned"}},
-                        },
-                        {
-                            **_cli(254, "noise (InvalidAccessKeyId) credentialwithoutdigits"),
-                            "item": {"item": {"name": "loose"}},
-                        },
-                    ]
-                }
-            },
-            wrap=False,
-        )
-        self.assertNotIn("bucket=existing", errors)
-        self.assertNotIn("bucket=created", errors)
-        self.assertIn("bucket=owned rc=254 error=BucketAlreadyOwnedByYou", errors)
-        self.assertIn("bucket=loose rc=254 error=unrecognised", errors)
-        self.assertNotIn("secretwithoutdigitsinthemessage", errors)
-        self.assertNotIn("credentialwithoutdigits", errors)
-
-
-class TechnitiumZoneList(unittest.TestCase):
-    """A bad token answers HTTP 200, so status is the only honest discriminator."""
-
-    REL = ROOT / "roles/technitium_dns/tasks/main/build_records.yml"
-    TASK = "FAIL -- the zone list was not usable, so the live zone type is unknown"
-
-    def _fails(self, zone_list):
-        task = _find(self.REL, self.TASK)
-        variables = {
-            "technitium_dns_zone_list": zone_list,
-            "technitium_dns_apply": True,
-        }
-        variables["_status"] = _render(task["vars"]["_status"], variables, wrap=False)
-        return _all(task["when"], variables)
-
-    def test_an_invalid_token_fails_rather_than_using_the_heuristic(self):
-        # HTTP 200 with an error body -- the shape that caused an earlier failure.
-        self.assertTrue(
-            self._fails({"status": 200, "json": {"status": "invalid-token"}})
-        )
-
-    def test_an_ok_response_does_NOT_fail(self):
-        self.assertFalse(
-            self._fails(
-                {"status": 200, "json": {"status": "ok", "response": {"zones": []}}}
-            )
-        )
-
-    def test_a_transport_failure_fails(self):
-        self.assertTrue(self._fails({"status": -1, "json": {}}))
 
 
 if __name__ == "__main__":
