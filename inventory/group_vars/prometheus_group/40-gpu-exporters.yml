@@ -16,8 +16,8 @@ prometheus_stack_llm_gpu_metrics_guests: >-
   {%- set guests = [] -%}
   {%- for name in groups['llm_gpu_engine_group'] | default([]) -%}
   {%- set _meta = prometheus_guest_scrape_meta.get(name, {}) -%}
-  {%- set address = _meta.address if _meta.has_ip | default(false)
-                    else hostvars[name].container_ip | default('', true) -%}
+  {%- set address = ((_meta.address if _meta.has_ip else '') if _meta
+                     else hostvars[name].container_ip | default('', true)) -%}
   {%- if address | length > 0 -%}
   {%- set _ = guests.append({'name': name,
                              'address': address,
@@ -32,8 +32,8 @@ prometheus_stack_dcgm_exporter_guests: >-
   {%- set guest_names = (groups['llm_vllm_group'] | default([])) + (groups['nvidia_gpu_group'] | default([])) -%}
   {%- for name in guest_names | unique | list -%}
   {%- set _meta = prometheus_guest_scrape_meta.get(name, {}) -%}
-  {%- set address = _meta.address if _meta.has_ip | default(false)
-                    else hostvars[name].container_ip | default('', true) -%}
+  {%- set address = ((_meta.address if _meta.has_ip else '') if _meta
+                     else hostvars[name].container_ip | default('', true)) -%}
   {%- if address | length > 0 -%}
   {%- set _ = guests.append({'name': name,
                              'address': address,
