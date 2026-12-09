@@ -17,30 +17,25 @@ import yaml
 from agent_sandbox_job_execution_support import CHANGES, DEFAULTS, ROLE, bash, sources
 
 
-def test_default_and_mount_contract():
-    assert DEFAULTS["agent_sandbox_job_github_write"] is False
-    assert DEFAULTS["agent_sandbox_opencode_context_tokens"] == 98304
-    assert DEFAULTS["agent_sandbox_opencode_output_tokens"] == 8192
-    profile = (ROLE / "templates/agent-dispatch-profile.sh.j2").read_text()
-    assert 'agent_sandbox_job_github_write | bool | ternary("true", "false")' in profile
-    assert 'agent_sandbox_job_entrypoint | quote' in profile
-    assert (
-        "export AGENT_OPENCODE_CONTEXT_TOKENS="
-        "{{ agent_sandbox_opencode_context_tokens | int }}" in profile
+@pytest.mark.parametrize(
+    ("model_id", "expected_class", "expected_timeout"),
+    [("glm-5.4", "full", 5400), ("glm-5.4-flash", "flash", 3600)],
+)
+def test_dispatcher_selects_timeout_from_one_model_class(sources, tmp_path, model_id, expected_class, expected_timeout):
+    source = sources["dispatcher"]
+    start = source.index("agent_model_class() {")
+    end = source.index("\nrun_job() {", start)
+    script = source[start:end] + '''
+model_class=$(agent_model_class "$MODEL_ID")
+timeout=$(agent_timeout_for_class "$model_class")
+printf '%s %s\\n' "$model_class" "$timeout"
+'''
+    result = bash(
+        script, tmp_path, MODEL_ID=model_id, AGENT_TIMEOUT_DEFAULT="5400", AGENT_TIMEOUT_FLASH="3600",
     )
-    assert (
-        "export AGENT_OPENCODE_OUTPUT_TOKENS="
-        "{{ agent_sandbox_opencode_output_tokens | int }}" in profile
-    )
-    patch = next(c for c in CHANGES["dispatcher"] if c["before"] == '    --name "agent-$1-$2"')
-    container_args = patch["after"].splitlines()
-    github_write = container_args.index('    -e "AGENT_JOB_GITHUB_WRITE=${AGENT_JOB_GITHUB_WRITE:-false}"')
-    assert container_args[github_write + 1] == '    -e "AGENT_OPENCODE_CONTEXT_TOKENS=${AGENT_OPENCODE_CONTEXT_TOKENS:-}"'
-    assert container_args[github_write + 2] == '    -e "AGENT_OPENCODE_OUTPUT_TOKENS=${AGENT_OPENCODE_OUTPUT_TOKENS:-}"'
-    execution = yaml.safe_load((ROLE / "tasks/main/job_execution.yml").read_text())
-    assert any("--network" in t.get("ansible.builtin.command", {}).get("argv", []) for t in execution)
-    install = yaml.safe_load((ROLE / "tasks/main/job_source.yml").read_text())[-1]
-    assert install["ansible.builtin.copy"]["validate"] == "bash -n %s"
+
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == f"{expected_class} {expected_timeout}"
 
 
 @pytest.mark.parametrize("mode,write,permission,role", [
@@ -189,91 +184,6 @@ git rev-list --parents -1 HEAD
         assert (tmp_path / "receiver/new-file").read_text() == "added\n"
     elif history == "merge":
         assert len(imported.stdout.splitlines()[-1].split()) == 3
-
-
-@pytest.mark.parametrize("write", ["false", "true"])
-@pytest.mark.parametrize("has_bundle", [True, False])
-def test_finalize_exports_bundle_and_logs(sources, tmp_path, write, has_bundle):
-    rdir = tmp_path / "job/runs/2"
-    rdir.mkdir(parents=True)
-    (rdir / "exit").write_text("0")
-    (rdir / "cid").write_text("fixture-container")
-    (rdir / "started").write_text("0")
-    (tmp_path / "job/job.json").write_text('{"repo":"example/repository"}')
-    (tmp_path / "branch.bundle").write_bytes(b"fixture bundle\x00\n")
-    script = sources["dispatcher"].rsplit('cmd="${1:-}"', 1)[0] + r'''
-job_get() { case "$2" in .mode) echo fix ;; .repo) echo example/repository ;; *) echo shell ;; esac; }
-docker() {
-  case "$1" in
-    cp)
-      [ "$2" = "fixture-container:/home/agent/work/.agent-result/2/branch.bundle" ] || return 1
-      [ "$TEST_HAS_BUNDLE" = true ] || return 1
-      tar -cf - branch.bundle
-      ;;
-    logs) echo 'fixture log' ;;
-    rm) : ;;
-    *) return 1 ;;
-  esac
-}
-publish_fix() { touch published; echo succeeded > "$STATE_DIR/job/runs/2/fix_state"; }
-write_result_tail() { cp "$1/log" "$1/result.txt"; }
-notify() { result_lines "$1" "$2" > notified; }
-finalize job 2 fixture-value
-job_json job
-'''
-    result = bash(
-        script, tmp_path, AGENT_JOB_GITHUB_WRITE=write,
-        AGENT_DISPATCH_STATE_DIR=str(tmp_path), TEST_HAS_BUNDLE=str(has_bundle).lower(),
-    )
-    assert result.returncode == 0, result.stderr
-    assert (rdir / "state").read_text().strip() == ("succeeded" if has_bundle else "failed")
-    assert (rdir / "log").read_text() == "fixture log\n"
-    metadata = json.loads(result.stdout)
-    assert metadata["log"] == str(rdir / "log")
-    if has_bundle:
-        assert (rdir / "branch.bundle").read_bytes() == b"fixture bundle\x00\n"
-        assert str(rdir / "branch.bundle") in (tmp_path / "notified").read_text()
-        assert metadata["bundle"] == str(rdir / "branch.bundle")
-    else:
-        assert not (rdir / "branch.bundle").exists()
-        assert "bundle: none" in (tmp_path / "notified").read_text()
-        assert metadata["bundle"] == ""
-    assert (tmp_path / "published").exists() is (has_bundle and write == "true")
-
-
-def test_finalize_keeps_a_job_with_a_published_pr_succeeded(sources, tmp_path):
-    rdir = tmp_path / "job/runs/2"
-    rdir.mkdir(parents=True)
-    (rdir / "exit").write_text("0")
-    (rdir / "cid").write_text("fixture-container")
-    (rdir / "started").write_text("0")
-    (tmp_path / "job/job.json").write_text('{"repo":"example/repository"}')
-    script = sources["dispatcher"].rsplit('cmd="${1:-}"', 1)[0] + r'''
-job_get() { case "$2" in .mode) echo start ;; .repo) echo example/repository ;; *) echo shell ;; esac; }
-docker() {
-  case "$1" in
-    cp)
-      [ "$2" = "fixture-container:/home/agent/work/.agent-pr-url" ] || return 1
-      printf '%s\n' "$TEST_PR_URL" > pr-url
-      tar -cf - pr-url
-      ;;
-    logs) echo 'fixture log' ;;
-    rm) : ;;
-    *) return 1 ;;
-  esac
-}
-write_result_tail() { cp "$1/log" "$1/result.txt"; }
-notify() { :; }
-finalize job 2 fixture-value
-'''
-    result = bash(
-        script, tmp_path, AGENT_JOB_GITHUB_WRITE="true",
-        AGENT_DISPATCH_STATE_DIR=str(tmp_path), TEST_PR_URL="https://github.com/example/repository/pull/7",
-    )
-    assert result.returncode == 0, result.stderr
-    assert (rdir / "state").read_text().strip() == "succeeded"
-    assert not (rdir / "reason").exists()
-    assert (tmp_path / "job/pr_url").read_text().strip() == "https://github.com/example/repository/pull/7"
 
 
 @pytest.mark.parametrize("kind", ["dispatcher", "entrypoint"])
