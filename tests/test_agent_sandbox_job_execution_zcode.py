@@ -60,16 +60,18 @@ def test_zcode_healthy_not_due_refresh_sequence_succeeds(sources, tmp_path):
     assert "agent-entrypoint: zcode printed only refresh skips" not in result.stderr
 
 
-def test_zcode_stalled_refresh_diagnostics_fail_after_window(sources, tmp_path):
-    path = _zcode_shim(
-        tmp_path,
-        """printf '%s\\n' 'ZCode Built-in missing'
-while :; do
-  printf '%s\\n' 'ZCode Built-in skipped (not-due)'
+@pytest.mark.parametrize("output", [
+    """while :; do
+  printf '%s\\n' 'ZCode Built-in missing' 'ZCode Built-in skipped (not-due)'
   sleep 0.05
 done
 """,
-    )
+    """printf '%s' 'ZCode Built-in missing'
+while :; do sleep 0.05; done
+""",
+])
+def test_zcode_stalled_refresh_diagnostics_fail_after_window(sources, tmp_path, output):
+    path = _zcode_shim(tmp_path, output)
     script = (
         "status=0\n"
         + _zcode_guard_source(sources)
@@ -90,7 +92,7 @@ def test_zcode_real_output_resets_refresh_stall_timer(sources, tmp_path):
         tmp_path,
         """printf '%s\\n' 'ZCode Built-in skipped (not-due)'
 sleep 1.8
-printf '%s\\n' 'ZCode Built-in missing'
+printf '%s\\n' 'ordinary zcode output'
 sleep 1.4
 printf '%s\\n' 'final answer after progress'
 exit 0
@@ -108,9 +110,28 @@ exit 0
     )
 
     assert result.returncode == 0, result.stderr
-    assert "ZCode Built-in missing" in result.stdout
+    assert "ordinary zcode output" in result.stdout
     assert "final answer after progress" in result.stdout
     assert "agent-entrypoint: zcode printed only refresh skips" not in result.stderr
+
+
+def test_zcode_guard_removes_workspace_checkpoint_on_early_exit(sources, tmp_path):
+    temp_dir = tmp_path / "tmp"
+    temp_dir.mkdir()
+    script = (
+        "touch() { return 1; }\nstatus=0\n"
+        + _zcode_guard_source(sources)
+        + '\nexit "$status"\n'
+    )
+    result = bash(
+        script, tmp_path, timeout=8, TMPDIR=str(temp_dir),
+        PATH=os.environ["PATH"], AGENT_PROMPT="fixture",
+        AGENT_MODEL_CLASS="full", AGENT_ZCODE_REFRESH_STALL_SECONDS_DEFAULT="2",
+        AGENT_ZCODE_REFRESH_STALL_SECONDS_FLASH="2",
+    )
+
+    assert result.returncode != 0
+    assert list(temp_dir.iterdir()) == []
 
 
 def test_zcode_workspace_change_resets_refresh_stall_timer(sources, tmp_path):

@@ -2,7 +2,7 @@
 
 import yaml
 
-from agent_sandbox_job_execution_support import CHANGES, DEFAULTS, ROLE, bash
+from agent_sandbox_job_execution_support import CHANGES, DEFAULTS, ROLE, bash, sources
 
 
 def test_default_and_mount_contract(sources):
@@ -15,7 +15,7 @@ def test_default_and_mount_contract(sources):
     assert DEFAULTS["agent_sandbox_job_timeout_flash"] == 3600
     assert DEFAULTS["agent_sandbox_zcode_refresh_stall_seconds"] == 2700
     assert DEFAULTS["agent_sandbox_zcode_refresh_stall_seconds_flash"] == 1500
-    
+
     # Verify template exports
     profile = (ROLE / "templates/agent-dispatch-profile.sh.j2").read_text()
     assert 'agent_sandbox_job_github_write | bool | ternary("true", "false")' in profile
@@ -38,7 +38,7 @@ def test_default_and_mount_contract(sources):
         "export AGENT_ZCODE_REFRESH_STALL_SECONDS_FLASH={{ agent_sandbox_zcode_refresh_stall_seconds_flash | int }}"
         in profile
     )
-    
+
     # Verify container argument ordering in dispatcher patches
     patch = next(c for c in CHANGES["dispatcher"] if c["before"] == '    --name "agent-$1-$2"')
     container_args = patch["after"].splitlines()
@@ -49,7 +49,7 @@ def test_default_and_mount_contract(sources):
     assert container_args[github_write + 4] == '    -e "AGENT_ZCODE_REFRESH_STALL_SECONDS_FLASH=${AGENT_ZCODE_REFRESH_STALL_SECONDS_FLASH:-}"'
     assert container_args[github_write + 5] == '    -e "AGENT_MODEL_CLASS=$8"'
     assert 'container_args "$id" "$run" "$tool" "$repo" "$cont" "$tty" "$mode" "$model_class"' in sources["dispatcher"]
-    
+
     # Verify task configuration
     execution = yaml.safe_load((ROLE / "tasks/main/job_execution.yml").read_text())
     assert any("--network" in t.get("ansible.builtin.command", {}).get("argv", []) for t in execution)

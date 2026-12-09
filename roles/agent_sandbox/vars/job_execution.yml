@@ -113,6 +113,7 @@ agent_sandbox_job_source_changes:
             fi
             workspace_root=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
             workspace_checkpoint_dir=$(mktemp -d "${TMPDIR:-/tmp}/agent-sandbox-progress.XXXXXX")
+            trap 'rm -rf -- "${workspace_checkpoint_dir}"' EXIT
             workspace_checkpoint="${workspace_checkpoint_dir}/checkpoint"
             touch "${workspace_checkpoint}"
             workspace_changed_since_checkpoint() {
@@ -159,13 +160,16 @@ agent_sandbox_job_source_changes:
               fi
               workspace_remaining_microseconds=$((workspace_check_deadline_microseconds - now_microseconds))
               read_timeout_microseconds=${remaining_microseconds}
+              read_timeout_at_stall_deadline=true
               if [ "${workspace_remaining_microseconds}" -lt "${read_timeout_microseconds}" ]; then
                 read_timeout_microseconds=${workspace_remaining_microseconds}
+                read_timeout_at_stall_deadline=false
               fi
               remaining_seconds=$((read_timeout_microseconds / 1000000))
               remaining_fraction=$((read_timeout_microseconds % 1000000))
               printf -v remaining_timeout '%d.%06d' "${remaining_seconds}" "${remaining_fraction}"
               line=
+              line_is_progress=false
               if IFS= read -r -t "${remaining_timeout}" line <&"${zcode_cli_output_fd}"; then
                 line_complete=true
               else
@@ -179,9 +183,10 @@ agent_sandbox_job_source_changes:
                   printf '%s' "${line}"
                 fi
                 case "${line}" in
-                  *"ZCode Built-in skipped (not-due)"*) ;;
+                  *"ZCode Built-in missing"*|*"ZCode Built-in skipped (not-due)"*) ;;
                   *)
                     reset_stall_clock
+                    line_is_progress=true
                     ;;
                 esac
               fi
@@ -189,11 +194,18 @@ agent_sandbox_job_source_changes:
                 continue
               fi
               if [ "${read_status}" -gt 128 ]; then
+                if [ "${read_timeout_at_stall_deadline}" = true ] && [ "${line_is_progress}" = false ]; then
+                  if workspace_changed_since_checkpoint; then
+                    reset_stall_clock
+                    continue
+                  fi
+                  stalled=true
+                  break
+                fi
                 continue
               fi
               break
             done
-            rm -rf "${workspace_checkpoint_dir}"
             if [ "${stalled}" = true ]; then
               echo "agent-entrypoint: zcode made no workspace or output progress for the stall" \
                 "window; failing the job." >&2
