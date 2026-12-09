@@ -17,10 +17,14 @@ import yaml
 from agent_sandbox_job_execution_support import CHANGES, DEFAULTS, ROLE, bash, sources
 
 
-def test_default_and_mount_contract():
+def test_default_and_mount_contract(sources):
     assert DEFAULTS["agent_sandbox_job_github_write"] is False
     assert DEFAULTS["agent_sandbox_opencode_context_tokens"] == 98304
     assert DEFAULTS["agent_sandbox_opencode_output_tokens"] == 8192
+    assert DEFAULTS["agent_sandbox_job_timeout"] == 5400
+    assert DEFAULTS["agent_sandbox_job_timeout_flash"] == 3600
+    assert DEFAULTS["agent_sandbox_zcode_refresh_stall_seconds"] == 2700
+    assert DEFAULTS["agent_sandbox_zcode_refresh_stall_seconds_flash"] == 1500
     profile = (ROLE / "templates/agent-dispatch-profile.sh.j2").read_text()
     assert 'agent_sandbox_job_github_write | bool | ternary("true", "false")' in profile
     assert 'agent_sandbox_job_entrypoint | quote' in profile
@@ -32,15 +36,50 @@ def test_default_and_mount_contract():
         "export AGENT_OPENCODE_OUTPUT_TOKENS="
         "{{ agent_sandbox_opencode_output_tokens | int }}" in profile
     )
+    assert "export AGENT_TIMEOUT_DEFAULT={{ agent_sandbox_job_timeout | int }}" in profile
+    assert "export AGENT_TIMEOUT_FLASH={{ agent_sandbox_job_timeout_flash | int }}" in profile
+    assert (
+        "export AGENT_ZCODE_REFRESH_STALL_SECONDS_DEFAULT={{ agent_sandbox_zcode_refresh_stall_seconds | int }}"
+        in profile
+    )
+    assert (
+        "export AGENT_ZCODE_REFRESH_STALL_SECONDS_FLASH={{ agent_sandbox_zcode_refresh_stall_seconds_flash | int }}"
+        in profile
+    )
     patch = next(c for c in CHANGES["dispatcher"] if c["before"] == '    --name "agent-$1-$2"')
     container_args = patch["after"].splitlines()
     github_write = container_args.index('    -e "AGENT_JOB_GITHUB_WRITE=${AGENT_JOB_GITHUB_WRITE:-false}"')
     assert container_args[github_write + 1] == '    -e "AGENT_OPENCODE_CONTEXT_TOKENS=${AGENT_OPENCODE_CONTEXT_TOKENS:-}"'
     assert container_args[github_write + 2] == '    -e "AGENT_OPENCODE_OUTPUT_TOKENS=${AGENT_OPENCODE_OUTPUT_TOKENS:-}"'
+    assert container_args[github_write + 3] == '    -e "AGENT_ZCODE_REFRESH_STALL_SECONDS_DEFAULT=${AGENT_ZCODE_REFRESH_STALL_SECONDS_DEFAULT:-}"'
+    assert container_args[github_write + 4] == '    -e "AGENT_ZCODE_REFRESH_STALL_SECONDS_FLASH=${AGENT_ZCODE_REFRESH_STALL_SECONDS_FLASH:-}"'
+    assert container_args[github_write + 5] == '    -e "AGENT_MODEL_CLASS=$8"'
+    assert 'container_args "$id" "$run" "$tool" "$repo" "$cont" "$tty" "$mode" "$model_class"' in sources["dispatcher"]
     execution = yaml.safe_load((ROLE / "tasks/main/job_execution.yml").read_text())
     assert any("--network" in t.get("ansible.builtin.command", {}).get("argv", []) for t in execution)
     install = yaml.safe_load((ROLE / "tasks/main/job_source.yml").read_text())[-1]
     assert install["ansible.builtin.copy"]["validate"] == "bash -n %s"
+
+
+@pytest.mark.parametrize(
+    ("model_id", "expected_class", "expected_timeout"),
+    [("glm-5.4", "full", 5400), ("glm-5.4-flash", "flash", 3600)],
+)
+def test_dispatcher_selects_timeout_from_one_model_class(sources, tmp_path, model_id, expected_class, expected_timeout):
+    source = sources["dispatcher"]
+    start = source.index("agent_model_class() {")
+    end = source.index("\nrun_job() {", start)
+    script = source[start:end] + '''
+model_class=$(agent_model_class "$MODEL_ID")
+timeout=$(agent_timeout_for_class "$model_class")
+printf '%s %s\\n' "$model_class" "$timeout"
+'''
+    result = bash(
+        script, tmp_path, MODEL_ID=model_id, AGENT_TIMEOUT_DEFAULT="5400", AGENT_TIMEOUT_FLASH="3600",
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == f"{expected_class} {expected_timeout}"
 
 
 @pytest.mark.parametrize("mode,write,permission,role", [
