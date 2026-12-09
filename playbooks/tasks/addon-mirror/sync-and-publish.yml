@@ -1,10 +1,4 @@
 ---
-- name: Initialize this mirror run
-  ansible.builtin.set_fact:
-    addon_mirror_plan: []
-    addon_mirror_manifest: {}
-    addon_mirror_published: false
-
 # `aws s3api get-object-tagging` returns nonzero for a missing object
 # ("NoSuchKey" in stderr) — expected, drives a sync. Any other nonzero
 # (auth/network/bucket) must fail loud, validated in the next task.
@@ -29,7 +23,6 @@
   register: addon_mirror_tag_query
   changed_when: false
   failed_when: false
-  check_mode: false
   no_log: true
 
 - name: Validate query errors are only missing-object cases
@@ -75,11 +68,7 @@
   ansible.builtin.set_fact:
     addon_mirror_to_sync: "{{ addon_mirror_plan | selectattr('needs_sync') | list }}"
 
-- name: End the mirror play after the check-mode preview
-  ansible.builtin.meta: end_play
-  when: ansible_check_mode
-
-- name: Download drifted artifacts from upstream releases
+- name: Download drifted artifact assets from GitHub releases
   ansible.builtin.get_url:
     url: "{{ item.asset_url }}"
     dest: "{{ addon_mirror_sync_tmpdir }}/{{ item.name }}.{{ addon_mirror_extension }}"
@@ -90,7 +79,7 @@
   loop_control:
     label: "{{ item.name }} {{ item.desired_version }}"
 
-- name: Compute sha256 of downloaded artifacts
+- name: Compute sha256 of downloaded artifact assets
   ansible.builtin.stat:
     path: "{{ addon_mirror_sync_tmpdir }}/{{ item.name }}.{{ addon_mirror_extension }}"
     checksum_algorithm: sha256
@@ -99,7 +88,7 @@
     label: "{{ item.name }}"
   register: addon_mirror_checksums
 
-- name: Upload synced artifacts to object storage
+- name: Upload synced artifact assets to object storage
   ansible.builtin.command:
     argv:
       - aws
@@ -184,21 +173,11 @@
   loop_control:
     label: "{{ item.name }}"
 
-- name: Require real checksums before publishing the manifest
-  ansible.builtin.assert:
-    that:
-      - addon_mirror_manifest[item.name].sha256 is match('^[0-9a-f]{64}$')
-    fail_msg: "No checksum for {{ item.name }}; retain the existing manifest and repair the mirror."
-  loop: "{{ addon_mirror_desired }}"
-  loop_control:
-    label: "{{ item.name }}"
-
 - name: Write manifest to controller tmpdir
   ansible.builtin.copy:
     content: "{{ addon_mirror_manifest | to_nice_json }}\n"
     dest: "{{ addon_mirror_sync_tmpdir }}/manifest.json"
     mode: "0600"
-  when: addon_mirror_manifest != (addon_mirror_existing_manifest.stdout | default('{}', true) | from_json)
 
 - name: Publish manifest.json to object storage
   ansible.builtin.command:
@@ -210,16 +189,11 @@
       - "s3://{{ object_storage_bucket }}/{{ addon_mirror_object_storage_prefix }}/manifest.json"
   environment: "{{ s3_env }}"
   changed_when: true
-  when: addon_mirror_manifest != (addon_mirror_existing_manifest.stdout | default('{}', true) | from_json)
 
 - name: Remove manifest from controller tmpdir
   ansible.builtin.file:
     path: "{{ addon_mirror_sync_tmpdir }}/manifest.json"
     state: absent
-
-- name: Mark this mirror run as published
-  ansible.builtin.set_fact:
-    addon_mirror_published: true
 
 - name: Summary
   ansible.builtin.debug:

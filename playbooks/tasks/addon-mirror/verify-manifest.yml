@@ -20,7 +20,7 @@
   register: addon_mirror_final_tag_query
   changed_when: false
   failed_when: false
-  when: addon_mirror_published | default(false) | bool
+  when: addon_mirror_manifest is defined
   no_log: true
 
 - name: Verify object-storage tags match resolved release versions
@@ -37,7 +37,7 @@
   loop: "{{ addon_mirror_final_tag_query.results | default([]) }}"
   loop_control:
     label: "{{ item.item.name }}"
-  when: addon_mirror_published | default(false) | bool
+  when: addon_mirror_manifest is defined
 
 - name: Read published object-storage manifest
   ansible.builtin.command:
@@ -51,7 +51,7 @@
   register: addon_mirror_manifest_verify
   changed_when: false
   failed_when: false
-  when: addon_mirror_published | default(false) | bool
+  when: addon_mirror_manifest is defined
   no_log: true
 
 - name: Verify published manifest matches resolved release versions and sha256
@@ -75,4 +75,4 @@
   loop: "{{ addon_mirror_desired | default([]) }}"
   loop_control:
     label: "{{ item.name }}"
-  when: addon_mirror_published | default(false) | bool
+  when: addon_mirror_manifest is defined
