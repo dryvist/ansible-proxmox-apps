@@ -1,0 +1,80 @@
+---
+# Grafana plugin mirror — derives the plugin list from the public Grafana
+# catalog (active, catalog-distributed plugins from the vendor org, plus
+# plugins from any org at or above a download threshold), mirrors each plugin
+# zip into object storage (RustFS) at a version-free key, and publishes a
+# manifest the `grafana_stack` role installs from. Same shape as
+# sync-cribl-packs.yml and ansible-splunk's sync-splunkbase.yml: version-free
+# object keys, `channel=latest`/`version` tags, and a published manifest.json.
+#
+# Plugins reuse the `splunk-addons` bucket under a `grafana-plugins/` prefix.
+#
+# The list is DERIVED from the catalog, never hand-listed. A plugin id mapped in
+# `grafana_plugins_pinned_versions` is mirrored at that version instead of the
+# catalog's latest.
+#
+# Idempotent: skips the download+upload when object storage's `version` tag
+# already matches the resolved version.
+#
+# Credentials (Doppler/SOPS, same source as roles/object_storage):
+#   OBJECT_STORAGE_ROOT_USER / OBJECT_STORAGE_ROOT_PASSWORD — bucket write auth
+#
+# Usage:
+#   doppler run -- ansible-playbook playbooks/sync-grafana-plugins.yml
+#
+# Runs entirely on localhost (the Ansible controller, which has internet
+# egress); the Grafana guest never contacts grafana.com directly.
+
+- name: Load OpenTofu inventory (for object-storage endpoint)
+  ansible.builtin.import_playbook: ../inventory/load_tofu.yml
+
+- name: Mirror catalog Grafana plugins into object storage
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  tags: [grafana_plugins]
+  vars_files:
+    - vars/addon-mirror.yml
+  vars:
+    # The inventory sets ansible_become for every host; the controller has no sudo.
+    ansible_become: false
+    grafana_plugins_api: https://grafana.com/api
+    grafana_plugins_vendor_org: grafana
+    grafana_plugins_min_downloads: 1000000
+    grafana_plugins_pinned_versions: {}
+    grafana_plugins_sync_tmpdir: /tmp/grafana-plugins-sync
+    addon_mirror_desired: "{{ grafana_plugins_desired }}"
+    addon_mirror_object_storage_prefix: grafana-plugins
+    addon_mirror_sync_tmpdir: "{{ grafana_plugins_sync_tmpdir }}"
+    addon_mirror_extension: zip
+
+  tasks:
+    - name: Check environment and object-storage client prerequisites
+      ansible.builtin.include_tasks: tasks/addon-mirror/preflight.yml
+
+    - name: Select catalog plugins and resolve their download URLs
+      ansible.builtin.include_tasks: tasks/sync-grafana-plugins/discover-and-resolve.yml
+
+    - name: Sync drifted plugins and publish manifest
+      block:
+        - name: Sync drifted plugin zips to object storage
+          ansible.builtin.include_tasks: tasks/addon-mirror/sync-and-publish.yml
+      rescue:
+        - name: Stop a fail-closed plugin update
+          ansible.builtin.fail:
+            msg: >-
+              Grafana plugin resolve/sync failed; bucket + manifest.json were left
+              unchanged. {{ ansible_failed_result.msg | default('See preceding task.') }}
+          when: not (grafana_plugins_sync_fail_open | default(true) | bool)
+
+        - name: Continue a fail-open run from existing object-storage contents
+          ansible.builtin.debug:
+            msg: >-
+              Grafana plugin resolve/sync failed; leaving the bucket + manifest.json
+              as-is and proceeding with whatever is already mirrored. Error:
+              {{ ansible_failed_result.msg | default('see preceding task') }}
+          when: grafana_plugins_sync_fail_open | default(true) | bool
+
+    - name: Verify published object-storage tags and manifest
+      ansible.builtin.include_tasks: tasks/addon-mirror/verify-manifest.yml
