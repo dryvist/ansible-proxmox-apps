@@ -115,6 +115,7 @@
     label: "{{ item.name }}"
   changed_when: true
 
+# Tag every desired entry (not only re-uploads): already-current objects may lack channel=latest.
 - name: Tag object-storage objects as the current latest release
   ansible.builtin.command:
     argv:
@@ -130,7 +131,7 @@
         {{ {'TagSet': [{'Key': 'channel', 'Value': 'latest'},
         {'Key': 'version', 'Value': item.desired_version | string | trim}]} | to_json }}
   environment: "{{ s3_env }}"
-  loop: "{{ addon_mirror_to_sync }}"
+  loop: "{{ addon_mirror_desired }}"
   loop_control:
     label: "{{ item.name }}"
   changed_when: true
