@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.125.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.125.0...v5.125.1) (2026-12-09)
+
+
+### Bug Fixes
+
+* **grafana_stack:** wait 15 minutes before the router fallback rate alert fires. ([#4393](https://github.com/dryvist/ansible-proxmox-apps/issues/4393)) ([e000472](https://github.com/dryvist/ansible-proxmox-apps/commit/e000472d6d74281be2d7b5d6fafc8d003626d048))
+
 ## [5.125.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.124.1...v5.125.0) (2026-12-08)
 
 
