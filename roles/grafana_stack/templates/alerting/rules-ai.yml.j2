@@ -3,9 +3,13 @@
 ## zero-data-retention rules.
 ## https://grafana.com/docs/grafana/latest/alerting/set-up/provision-alerting-resources/file-provisioning/
 ##
-## llm-router-down reads `up` from the "prometheus" datasource, so it renders
-## only when that datasource is provisioned. The other rules read the router's
-## litellm_* series from "victoriametrics", which this role always provisions.
+## llm-router-down and llm-router-fallback-rate-high read the "prometheus"
+## datasource, so they render only when that datasource is provisioned:
+## llm-router-down reads `up` from the llm_router scrape job
+## (roles/prometheus_stack/templates/prometheus.yml.j2) and the fallback rule
+## reads the router's litellm_deployment_*_fallbacks_total counters from the
+## same job. The other rules read the router's litellm_* series from
+## "victoriametrics", which this role always provisions.
 ##
 ## The zdr-key-non-zdr-model matchers are backtick strings: regex_escape emits `\-`,
 ## which a double-quoted PromQL string rejects as an invalid escape.
@@ -46,6 +50,43 @@ groups:
         labels: {severity: critical}
         annotations:
           summary: "No llm_router scrape target is up."
+
+      # LiteLLM increments litellm_deployment_successful_fallbacks_total /
+      # litellm_deployment_failed_fallbacks_total per fallback event; the
+      # requested_model label carries the requested model group
+      # (log_success_fallback_event/log_failure_fallback_event in the pinned
+      # litellm 1.106.9, litellm/integrations/prometheus.py). One series per
+      # group after the sum, so a group using only one of the two counters
+      # still matches.
+      - uid: llm-router-fallback-rate-high
+        title: LLM router fallback rate high
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: {from: 600, to: 0}
+            datasourceUid: prometheus
+            model:
+              expr: >-
+                sum by (requested_model) (
+                  rate({__name__=~"litellm_deployment_successful_fallbacks_total|litellm_deployment_failed_fallbacks_total",job="llm_router"}[{{ grafana_stack_alert_llm_fallback_rate_window }}])
+                )
+              instant: true
+              refId: A
+          - refId: B
+            relativeTimeRange: {from: 0, to: 0}
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [{{ grafana_stack_alert_llm_fallback_rate }}]}
+              refId: B
+        for: 15m
+        noDataState: OK
+        execErrState: Error
+        labels: {severity: warning}
+        annotations:
+          summary: "Model group {{ '{{' }} $labels.requested_model {{ '}}' }} fallback rate {{ '{{' }} $values.A {{ '}}' }}/s above {{ grafana_stack_alert_llm_fallback_rate }}/s over {{ grafana_stack_alert_llm_fallback_rate_window }}."
 
 {% endif %}
       - uid: llm-judge-failing
