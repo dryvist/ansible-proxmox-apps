@@ -45,6 +45,15 @@
           tags: [cribl-stream]
         object-store-under-test:
           ip: object-store.test.example
+          node: node-alpha
+          ansible_connection: ssh
+        static-guest-under-test:
+          ip: 192.0.2.10
+          node: node-beta
+          ansible_connection: ssh
+        nodeless-guest-under-test:
+          ip: nodeless.test.example
+          node: ""
           ansible_connection: ssh
 
   vars_files:
@@ -130,12 +139,18 @@
           - _pve_node_jobs | length == 1
           - _pve_node_jobs[0].scrape_interval == '60s'
           - _pve_node_jobs[0].scrape_timeout == '30s'
+          - _pve_node_jobs[0].static_configs | length == 2
           - "'node-alpha.test.example:9100' in _pve_node_jobs[0].static_configs[0].targets"
-          - "'node-gamma.test.example:9100' not in _pve_node_jobs[0].static_configs[0].targets"
+          - _pve_node_jobs[0].static_configs[0].labels.pve_node == 'node-alpha'
+          - "'node-beta.test.example:9100' in _pve_node_jobs[0].static_configs[1].targets"
+          - _pve_node_jobs[0].static_configs[1].labels.pve_node == 'node-beta'
+          - >-
+            'node-gamma.test.example:9100' not in
+            (_pve_node_jobs[0].static_configs | map(attribute='targets') | flatten | list)
         fail_msg: >-
-          The PVE node_exporter job must set scrape_timeout 30s and target only
-          commissioned nodes. Rendered: {{ _pve_node_jobs }}
-        success_msg: PVE node_exporter job has an explicit 30s timeout and commissioned targets.
+          The PVE node_exporter job must set scrape_timeout 30s, label each
+          node with pve_node, and target only commissioned nodes. Rendered: {{ _pve_node_jobs }}
+        success_msg: PVE node_exporter job has an explicit 30s timeout, pve_node labels, and commissioned targets.
 
     - name: Isolate the PVE zfs_exporter job
       ansible.builtin.set_fact:
@@ -173,14 +188,28 @@
           - >-
             _guest_jobs[0].static_configs
             | selectattr('labels.guest', 'equalto', 'object-store-under-test')
-            | selectattr('targets', 'equalto', ['object-store.test.example:9100'])
+            | selectattr('labels.pve_node', 'defined')
+            | selectattr('labels.pve_node', 'equalto', 'node-alpha')
+            | selectattr('targets', 'equalto', ['object-store-under-test.' ~ ingress_domain ~ ':9100'])
             | list | length == 1
+          - >-
+            _guest_jobs[0].static_configs
+            | selectattr('labels.guest', 'equalto', 'static-guest-under-test')
+            | selectattr('labels.pve_node', 'defined')
+            | selectattr('labels.pve_node', 'equalto', 'node-beta')
+            | selectattr('targets', 'equalto', ['192.0.2.10:9100'])
+            | list | length == 1
+          - >-
+            (_guest_jobs[0].static_configs
+             | selectattr('labels.guest', 'equalto', 'nodeless-guest-under-test')
+             | first).labels.pve_node is not defined
           - _guest_jobs[0].metric_relabel_configs[0].action == 'keep'
           - "'node_filesystem_(avail|size)_bytes' in _guest_jobs[0].metric_relabel_configs[0].regex"
         fail_msg: >-
-          The guest exporter job must target inventory guests and keep filesystem
-          metrics. Rendered: {{ _guest_jobs }}
-        success_msg: Guest target and filesystem metrics render in guest_node_exporter.
+          The guest exporter job must target static IPv4 guests by IP, FQDN
+          guests via <name>.<ingress_domain>, attach pve_node when non-empty,
+          and keep filesystem metrics. Rendered: {{ _guest_jobs }}
+        success_msg: Guest targets, pve_node labels, and filesystem metrics render in guest_node_exporter.
 
     - name: Load the cribl_stream group vars
       ansible.builtin.include_vars:
