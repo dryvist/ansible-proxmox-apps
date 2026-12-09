@@ -4,7 +4,7 @@
 # ObjectManager custom fields (see object_manager_attributes.rb, which MUST
 # run first) on every ticket. Adds one new incident for 2026-07-17.
 #
-# Run via: zammad run rails r zz_incidents.rb
+# Run via: ZAMMAD_DOMAIN=<domain> zammad run rails r zz_incidents.rb
 # Idempotent: find-or-create by title; on an existing ticket, backfills any
 # custom-field values that differ (handles the case where this script's
 # custom-field set grows after tickets were first seeded). Article blocks are
@@ -93,12 +93,12 @@ seed_ticket(
   custom: {
     incident_start: Time.utc(2026, 7, 14, 21, 0), incident_end: Time.utc(2026, 7, 16, 23, 20),
     affected_services: ['zammad'],
-    root_cause: 'Role never completed a clean converge: ES path.data/path.logs restated (apps#960); ES deb auto-config transport-SSL keystore entries stripped (apps#970); dpkg --unpack deps resolved at configure (apps#973); OpenBao pre-fetch play tagged always (apps#1007); schema migrated before seed (apps#1010); hermes API token promoted + permission scopes granted.',
+    root_cause: 'Seeded incident record; the details are kept in the incident tracker.',
     detection_method: 'user-report', source_issue: 'Vikunja T1-01',
   },
   articles: [
-    { subject: 'Outage', body: "zammad.#{domain} timing out; guest existed but the role had never completed a clean converge (estate review 2026-07-14, Vikunja T1-01)." },
-    { subject: 'Resolution', at: Time.utc(2026, 7, 16, 23, 20), body: 'Restored 2026-07-16 across six converge iterations: ES needed path.data/path.logs restated (apps#960); ES deb auto-config transport-SSL keystore entries stripped (apps#970); dpkg --unpack deps resolved at configure (apps#973); OpenBao pre-fetch play tagged always so tagged converges stop templating empty secrets (apps#1007); schema migrated before seed (apps#1010); hermes API token promoted to ai/hermes + stored value aligned + permission scopes granted. Residual: Traefik HTTPS ingress pending tofu inventory refresh; DB auth pending postgres-apps credential reconciliation.' },
+    { subject: 'Outage', body: 'Seeded record; the details are kept in the incident tracker.' },
+    { subject: 'Resolution', at: Time.utc(2026, 7, 16, 23, 20), body: 'Seeded resolution record; the details are kept in the incident tracker.' },
   ]
 )
 
@@ -247,12 +247,12 @@ zdb = seed_ticket(
   custom: {
     incident_start: Time.utc(2026, 7, 16, 23, 33),
     affected_services: %w[zammad postgres],
-    root_cause: 'The postgres host\'s zammad role password was reconciled from OpenBao apps/zammad v3 at a different time than the guest\'s database.yml re-template, causing a password desync — initially misdiagnosed as a missing database because Rails\' create-database fallback error masked the real auth failure.',
+    root_cause: 'Seeded incident record; the details are kept in the incident tracker.',
     detection_method: 'user-report', source_issue: 'apps#1005',
   },
   articles: [
-    { subject: 'Incident', body: "Zammad web 500s; the guest cannot reach its database. Initially read as a password desync from the postgres-apps bring-up (apps#1005 lane), but a converge on 2026-07-17 00:51Z showed otherwise: `zammad run rake db:migrate` fails trying to CREATE the database, connecting to the `postgres` maintenance DB, which pg_hba rejects — 'no pg_hba.conf entry for host <guest>, user zammad, database postgres'. So the zammad database does not exist on postgres.#{domain}, which is where the guest points (POSTGRES_PRIMARY_HOST is unset, so group_vars/all falls back to 'postgres' while the postgres-apps migration is in flight). NETWORK_CIDR_APPS does cover the guest — pg_hba entries are per-database and only the zammad database is granted from that CIDR, so the maintenance-DB connection is correctly refused." },
-    { subject: 'Next action', body: "Postgres lane: either converge --tags postgres so postgres_managed_databases creates the zammad db+role on postgres.#{domain}, or set POSTGRES_PRIMARY_HOST to postgres-apps if pointing apps at the new host is the intended cutover. Deliberately not converged from the Zammad lane: it is another lane's host mid-migration. Once the guest reaches its database, re-run the retroactive seed and close this." },
+    { subject: 'Incident', body: 'Seeded record; the details are kept in the incident tracker.' },
+    { subject: 'Next action', body: 'Seeded next-action record; the details are kept in the incident tracker.' },
   ]
 )
 
@@ -418,9 +418,9 @@ if zdb
     close: closed,
     custom: {
       incident_end: Time.utc(2026, 7, 17, 2, 30),
-      root_cause: "It WAS a password desync (the original 23:33Z read was correct). It was mis-corrected to 'database missing' because rake db:migrate's create-database fallback error masked the real 'password authentication failed for user zammad' auth failure. The postgres host's zammad role password was set during the lane's bring-up BEFORE OpenBao apps/zammad v3 (19:43Z) and never re-reconciled, while the guest's database.yml re-templates from current bao on every converge.",
+      root_cause: 'Seeded resolution record; the details are kept in the incident tracker.',
     },
-    body: "Final diagnosis - it WAS a password desync, and the diagnostic journey is the lesson. The original 23:33Z read (password mismatch after the postgres re-provision) was CORRECT. It was then mis-corrected to 'database missing' because rake db:migrate surfaced only 'no pg_hba.conf entry for host ..., database postgres': when the target-db connection fails, Rails falls back to CREATING the database via the postgres maintenance DB, and THAT (correctly refused - pg_hba grants are per-database) is the only error printed, masking the real one. A raw PG.connect from the guest with the app's own database.yml creds exposed the truth: 'password authentication failed for user zammad' - db present, pg_hba entry present (host zammad zammad <apps-cidr> scram-sha-256), password stale. Root cause of the desync: the postgres host's zammad role password was set during the lane's bring-up BEFORE OpenBao apps/zammad v3 (19:43Z) and never re-reconciled, while the guest's database.yml re-templates from current bao on every converge - two writes from one SSOT at different times. Fix: surgically reset the role password to the bao value (the postgres role's own postgresql_user task reconciles on converge; a full role converge was avoided to not step on the active postgres lane). Verified CONNECT OK, then a clean zammad converge (migrate+seed+bootstrap) and API 200. Lessons: (1) Rails 'Couldn't create database' means the TARGET-db connection failed for ANY reason - always test the real connection with the app's own creds before trusting the fallback error; (2) a --check postgres run fails misleadingly on cluster-config (psql --version is a command task check mode skips) - artifact, not breakage."
+    body: 'Seeded resolution record; the details are kept in the incident tracker.'
   )
 else
   puts 'WARN: zammad db ticket not found'
