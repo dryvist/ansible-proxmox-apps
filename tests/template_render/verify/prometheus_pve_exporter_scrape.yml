@@ -44,16 +44,22 @@
           ip: stream.test.example
           tags: [cribl-stream]
         object-store-under-test:
-          ip: object-store.test.example
+          ip: object-store-under-test.original-zone.test
           node: node-alpha
           ansible_connection: ssh
         static-guest-under-test:
           ip: 192.0.2.10
           node: node-beta
           ansible_connection: ssh
+        inventory-name-under-test:
+          ip: published-label.original-zone.test
+          ansible_connection: ssh
         nodeless-guest-under-test:
           ip: nodeless.test.example
           node: ""
+          ansible_connection: ssh
+        empty-ip-guest-under-test:
+          ip: ""
           ansible_connection: ssh
 
   vars_files:
@@ -70,10 +76,12 @@
     - "../../../inventory/group_vars/prometheus_group/60-scrape-configs.yml"
 
   tasks:
-    - name: Publish the fixture inventory as a fact
+    - name: Publish the fixture inventory and ingress domain as facts
       ansible.builtin.set_fact:
         tofu_data: "{{ _fixture_tofu_data }}"
         wan_hop_discovery_isp_hops: []
+        _prometheus_test_original_ingress_domain: "{{ hostvars['localhost'].get('ingress_domain', '') }}"
+        ingress_domain: example.test
 
     - name: Render prometheus.yml
       ansible.builtin.set_fact:
@@ -200,14 +208,22 @@
             | selectattr('targets', 'equalto', ['192.0.2.10:9100'])
             | list | length == 1
           - >-
+            _guest_jobs[0].static_configs
+            | selectattr('labels.guest', 'equalto', 'inventory-name-under-test')
+            | selectattr('targets', 'equalto', ['published-label.example.test:9100'])
+            | list | length == 1
+          - >-
             (_guest_jobs[0].static_configs
              | selectattr('labels.guest', 'equalto', 'nodeless-guest-under-test')
              | first).labels.pve_node is not defined
+          - >-
+            'empty-ip-guest-under-test' not in
+            (_guest_jobs[0].static_configs | map(attribute='labels.guest') | list)
           - _guest_jobs[0].metric_relabel_configs[0].action == 'keep'
           - "'node_filesystem_(avail|size)_bytes' in _guest_jobs[0].metric_relabel_configs[0].regex"
         fail_msg: >-
           The guest exporter job must target static IPv4 guests by IP, FQDN
-          guests via <name>.<ingress_domain>, attach pve_node when non-empty,
+          guests via their published DNS label under ingress_domain, attach pve_node when non-empty,
           and keep filesystem metrics. Rendered: {{ _guest_jobs }}
         success_msg: Guest targets, pve_node labels, and filesystem metrics render in guest_node_exporter.
 
@@ -228,3 +244,7 @@
         success_msg: >-
           pve_exporter passes the Splunk metrics leg; pve_zfs_exporter stays
           VictoriaMetrics-only.
+
+    - name: Restore the suite ingress domain after the fixture
+      ansible.builtin.set_fact:
+        ingress_domain: "{{ _prometheus_test_original_ingress_domain }}"

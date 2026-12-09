@@ -1,15 +1,17 @@
 ---
-# Shared guest scrape metadata: target address (IPv4 stays an IP; FQDN
-# resolves via <inventory name>.<ingress_domain>) and labels (`guest` plus
-# `pve_node` when the guest declares a Proxmox node).
+# Shared guest scrape metadata: IPv4 stays an IP; DNS addresses keep the
+# published first label from g.ip and replace its zone with ingress_domain.
+# Labels carry `guest` plus `pve_node` when the guest declares a Proxmox node.
 prometheus_guest_scrape_meta: >-
   {%- set out = {} -%}
   {%- set guests = (tofu_data['containers'] | default({}))
                    | combine(tofu_data['vms'] | default({})) -%}
   {%- for name, g in guests | dictsort -%}
-  {%- set _has_ip = (g.ip | default('')) | length > 0 -%}
+  {%- set _ip = g.ip | default('') -%}
+  {%- set _has_ip = _ip | length > 0 -%}
+  {%- set _label = _ip | regex_replace('[.].*$', '') | default(name, true) -%}
   {%- set _host = g.ip if (g.ip | default('')) is match('^[0-9]+(\.[0-9]+){3}$')
-                  else (name ~ '.' ~ ingress_domain) -%}
+                  else (_label ~ '.' ~ ingress_domain) -%}
   {%- set _labels = {'guest': name} -%}
   {%- if (g.node | default('')) | length > 0 -%}
   {%- set _ = _labels.update({'pve_node': g.node}) -%}
@@ -22,7 +24,7 @@ prometheus_guest_scrape_meta: >-
   {{ out }}
 
 # Guest node_exporter metrics: every Linux guest runs node_exporter. Targets are each guest's
-# static IPv4 address or <inventory name>.<ingress_domain>; WinRM guests run no node_exporter
+# static IPv4 address or published DNS label with ingress_domain as its zone; WinRM guests run no node_exporter
 # and are left out. One static_config per guest so the `guest` label carries the inventory name,
 # which Stream's prometheus_to_netmon pipeline uses as the host for index=host_metrics.
 guest_node_exporter_static_configs: >-
@@ -36,8 +38,8 @@ guest_node_exporter_static_configs: >-
   {{ out }}
 
 # pgBackRest exporter targets come from the PostgreSQL inventory groups, each
-# reached by name (<inventory name>.<ingress_domain>) or static IPv4 from
-# prometheus_guest_scrape_meta. The enabled flag defaults to the postgres role
+# reached using the published DNS label with ingress_domain as its zone or
+# static IPv4 from prometheus_guest_scrape_meta. The enabled flag defaults to the postgres role
 # default, with per-host inventory overrides controlling membership here as well.
 pgbackrest_exporter_scrape_port: >-
   {{ hostvars.get('localhost', {}).get('tofu_data', {}).get('constants', {})
