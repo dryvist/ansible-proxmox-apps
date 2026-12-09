@@ -48,6 +48,8 @@
     addon_mirror_object_storage_prefix: grafana-plugins
     addon_mirror_sync_tmpdir: "{{ grafana_plugins_sync_tmpdir }}"
     addon_mirror_extension: zip
+    addon_mirror_label: Grafana plugin
+    addon_mirror_fail_open: "{{ grafana_plugins_sync_fail_open | default(true) }}"
 
   tasks:
     - name: Check environment and object-storage client prerequisites
@@ -57,24 +59,7 @@
       ansible.builtin.include_tasks: tasks/sync-grafana-plugins/discover-and-resolve.yml
 
     - name: Sync drifted plugins and publish manifest
-      block:
-        - name: Sync drifted plugin zips to object storage
-          ansible.builtin.include_tasks: tasks/addon-mirror/sync-and-publish.yml
-      rescue:
-        - name: Stop a fail-closed plugin update
-          ansible.builtin.fail:
-            msg: >-
-              Grafana plugin resolve/sync failed; bucket + manifest.json were left
-              unchanged. {{ ansible_failed_result.msg | default('See preceding task.') }}
-          when: not (grafana_plugins_sync_fail_open | default(true) | bool)
-
-        - name: Continue a fail-open run from existing object-storage contents
-          ansible.builtin.debug:
-            msg: >-
-              Grafana plugin resolve/sync failed; leaving the bucket + manifest.json
-              as-is and proceeding with whatever is already mirrored. Error:
-              {{ ansible_failed_result.msg | default('see preceding task') }}
-          when: grafana_plugins_sync_fail_open | default(true) | bool
+      ansible.builtin.include_tasks: tasks/addon-mirror/sync-guarded.yml
 
     - name: Verify published object-storage tags and manifest
       ansible.builtin.include_tasks: tasks/addon-mirror/verify-manifest.yml

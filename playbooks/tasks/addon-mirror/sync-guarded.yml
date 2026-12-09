@@ -1,0 +1,24 @@
+---
+# Runs the shared sync-and-publish tasks under the fail policy: with
+# `addon_mirror_fail_open` true (the default) a failure leaves the bucket and
+# manifest.json as they are and the play continues; false stops the play.
+# `addon_mirror_label` names the artifact kind in the messages.
+- name: Sync drifted artifacts and publish manifest
+  block:
+    - name: Sync drifted artifacts to object storage
+      ansible.builtin.include_tasks: sync-and-publish.yml
+  rescue:
+    - name: Stop a fail-closed update
+      ansible.builtin.fail:
+        msg: >-
+          {{ addon_mirror_label }} resolve/sync failed; bucket + manifest.json were left
+          unchanged. {{ ansible_failed_result.msg | default('See preceding task.') }}
+      when: not (addon_mirror_fail_open | default(true) | bool)
+
+    - name: Continue a fail-open run from existing object-storage contents
+      ansible.builtin.debug:
+        msg: >-
+          {{ addon_mirror_label }} resolve/sync failed; leaving the bucket + manifest.json
+          as-is and proceeding with whatever is already mirrored. Error:
+          {{ ansible_failed_result.msg | default('see preceding task') }}
+      when: addon_mirror_fail_open | default(true) | bool

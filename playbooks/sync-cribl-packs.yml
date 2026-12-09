@@ -59,6 +59,8 @@
     addon_mirror_object_storage_prefix: "{{ cribl_packs_object_storage_prefix }}"
     addon_mirror_sync_tmpdir: "{{ cribl_packs_sync_tmpdir }}"
     addon_mirror_extension: crbl
+    addon_mirror_label: cc-* pack
+    addon_mirror_fail_open: "{{ cribl_packs_sync_fail_open | default(true) }}"
 
   tasks:
     - name: Check environment and object-storage client prerequisites
@@ -68,24 +70,7 @@
       ansible.builtin.include_tasks: tasks/sync-cribl-packs/discover-and-resolve.yml
 
     - name: Sync drifted packs and publish manifest
-      block:
-        - name: Sync drifted pack assets to object storage
-          ansible.builtin.include_tasks: tasks/addon-mirror/sync-and-publish.yml
-      rescue:
-        - name: Stop a fail-closed pack update
-          ansible.builtin.fail:
-            msg: >-
-              cc-* pack resolve/sync failed; bucket + manifest.json were left
-              unchanged. {{ ansible_failed_result.msg | default('See preceding task.') }}
-          when: not (cribl_packs_sync_fail_open | default(true) | bool)
-
-        - name: Continue a fail-open run from existing object-storage contents
-          ansible.builtin.debug:
-            msg: >-
-              cc-* pack resolve/sync failed; leaving the bucket + manifest.json
-              as-is and proceeding with whatever is already mirrored. Error:
-              {{ ansible_failed_result.msg | default('see preceding task') }}
-          when: cribl_packs_sync_fail_open | default(true) | bool
+      ansible.builtin.include_tasks: tasks/addon-mirror/sync-guarded.yml
 
     - name: Verify published object-storage tags and manifest
       ansible.builtin.include_tasks: tasks/addon-mirror/verify-manifest.yml
