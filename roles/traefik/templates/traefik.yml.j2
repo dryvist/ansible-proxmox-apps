@@ -25,6 +25,16 @@ entryPoints:
   {{ traefik_metrics_entrypoint }}:
     address: ":{{ traefik_metrics_port }}"
 {% endif %}
+{% if traefik_public_ingress %}
+{# Public ingress origin. Loopback only: the local cloudflared is the one
+   client, and nothing on the network can reach these routers directly.
+   No forwardedHeaders, as on every entryPoint (verify/traefik/
+   static_config.yml): Cloudflare keeps a client-sent X-Forwarded-For, so
+   trusting it would let any visitor pick the address a backend's CIDR check
+   sees. The real visitor is in Cf-Connecting-IP, which passes through. #}
+  {{ traefik_public_entrypoint }}:
+    address: "127.0.0.1:{{ traefik_public_ingress.origin_port }}"
+{% endif %}
 {% if traefik_dashboard_enabled and traefik_dashboard_breakglass_enabled %}
 {# Break-glass dashboard listener. Private port, basicAuth only, no Host rule
    and no DNS dependency — usable when Authelia is down. #}

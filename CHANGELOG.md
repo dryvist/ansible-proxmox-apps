@@ -1,5 +1,26 @@
 # Changelog
 
+## [5.127.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.126.1...v5.127.0) (2026-12-09)
+
+
+### Features
+
+* **ingress:** serve public ingress through a Cloudflare tunnel ([#4322](https://github.com/dryvist/ansible-proxmox-apps/issues/4322)) ([33ef41c](https://github.com/dryvist/ansible-proxmox-apps/commit/33ef41c0d44521dba4e23faac8e46be3e30d5082))
+
+## [5.126.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.126.0...v5.126.1) (2026-12-09)
+
+
+### Bug Fixes
+
+* **zammad:** read the incident seed domain from the environment ([#4439](https://github.com/dryvist/ansible-proxmox-apps/issues/4439)) ([8fde47e](https://github.com/dryvist/ansible-proxmox-apps/commit/8fde47e18c7315348c5f2fc70e103f0c6c116f35))
+
+## [5.126.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.125.1...v5.126.0) (2026-12-09)
+
+
+### Features
+
+* **agent_sandbox:** count workspace changes as progress and size job limits by model ([#4438](https://github.com/dryvist/ansible-proxmox-apps/issues/4438)) ([50f489a](https://github.com/dryvist/ansible-proxmox-apps/commit/50f489ab391bf5cf5b16ccc9d4a7afea89365c58))
+
 ## [5.125.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.125.0...v5.125.1) (2026-12-09)
 
 

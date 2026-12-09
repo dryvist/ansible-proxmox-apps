@@ -190,6 +190,14 @@ traefik_manage_services: true
 # trust setting (e.g. Home Assistant trusted_proxies) — see README.
 traefik_ingress_routes: "{{ tofu_data.ingress | default([]) }}"
 
+# Public ingress (tofu-proxmox `public_ingress`, published beside the ingress
+# table). Unset: nothing below renders. Set: every row the table gives a
+# public_fqdn also gets a <name>-tunnel router on a loopback-only entryPoint,
+# which the local cloudflared connects the Cloudflare tunnel to. Cloudflare
+# Access gates those routers, so they carry no Authelia middleware.
+traefik_public_ingress: "{{ tofu_data.public_ingress | default(none) }}"
+traefik_public_entrypoint: tunnel
+
 # --- Health-check cadence -----------------------------------------------------
 # Estate defaults, unchanged from the values previously hardcoded in the
 # template, so every route renders byte-identical unless it opts out.

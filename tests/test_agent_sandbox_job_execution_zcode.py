@@ -7,17 +7,14 @@ agent_sandbox_job_execution_support.
 
 import os
 
+import pytest
+
 from agent_sandbox_job_execution_support import DEFAULTS, bash, sources
 
 
-def _zcode_guard_source(sources, stall_window=None):
+def _zcode_guard_source(sources):
     source = sources["entrypoint"]
-    if stall_window is not None:
-        source = source.replace(
-            f"export AGENT_ZCODE_REFRESH_STALL_SECONDS={DEFAULTS['agent_sandbox_zcode_refresh_stall_seconds']}",
-            f"export AGENT_ZCODE_REFRESH_STALL_SECONDS={stall_window}",
-        )
-    start = source.index("    export AGENT_ZCODE_REFRESH_STALL_SECONDS=")
+    start = source.index('    stall_class="${AGENT_MODEL_CLASS:-full}"')
     end = source.index("\n    ;;", start)
     return source[start:end]
 
@@ -31,8 +28,10 @@ def _zcode_shim(tmp_path, body):
 
 
 def test_zcode_healthy_not_due_refresh_sequence_succeeds(sources, tmp_path):
-    assert DEFAULTS["agent_sandbox_zcode_refresh_stall_seconds"] == 1500
-    assert "export AGENT_ZCODE_REFRESH_STALL_SECONDS=1500" in sources["entrypoint"]
+    assert DEFAULTS["agent_sandbox_zcode_refresh_stall_seconds"] == 2700
+    assert DEFAULTS["agent_sandbox_zcode_refresh_stall_seconds_flash"] == 1500
+    assert "AGENT_ZCODE_REFRESH_STALL_SECONDS_DEFAULT" in sources["entrypoint"]
+    assert "AGENT_ZCODE_REFRESH_STALL_SECONDS_FLASH" in sources["entrypoint"]
     path = _zcode_shim(
         tmp_path,
         """printf '%s\\n' \\
@@ -50,7 +49,9 @@ def test_zcode_healthy_not_due_refresh_sequence_succeeds(sources, tmp_path):
         + '\nexit "$status"\n'
     )
     result = bash(
-        script, tmp_path, timeout=8, PATH=f"{path}:{os.environ['PATH']}", AGENT_PROMPT="fixture"
+        script, tmp_path, timeout=8, PATH=f"{path}:{os.environ['PATH']}", AGENT_PROMPT="fixture",
+        AGENT_MODEL_CLASS="full", AGENT_ZCODE_REFRESH_STALL_SECONDS_DEFAULT="2",
+        AGENT_ZCODE_REFRESH_STALL_SECONDS_FLASH="2",
     )
 
     assert result.returncode == 0, result.stderr
@@ -59,35 +60,39 @@ def test_zcode_healthy_not_due_refresh_sequence_succeeds(sources, tmp_path):
     assert "agent-entrypoint: zcode printed only refresh skips" not in result.stderr
 
 
-def test_zcode_stalled_refresh_diagnostics_fail_after_window(sources, tmp_path):
-    path = _zcode_shim(
-        tmp_path,
-        """printf '%s\\n' 'ZCode Built-in missing'
-while :; do
-  printf '%s\\n' 'ZCode Built-in skipped (not-due)'
+@pytest.mark.parametrize("output", [
+    """while :; do
+  printf '%s\\n' 'ZCode Built-in missing' 'ZCode Built-in skipped (not-due)'
   sleep 0.05
 done
 """,
-    )
+    """printf '%s' 'ZCode Built-in missing'
+while :; do sleep 0.05; done
+""",
+])
+def test_zcode_stalled_refresh_diagnostics_fail_after_window(sources, tmp_path, output):
+    path = _zcode_shim(tmp_path, output)
     script = (
         "status=0\n"
-        + _zcode_guard_source(sources, stall_window=2)
+        + _zcode_guard_source(sources)
         + '\nexit "$status"\n'
     )
     result = bash(
-        script, tmp_path, timeout=8, PATH=f"{path}:{os.environ['PATH']}", AGENT_PROMPT="fixture"
+        script, tmp_path, timeout=8, PATH=f"{path}:{os.environ['PATH']}", AGENT_PROMPT="fixture",
+        AGENT_MODEL_CLASS="full", AGENT_ZCODE_REFRESH_STALL_SECONDS_DEFAULT="2",
+        AGENT_ZCODE_REFRESH_STALL_SECONDS_FLASH="2",
     )
 
     assert result.returncode == 75
-    assert "agent-entrypoint: zcode printed only refresh skips for the stall window; failing the job." in result.stderr
+    assert "agent-entrypoint: zcode made no workspace or output progress for the stall window; failing the job." in result.stderr
 
 
 def test_zcode_real_output_resets_refresh_stall_timer(sources, tmp_path):
     path = _zcode_shim(
         tmp_path,
-        """printf '%s\\n' 'ZCode Built-in missing'
+        """printf '%s\\n' 'ZCode Built-in skipped (not-due)'
 sleep 1.8
-printf '%s\\n' 'real zcode output'
+printf '%s\\n' 'ordinary zcode output'
 sleep 1.4
 printf '%s\\n' 'final answer after progress'
 exit 0
@@ -95,14 +100,81 @@ exit 0
     )
     script = (
         "status=0\n"
-        + _zcode_guard_source(sources, stall_window=2)
+        + _zcode_guard_source(sources)
         + '\nexit "$status"\n'
     )
     result = bash(
-        script, tmp_path, timeout=8, PATH=f"{path}:{os.environ['PATH']}", AGENT_PROMPT="fixture"
+        script, tmp_path, timeout=8, PATH=f"{path}:{os.environ['PATH']}", AGENT_PROMPT="fixture",
+        AGENT_MODEL_CLASS="full", AGENT_ZCODE_REFRESH_STALL_SECONDS_DEFAULT="2",
+        AGENT_ZCODE_REFRESH_STALL_SECONDS_FLASH="2",
     )
 
     assert result.returncode == 0, result.stderr
-    assert "real zcode output" in result.stdout
+    assert "ordinary zcode output" in result.stdout
     assert "final answer after progress" in result.stdout
     assert "agent-entrypoint: zcode printed only refresh skips" not in result.stderr
+
+
+def test_zcode_guard_removes_workspace_checkpoint_on_early_exit(sources, tmp_path):
+    temp_dir = tmp_path / "tmp"
+    temp_dir.mkdir()
+    script = (
+        "touch() { return 1; }\nstatus=0\n"
+        + _zcode_guard_source(sources)
+        + '\nexit "$status"\n'
+    )
+    result = bash(
+        script, tmp_path, timeout=8, TMPDIR=str(temp_dir),
+        PATH=os.environ["PATH"], AGENT_PROMPT="fixture",
+        AGENT_MODEL_CLASS="full", AGENT_ZCODE_REFRESH_STALL_SECONDS_DEFAULT="2",
+        AGENT_ZCODE_REFRESH_STALL_SECONDS_FLASH="2",
+    )
+
+    assert result.returncode != 0
+    assert list(temp_dir.iterdir()) == []
+
+
+def test_zcode_workspace_change_resets_refresh_stall_timer(sources, tmp_path):
+    path = _zcode_shim(
+        tmp_path,
+        """printf '%s\\n' 'ZCode Built-in skipped (not-due)'
+sleep 0.7
+printf '%s\\n' 'correct workspace edit' > workspace-result.txt
+sleep 1.6
+printf '%s\\n' 'final answer after workspace progress'
+exit 0
+""",
+    )
+    script = (
+        "status=0\n"
+        + _zcode_guard_source(sources)
+        + '\nexit "$status"\n'
+    )
+    result = bash(
+        script, tmp_path, timeout=8, PATH=f"{path}:{os.environ['PATH']}", AGENT_PROMPT="fixture",
+        AGENT_MODEL_CLASS="full", AGENT_ZCODE_REFRESH_STALL_SECONDS_DEFAULT="2",
+        AGENT_ZCODE_REFRESH_STALL_SECONDS_FLASH="2",
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert (tmp_path / "workspace-result.txt").read_text().strip() == "correct workspace edit"
+    assert "final answer after workspace progress" in result.stdout
+    assert "no workspace or output progress" not in result.stderr
+
+
+@pytest.mark.parametrize(("model_class", "expected_stall"), [("flash", 1500), ("full", 2700)])
+def test_zcode_model_class_selects_configured_stall_window(sources, tmp_path, model_class, expected_stall):
+    path = _zcode_shim(
+        tmp_path,
+        'printf "selected-stall=%s\\n" "$AGENT_ZCODE_REFRESH_STALL_SECONDS"\nexit 0\n',
+    )
+    script = "status=0\n" + _zcode_guard_source(sources) + '\nexit "$status"\n'
+    result = bash(
+        script, tmp_path, timeout=8, PATH=f"{path}:{os.environ['PATH']}", AGENT_PROMPT="fixture",
+        AGENT_MODEL_CLASS=model_class,
+        AGENT_ZCODE_REFRESH_STALL_SECONDS_DEFAULT="2700",
+        AGENT_ZCODE_REFRESH_STALL_SECONDS_FLASH="1500",
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert f"selected-stall={expected_stall}" in result.stdout
