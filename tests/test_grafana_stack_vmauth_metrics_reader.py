@@ -1,5 +1,6 @@
 """The required vmauth metrics reader fails closed and verifies a live query."""
 
+import json
 from pathlib import Path
 
 import jinja2
@@ -18,7 +19,7 @@ VMAUTH_TOKEN_TASKS = yaml.safe_load((ROLE / "tasks/vmauth_token.yml").read_text(
 
 
 def _task(name):
-    return next(task for task in TASKS if task.get("name") == name)
+    return next(task for task in VMAUTH_TOKEN_TASKS if task.get("name") == name)
 
 
 def _defaults():
