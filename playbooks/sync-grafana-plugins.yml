@@ -21,9 +21,6 @@
 #
 # Usage:
 #   doppler run -- ansible-playbook playbooks/sync-grafana-plugins.yml
-#
-# Runs entirely on localhost (the Ansible controller, which has internet
-# egress); the Grafana guest never contacts grafana.com directly.
 
 - name: Load OpenTofu inventory (for object-storage endpoint)
   ansible.builtin.import_playbook: ../inventory/load_tofu.yml
@@ -50,16 +47,8 @@
     addon_mirror_extension: zip
     addon_mirror_label: Grafana plugin
     addon_mirror_fail_open: "{{ grafana_plugins_sync_fail_open | default(true) }}"
+    addon_mirror_discover_tasks: "{{ playbook_dir }}/tasks/sync-grafana-plugins/discover-and-resolve.yml"
 
   tasks:
-    - name: Check environment and object-storage client prerequisites
-      ansible.builtin.include_tasks: tasks/addon-mirror/preflight.yml
-
-    - name: Select catalog plugins and resolve their download URLs
-      ansible.builtin.include_tasks: tasks/sync-grafana-plugins/discover-and-resolve.yml
-
-    - name: Sync drifted plugins and publish manifest
-      ansible.builtin.include_tasks: tasks/addon-mirror/sync-guarded.yml
-
-    - name: Verify published object-storage tags and manifest
-      ansible.builtin.include_tasks: tasks/addon-mirror/verify-manifest.yml
+    - name: Mirror the resolved artifacts into object storage
+      ansible.builtin.include_tasks: tasks/addon-mirror/run.yml
