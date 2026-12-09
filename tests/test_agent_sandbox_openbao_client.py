@@ -173,11 +173,12 @@ class AgentSandboxOpenBaoClient(unittest.TestCase):
             r"(?m)^export BAO_BIN=.*agent_sandbox_dispatch_bao_bin.*$",
         )
 
-    def test_job_timeout_is_declared_once_and_rendered_from_the_default(self):
+    def test_model_class_job_timeouts_are_declared_and_rendered_from_defaults(self):
         declared = re.search(
             r"(?m)^agent_sandbox_job_timeout: ([0-9]+)$", self.defaults
         )
         self.assertIsNotNone(declared)
+        self.assertEqual(int(declared.group(1)), 5400)
         self.assertGreater(
             int(declared.group(1)),
             0,
@@ -188,11 +189,28 @@ class AgentSandboxOpenBaoClient(unittest.TestCase):
             self.profile,
             r"(?m)^export AGENT_TIMEOUT_DEFAULT=\{\{ agent_sandbox_job_timeout \| int \}\}$",
         )
+        self.assertRegex(
+            self.defaults,
+            r"(?m)^agent_sandbox_job_timeout_flash: 3600$",
+        )
+        self.assertRegex(
+            self.profile,
+            r"(?m)^export AGENT_TIMEOUT_FLASH=\{\{ agent_sandbox_job_timeout_flash \| int \}\}$",
+        )
+        self.assertRegex(
+            self.defaults,
+            r"(?m)^agent_sandbox_zcode_refresh_stall_seconds: 2700$",
+        )
+        self.assertRegex(
+            self.defaults,
+            r"(?m)^agent_sandbox_zcode_refresh_stall_seconds_flash: 1500$",
+        )
         self.assertNotRegex(self.profile, r"AGENT_TIMEOUT_DEFAULT=[0-9]")
 
     def test_every_sandbox_job_approle_token_outlives_the_job_guard(self):
-        timeout = int(
-            re.search(r"(?m)^agent_sandbox_job_timeout: ([0-9]+)$", self.defaults).group(1)
+        timeout = max(
+            int(re.search(rf"(?m)^{name}: ([0-9]+)$", self.defaults).group(1))
+            for name in ("agent_sandbox_job_timeout", "agent_sandbox_job_timeout_flash")
         )
         approles = yaml.safe_load(read_secrets_role(SANDBOX_APPROLE_DEFAULTS))[
             "openbao_sandbox_agent_approles"
@@ -206,7 +224,7 @@ class AgentSandboxOpenBaoClient(unittest.TestCase):
                 f"{approle.get('name')}: token_max_ttl {max_ttl!r} does not cover the "
                 f"{timeout}s job guard plus a {TOKEN_LIFETIME_MARGIN_SECONDS}s margin. "
                 f"Raise it in dryvist.secrets_management ({SANDBOX_APPROLE_DEFAULTS}) "
-                "before raising agent_sandbox_job_timeout: the agent renews this one "
+                "before raising the longest model-class job timeout: the agent renews this one "
                 "token up to that bound and cannot log in again.",
             )
             # The agent authenticates once per job; keep the SecretID single-use.
