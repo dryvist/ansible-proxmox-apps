@@ -10,7 +10,8 @@
 # custom-field set grows after tickets were first seeded). Article blocks are
 # skipped if the ticket already exists; add_article guards by marker subject.
 UserInfo.current_user_id = 1
-admin = User.find_by(email: 'admin@jacobpevans.com')
+domain = ENV.fetch('ZAMMAD_DOMAIN')
+admin = User.find_by(email: "admin@#{domain}")
 raise 'admin user not found — run zammad_bootstrap.rb first' unless admin
 
 org = Organization.find_by(name: 'dryvist') ||
@@ -96,7 +97,7 @@ seed_ticket(
     detection_method: 'user-report', source_issue: 'Vikunja T1-01',
   },
   articles: [
-    { subject: 'Outage', body: 'zammad.jacobpevans.com timing out; guest existed but the role had never completed a clean converge (estate review 2026-07-14, Vikunja T1-01).' },
+    { subject: 'Outage', body: "zammad.#{domain} timing out; guest existed but the role had never completed a clean converge (estate review 2026-07-14, Vikunja T1-01)." },
     { subject: 'Resolution', at: Time.utc(2026, 7, 16, 23, 20), body: 'Restored 2026-07-16 across six converge iterations: ES needed path.data/path.logs restated (apps#960); ES deb auto-config transport-SSL keystore entries stripped (apps#970); dpkg --unpack deps resolved at configure (apps#973); OpenBao pre-fetch play tagged always so tagged converges stop templating empty secrets (apps#1007); schema migrated before seed (apps#1010); hermes API token promoted to ai/hermes + stored value aligned + permission scopes granted. Residual: Traefik HTTPS ingress pending tofu inventory refresh; DB auth pending postgres-apps credential reconciliation.' },
   ]
 )
@@ -250,8 +251,8 @@ zdb = seed_ticket(
     detection_method: 'user-report', source_issue: 'apps#1005',
   },
   articles: [
-    { subject: 'Incident', body: "Zammad web 500s; the guest cannot reach its database. Initially read as a password desync from the postgres-apps bring-up (apps#1005 lane), but a converge on 2026-07-17 00:51Z showed otherwise: `zammad run rake db:migrate` fails trying to CREATE the database, connecting to the `postgres` maintenance DB, which pg_hba rejects — 'no pg_hba.conf entry for host <guest>, user zammad, database postgres'. So the zammad database does not exist on postgres.jacobpevans.com, which is where the guest points (POSTGRES_PRIMARY_HOST is unset, so group_vars/all falls back to 'postgres' while the postgres-apps migration is in flight). NETWORK_CIDR_APPS does cover the guest — pg_hba entries are per-database and only the zammad database is granted from that CIDR, so the maintenance-DB connection is correctly refused." },
-    { subject: 'Next action', body: "Postgres lane: either converge --tags postgres so postgres_managed_databases creates the zammad db+role on postgres.jacobpevans.com, or set POSTGRES_PRIMARY_HOST to postgres-apps if pointing apps at the new host is the intended cutover. Deliberately not converged from the Zammad lane: it is another lane's host mid-migration. Once the guest reaches its database, re-run the retroactive seed and close this." },
+    { subject: 'Incident', body: "Zammad web 500s; the guest cannot reach its database. Initially read as a password desync from the postgres-apps bring-up (apps#1005 lane), but a converge on 2026-07-17 00:51Z showed otherwise: `zammad run rake db:migrate` fails trying to CREATE the database, connecting to the `postgres` maintenance DB, which pg_hba rejects — 'no pg_hba.conf entry for host <guest>, user zammad, database postgres'. So the zammad database does not exist on postgres.#{domain}, which is where the guest points (POSTGRES_PRIMARY_HOST is unset, so group_vars/all falls back to 'postgres' while the postgres-apps migration is in flight). NETWORK_CIDR_APPS does cover the guest — pg_hba entries are per-database and only the zammad database is granted from that CIDR, so the maintenance-DB connection is correctly refused." },
+    { subject: 'Next action', body: "Postgres lane: either converge --tags postgres so postgres_managed_databases creates the zammad db+role on postgres.#{domain}, or set POSTGRES_PRIMARY_HOST to postgres-apps if pointing apps at the new host is the intended cutover. Deliberately not converged from the Zammad lane: it is another lane's host mid-migration. Once the guest reaches its database, re-run the retroactive seed and close this." },
   ]
 )
 
