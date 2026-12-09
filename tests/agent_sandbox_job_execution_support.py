@@ -40,8 +40,12 @@ def sources():
             source = source.replace(change["before"], change["after"])
         if kind == "entrypoint":
             source = source.replace(
-                "{{ agent_sandbox_zcode_refresh_stall_seconds | default(1500) }}",
+                "{{ agent_sandbox_zcode_refresh_stall_seconds | default(2700) }}",
                 str(DEFAULTS["agent_sandbox_zcode_refresh_stall_seconds"]),
+            )
+            source = source.replace(
+                "{{ agent_sandbox_zcode_refresh_stall_seconds_flash | default(1500) }}",
+                str(DEFAULTS["agent_sandbox_zcode_refresh_stall_seconds_flash"]),
             )
         checked = subprocess.run(
             ["bash", "-n"], check=False, input=source, text=True, capture_output=True,

@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.126.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.125.1...v5.126.0) (2026-12-09)
+
+
+### Features
+
+* **agent_sandbox:** count workspace changes as progress and size job limits by model ([#4438](https://github.com/dryvist/ansible-proxmox-apps/issues/4438)) ([50f489a](https://github.com/dryvist/ansible-proxmox-apps/commit/50f489ab391bf5cf5b16ccc9d4a7afea89365c58))
+
 ## [5.125.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.125.0...v5.125.1) (2026-12-09)
 
 
