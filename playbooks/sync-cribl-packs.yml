@@ -41,6 +41,8 @@
   gather_facts: false
   become: false
   tags: [cribl_packs]
+  vars_files:
+    - vars/addon-mirror.yml
   vars:
     # The inventory sets ansible_become for every host; the controller has no sudo.
     ansible_become: false
@@ -52,19 +54,11 @@
            | reject('equalto', '') | list)) | unique | list }}
     cribl_packs_github_mint_mount: github
     cribl_packs_sync_tmpdir: /tmp/cribl-packs-sync
-    object_storage_bucket: splunk-addons
     cribl_packs_object_storage_prefix: cribl-packs
     addon_mirror_desired: "{{ cribl_packs_desired }}"
     addon_mirror_object_storage_prefix: "{{ cribl_packs_object_storage_prefix }}"
     addon_mirror_sync_tmpdir: "{{ cribl_packs_sync_tmpdir }}"
     addon_mirror_extension: crbl
-    s3_env:
-      AWS_ACCESS_KEY_ID: "{{ lookup('env', 'OBJECT_STORAGE_ROOT_USER') }}"
-      AWS_SECRET_ACCESS_KEY: "{{ lookup('env', 'OBJECT_STORAGE_ROOT_PASSWORD') }}"
-      AWS_DEFAULT_REGION: us-east-1
-      AWS_ENDPOINT_URL: >-
-        http://{{ hostvars['localhost']['tofu_data']['containers']['s3']['ip'] }}:{{
-        hostvars['localhost']['tofu_data']['constants']['service_ports']['object_storage_s3'] }}
 
   tasks:
     - name: Check environment and object-storage client prerequisites
