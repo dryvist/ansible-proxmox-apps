@@ -1,0 +1,63 @@
+---
+# Public ingress tunnel routers. Uses _traefik_static_yaml and
+# _traefik_dynamic_yaml parsed by static_config.yml and dynamic_config.yml, so
+# it runs after both.
+- name: Render traefik static + dynamic config with public ingress off
+  ansible.builtin.template:
+    src: "{{ _template_dir }}/{{ item }}.j2"
+    dest: "{{ _fixture_dir }}/test_{{ item }}_no_public"
+    mode: "0640"
+  loop: [traefik.yml, dynamic.yml]
+  vars:
+    traefik_public_ingress: null
+
+- name: Read the public-ingress-off renders
+  ansible.builtin.slurp:
+    src: "{{ _fixture_dir }}/test_{{ item }}_no_public"
+  loop: [traefik.yml, dynamic.yml]
+  register: _traefik_no_public_raw
+
+- name: Assert every published row gets a loopback-only, Access-gated twin
+  vars:
+    _r: "{{ _traefik_dynamic_yaml.http.routers }}"
+    _m: "{{ _traefik_dynamic_yaml.http.middlewares }}"
+    _off_static: "{{ _traefik_no_public_raw.results[0].content | b64decode | from_yaml }}"
+    _off_dynamic: "{{ _traefik_no_public_raw.results[1].content | b64decode | from_yaml }}"
+  ansible.builtin.assert:
+    that:
+      # The origin listens on loopback only: the local cloudflared is its one client.
+      - _traefik_static_yaml.entryPoints.tunnel.address == "127.0.0.1:8480"
+      # Forwarded headers stay untrusted here too: a visitor's X-Forwarded-For
+      # survives Cloudflare, so trusting it would make it spoofable.
+      - _traefik_static_yaml.entryPoints.tunnel.forwardedHeaders is not defined
+      # Same service under the public name, on the tunnel entryPoint only, no TLS.
+      - _r['plex-tunnel'].rule == "Host(`plex.pub.example.com`)"
+      - _r['plex-tunnel'].service == "plex"
+      - _r['plex-tunnel'].entryPoints == ["tunnel"]
+      - _r['plex-tunnel'].tls is not defined
+      - _r['plex-tunnel'].middlewares == ["strip-remote-headers"]
+      # A path row keeps its path and priority, so it still wins over the root row.
+      - _r['hermes-tunnel'].rule == "Host(`hermes.pub.example.com`) && PathPrefix(`/webhooks/`)"
+      - _r['hermes-tunnel'].priority == 100
+      # Cloudflare Access is the gate: an sso row's twin drops authelia and
+      # keeps strip-remote-headers, and its root redirect points at the public name.
+      - "'authelia' in _r['llm-ui'].middlewares"
+      - _r['llm-ui-tunnel'].middlewares == ["strip-remote-headers", "llm-ui-tunnel-root-redirect"]
+      - _m['llm-ui-tunnel-root-redirect'].redirectRegex.replacement == "https://llm-ui.pub.example.com/ui/"
+      # A row with no public_fqdn, or with source ranges, gets no twin.
+      - "'openbao-tunnel' not in _r"
+      - "'git-mirror-all-tunnel' not in _r"
+      # ...nor an orphan tunnel root redirect: every one has its router.
+      - "'git-mirror-all-tunnel-root-redirect' not in _m"
+      - >-
+        _m | dict2items | selectattr('key', 'search', '-tunnel-root-redirect$')
+        | map(attribute='key') | map('regex_replace', '-root-redirect$', '')
+        | reject('in', _r) | list | length == 0
+      # The internal router is unchanged by publishing.
+      - _r.plex.entryPoints == ["websecure"]
+      # Public ingress off: no entryPoint and no tunnel router at all.
+      - "'tunnel' not in _off_static.entryPoints"
+      - _off_dynamic.http.routers | dict2items | selectattr('key', 'search', '-tunnel$') | list | length == 0
+    fail_msg: >-
+      The public ingress routers are wrong: the loopback entryPoint, a tunnel
+      router's rule/entryPoint/middlewares, or a twin for a row that must stay private.

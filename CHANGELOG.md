@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.127.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.126.1...v5.127.0) (2026-12-09)
+
+
+### Features
+
+* **ingress:** serve public ingress through a Cloudflare tunnel ([#4322](https://github.com/dryvist/ansible-proxmox-apps/issues/4322)) ([33ef41c](https://github.com/dryvist/ansible-proxmox-apps/commit/33ef41c0d44521dba4e23faac8e46be3e30d5082))
+
 ## [5.126.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.126.0...v5.126.1) (2026-12-09)
 
 

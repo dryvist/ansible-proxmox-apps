@@ -1,0 +1,133 @@
+  services:
+{% for route in traefik_routes %}
+{% if route.local_first | default(false) and route.local_servers | default([]) | length > 0 %}
+{# Local-first services keep the router's name while steering to this host's
+   backend pool first. The full pool remains eligible when every local backend
+   fails its route health check. #}
+    {{ route.name }}:
+      failover:
+        service: {{ route.name }}-local
+        fallback: {{ route.name }}-fallback
+        healthCheck: {}
+{% for pool in [{'suffix': 'local', 'servers': route.local_servers}, {'suffix': 'fallback', 'servers': route.servers}] %}
+    {{ route.name }}-{{ pool.suffix }}:
+      loadBalancer:
+        passHostHeader: true
+{% if route.strategy | default('') | length > 0 %}
+        strategy: "{{ route.strategy }}"
+{% endif %}
+{% if route.sticky | default(false) %}
+        sticky:
+          cookie:
+            name: "{{ route.name }}_lb"
+            secure: true
+            httpOnly: true
+{% endif %}
+        servers:
+{% for url in pool.servers %}
+          - url: "{{ url }}"
+{% endfor %}
+{% if route.health_check | default(false) %}
+        healthCheck:
+          scheme: "{{ route.health_check_scheme | default(route.scheme | default('http')) }}"
+          path: "{{ route.health_check_path | default('/') }}"
+{% if route.health_check_port | default(0) %}
+          port: {{ route.health_check_port }}
+{% endif %}
+          interval: "{{ route.health_check_interval | default('10s') }}"
+          timeout: "{{ route.health_check_timeout | default('5s') }}"
+{% endif %}
+{% if route.response_header_timeout | default('') %}
+        serversTransport: {{ route.name }}
+{% elif route.insecure_tls | default(false) %}
+        serversTransport: insecure-backend
+{% endif %}
+{% endfor %}
+{% elif route.failover_fallback %}
+{# A route carrying failover_fallback publishes a `failover` service under its
+   OWN name (so the router's `service: {{ route.name }}` needs no change) that
+   points at two ordinary loadBalancer services suffixed -primary/-fallback.
+   Traefik only sends traffic to -fallback when -primary has no healthy
+   server left — e.g. openbao's leader-election gap, where the primary pool
+   (active-only health check) can briefly go to zero. #}
+    {{ route.name }}:
+      failover:
+        service: {{ route.name }}-primary
+        fallback: {{ route.name }}-fallback
+        healthCheck: {}
+    {{ route.name }}-primary:
+      loadBalancer:
+        passHostHeader: true
+        servers:
+{% for url in route.servers %}
+          - url: "{{ url }}"
+{% endfor %}
+        healthCheck:
+          scheme: "{{ route.health_check_scheme | default(route.scheme | default('http')) }}"
+          path: "{{ route.health_check_path | default('/') }}"
+{% if route.health_check_port | default(0) %}
+          port: {{ route.health_check_port }}
+{% endif %}
+          interval: "{{ route.health_check_interval | default('10s') }}"
+          timeout: "{{ route.health_check_timeout | default('5s') }}"
+    {{ route.name }}-fallback:
+      loadBalancer:
+        passHostHeader: true
+        servers:
+{% for url in route.failover_fallback.servers %}
+          - url: "{{ url }}"
+{% endfor %}
+        healthCheck:
+          scheme: "{{ route.health_check_scheme | default(route.scheme | default('http')) }}"
+          path: "{{ route.failover_fallback.health_check_path }}"
+{% if route.health_check_port | default(0) %}
+          port: {{ route.health_check_port }}
+{% endif %}
+          interval: "{{ route.failover_fallback.health_check_interval }}"
+          timeout: "{{ route.failover_fallback.health_check_timeout }}"
+{% else %}
+    {{ route.name }}:
+      loadBalancer:
+        passHostHeader: true
+{% if route.strategy | default('') | length > 0 %}
+        strategy: "{{ route.strategy }}"
+{% endif %}
+{% if route.sticky | default(false) %}
+        sticky:
+          cookie:
+            name: "{{ route.name }}_lb"
+            secure: true
+            httpOnly: true
+{% endif %}
+        servers:
+{% for url in route.servers %}
+          - url: "{{ url }}"
+{% endfor %}
+{% if route.health_check | default(false) %}
+{# health_check_path comes from the tofu ingress contract. A hardcoded "/"
+   ejects every server of any backend whose root is not 200 - an API that only
+   answers on /health looks entirely down. Default "/" keeps legacy routes
+   byte-identical. Keep comments at column 0, never indented inside the emitted
+   block: the stripped comment leaves its leading whitespace behind and
+   corrupts the YAML. #}
+        healthCheck:
+          scheme: "{{ route.health_check_scheme | default(route.scheme | default('http')) }}"
+          path: "{{ route.health_check_path | default('/') }}"
+{% if route.health_check_port | default(0) %}
+{# Probe a different port than the traffic port (e.g. agentgateway: proxy 8080
+   answers 404/406 to plain GETs, health lives on the stats port's /metrics). #}
+          port: {{ route.health_check_port }}
+{% endif %}
+{# Interval and timeout are per-route, defaulting to the historic 10s/5s so every
+   existing route renders byte-identical. A route overrides them only when its
+   backend set has a reason to be probed less twitchily. #}
+          interval: "{{ route.health_check_interval | default('10s') }}"
+          timeout: "{{ route.health_check_timeout | default('5s') }}"
+{% endif %}
+{% if route.response_header_timeout | default('') %}
+        serversTransport: {{ route.name }}
+{% elif route.insecure_tls | default(false) %}
+        serversTransport: insecure-backend
+{% endif %}
+{% endif %}
+{% endfor %}
