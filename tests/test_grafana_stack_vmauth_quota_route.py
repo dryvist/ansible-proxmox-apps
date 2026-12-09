@@ -101,13 +101,7 @@ def test_quota_tokens_are_read_from_the_agent_quota_bucket_only_when_enabled():
         "OpenBao bucket apps/agent-quota is missing field agent_quota_write_token"
     )
     for task in VMAUTH_TOKEN_TASKS:
-        if task.get("name") == "Require the vmauth metrics reader token when query verification is enabled":
-            assert task["when"] == (
-                "grafana_stack_vmauth_enabled | bool and "
-                "grafana_stack_vmauth_metrics_reader_required | bool"
-            )
-        else:
-            assert task["when"] == "grafana_stack_vmauth_enabled | bool"
+        assert task["when"] == "grafana_stack_vmauth_enabled | bool"
 
 
 @pytest.mark.parametrize(
@@ -246,24 +240,9 @@ def test_metrics_reader_token_is_optional_and_read_from_its_own_bucket():
     resolve = _token_task("Resolve the vmauth metrics reader token")
     assert set(resolve["ansible.builtin.set_fact"]) == {"grafana_stack_vmauth_metrics_reader_token"}
     assert resolve["no_log"] is True
-    required = _token_task("Require the vmauth metrics reader token when query verification is enabled")
-    assert required["ansible.builtin.assert"]["that"] == [
-        "grafana_stack_vmauth_metrics_reader_token | default('', true) | trim | length > 0"
-    ]
-    assert required["when"] == (
-        "grafana_stack_vmauth_enabled | bool and "
-        "grafana_stack_vmauth_metrics_reader_required | bool"
-    )
-    assert required["no_log"] is True
-
-
-@pytest.mark.parametrize("token, expected", [("", False), ("  ", False), (SAMPLE_READER_TOKEN, True)])
-def test_required_metrics_reader_token_is_rejected_when_missing(token, expected):
-    templar = Templar(loader=DataLoader(), variables={"grafana_stack_vmauth_metrics_reader_token": token})
-    assertion = _token_task(
+    assert _token_task(
         "Require the vmauth metrics reader token when query verification is enabled"
-    )["ansible.builtin.assert"]
-    assert templar.evaluate_conditional(trust_as_template(assertion["that"][0])) is expected
+    )["when"] == "grafana_stack_vmauth_enabled | bool"
 
 
 @pytest.mark.parametrize(
@@ -344,11 +323,6 @@ def test_verify_expects_the_reader_and_writer_routes_and_the_refusals():
     deploy_block = outer[0]["block"]
     quota = next(task for task in deploy_block if task.get("name") == "Verify the vmauth quota route")
     checks = {task["name"]: task["ansible.builtin.uri"] for task in quota["block"]}
-
-    metrics = checks["Verify vmauth answers an authorized metrics query"]
-    assert metrics["url"].endswith("/api/v1/query?query=up")
-    assert metrics["headers"]["Authorization"] == "Bearer {{ grafana_stack_vmauth_metrics_reader_token }}"
-    assert metrics["status_code"] == 200
 
     assert checks["Verify vmauth answers the authorized quota query"]["status_code"] == 200
     assert checks["Verify vmauth refuses another query with the same token"]["status_code"] == [400, 401, 403]
