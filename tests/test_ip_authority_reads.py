@@ -70,7 +70,6 @@ READS = {
     "inventory/group_vars/prometheus_group/30-tagged-exporters.yml": 4,
     "inventory/group_vars/prometheus_group/40-gpu-exporters.yml": 2,
     "playbooks/hatchet-killtest.yml": 1,
-    "playbooks/sync-cribl-packs.yml": 1,
     "playbooks/tasks/hatchet_killtest_phases.yml": 1,
     "playbooks/tasks/hatchet_killtest_ready_poll.yml": 1,
     "playbooks/tasks/hatchet_killtest_start.yml": 1,

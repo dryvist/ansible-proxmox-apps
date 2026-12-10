@@ -1,0 +1,33 @@
+---
+# Derives `grafana_plugins_desired` from `grafana_plugins_catalog_items`: active,
+# catalog-distributed plugins from the vendor org, plus catalog plugins from any
+# other org at or above the download threshold. `grafana_plugins_pinned_versions`
+# maps a plugin id to a version that replaces the catalog's latest.
+- name: Reset the desired list
+  ansible.builtin.set_fact:
+    grafana_plugins_desired: []
+
+- name: Add each selected plugin with its version and download URL
+  ansible.builtin.set_fact:
+    grafana_plugins_desired: >-
+      {{ grafana_plugins_desired + [{
+        'name': item.slug,
+        'desired_version': grafana_plugins_version,
+        'asset_url': grafana_plugins_api ~ '/plugins/' ~ item.slug
+                     ~ '/versions/' ~ grafana_plugins_version ~ '/download',
+      }] }}
+  vars:
+    grafana_plugins_version: "{{ grafana_plugins_pinned_versions[item.slug] | default(item.version) }}"
+    grafana_plugins_eligible: >-
+      {{ grafana_plugins_catalog_items
+         | selectattr('status', 'equalto', 'active')
+         | selectattr('versionDistributionType', 'equalto', 'catalog') | list }}
+  loop: >-
+    {{ (grafana_plugins_eligible
+        | selectattr('orgSlug', 'equalto', grafana_plugins_vendor_org) | list
+        + grafana_plugins_eligible
+        | rejectattr('orgSlug', 'equalto', grafana_plugins_vendor_org)
+        | selectattr('downloads', 'ge', grafana_plugins_min_downloads) | list)
+       | sort(attribute='slug') }}
+  loop_control:
+    label: "{{ item.slug }}"

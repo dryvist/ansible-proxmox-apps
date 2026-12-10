@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.128.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.127.1...v5.128.0) (2026-12-10)
+
+
+### Features
+
+* **playbooks:** mirror catalog Grafana plugins into object storage ([#4443](https://github.com/dryvist/ansible-proxmox-apps/issues/4443)) ([9d7916f](https://github.com/dryvist/ansible-proxmox-apps/commit/9d7916fad1f74b8e76a673d35ba6003238087fa1))
+
 ## [5.127.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.127.0...v5.127.1) (2026-12-10)
 
 
