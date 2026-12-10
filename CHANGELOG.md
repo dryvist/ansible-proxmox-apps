@@ -1,5 +1,13 @@
 # Changelog
 
+## [5.128.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.128.0...v5.128.1) (2026-12-10)
+
+
+### Bug Fixes
+
+* **grafana:** route the infra scrape-target-down rules at warning severity ([#4453](https://github.com/dryvist/ansible-proxmox-apps/issues/4453)) ([6a22d27](https://github.com/dryvist/ansible-proxmox-apps/commit/6a22d275df959a632f0a4a0ac2a0bf6443e8f665))
+* **prometheus:** scrape guests via the ingress domain and label them with pve_node ([#4437](https://github.com/dryvist/ansible-proxmox-apps/issues/4437)) ([c379b71](https://github.com/dryvist/ansible-proxmox-apps/commit/c379b71375a4541d79ecc98e132bc82446de8ac3))
+
 ## [5.128.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.127.1...v5.128.0) (2026-12-10)
 
 
