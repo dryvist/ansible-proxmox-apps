@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.127.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.127.0...v5.127.1) (2026-12-10)
+
+
+### Bug Fixes
+
+* **grafana:** enable the metrics query proxy ([#4448](https://github.com/dryvist/ansible-proxmox-apps/issues/4448)) ([cf4d817](https://github.com/dryvist/ansible-proxmox-apps/commit/cf4d817a6426fab49987ae6785f568109f9a5340))
+
 ## [5.127.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.126.1...v5.127.0) (2026-12-09)
 
 
