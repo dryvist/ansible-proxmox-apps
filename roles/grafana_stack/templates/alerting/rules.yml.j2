@@ -24,8 +24,8 @@
 ##                                    pve_node_exporter. An absent() arm per
 ##                                    job also fires when a listed job has no
 ##                                    up series at all. Same test as
-##                                    infra-targets-down, but it pages after
-##                                    a 15m pending period, not 5m.
+##                                    infra-targets-down, with a 15m pending
+##                                    period for this warning.
 ##   - wan-latency-high      READY  — probe_duration_seconds{job="blackbox_icmp"}
 ##                                    is scraped today.
 ##   - disk-usage-*          READY  — node_filesystem_avail_bytes /
@@ -103,13 +103,12 @@ groups:
         for: 5m
         noDataState: OK
         execErrState: Error
-        labels: {severity: critical}
+        labels: {severity: warning}
         annotations:
           summary: "Exporter job {{ '{{' }} $labels.job {{ '}}' }} is unreachable."
 
       # The exporter jobs listed here sit on hosts with a planned stop of up
-      # to 15 minutes, so they page only after a 15m pending period instead
-      # of the 5m the always-on jobs above use.
+      # to 15 minutes; this warning fires after a 15m pending period.
       - uid: infra-targets-down-maintained
         title: Infra scrape target down (15m)
         condition: B
@@ -138,7 +137,7 @@ groups:
         for: 15m
         noDataState: OK
         execErrState: Error
-        labels: {severity: critical}
+        labels: {severity: warning}
         annotations:
           summary: "Exporter job {{ '{{' }} $labels.job {{ '}}' }} is unreachable."
 
