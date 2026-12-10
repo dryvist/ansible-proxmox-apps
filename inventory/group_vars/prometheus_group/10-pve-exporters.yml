@@ -31,19 +31,28 @@ node_exporter_scrape_port: >-
 # node_name) joined with the domain — the single node loop behind both
 # per-node host exporter target lists, so pve_node_exporter and
 # pve_zfs_exporter always scrape the same host set.
-pve_node_scrape_hosts: >-
+pve_node_scrape_entries: >-
   {%- set out = [] -%}
   {%- for name, node in (hostvars['localhost']['tofu_data']['nodes'] | default({})) | dictsort -%}
   {%- if node.commissioned | default(true) -%}
-  {%- set _ = out.append(name ~ '.'
-      ~ hostvars['localhost']['tofu_data']['domain']) -%}
+  {%- set _ = out.append({'name': name,
+                          'host': name ~ '.' ~ hostvars['localhost']['tofu_data']['domain']}) -%}
   {%- endif -%}
   {%- endfor -%}
   {{ out }}
+pve_node_scrape_hosts: >-
+  {{ pve_node_scrape_entries | map(attribute='host') | list }}
 pve_node_exporter_scrape_targets: >-
   {{ pve_node_scrape_hosts
      | map('regex_replace', '^(.+)$', '\1:' ~ (node_exporter_scrape_port | string))
      | list }}
+pve_node_exporter_static_configs: >-
+  {%- set out = [] -%}
+  {%- for entry in pve_node_scrape_entries -%}
+  {%- set _ = out.append({'targets': [entry.host ~ ':' ~ (node_exporter_scrape_port | string)],
+                          'labels': {'pve_node': entry.name}}) -%}
+  {%- endfor -%}
+  {{ out }}
 # Per-dataset ZFS metrics: zfs_exporter runs beside node_exporter on every
 # commissioned node (dryvist/ansible-proxmox#1290 installs it on port 9134).
 zfs_exporter_scrape_port: >-
