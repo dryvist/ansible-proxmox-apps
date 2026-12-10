@@ -129,6 +129,25 @@
           changed_when: false
           no_log: true
 
+        - name: Verify vmauth answers an authorized metrics query
+          ansible.builtin.uri:
+            url: "http://127.0.0.1:{{ grafana_stack_vmauth_port }}/api/v1/query?query=up"
+            headers:
+              Authorization: "Bearer {{ grafana_stack_vmauth_metrics_reader_token }}"
+            return_content: true
+            status_code: 200
+          register: grafana_stack_vmauth_metrics_ok
+          check_mode: false
+          retries: 12
+          delay: 5
+          until:
+            - grafana_stack_vmauth_metrics_ok.status | default(0) == 200
+            - grafana_stack_vmauth_metrics_ok.json.status | default('') == 'success'
+            - grafana_stack_vmauth_metrics_ok.json.data.result | default([]) | length > 0
+          changed_when: false
+          no_log: true
+          when: grafana_stack_vmauth_metrics_reader_required | bool
+
         - name: Verify vmauth refuses another query with the same token
           ansible.builtin.uri:
             url: "http://127.0.0.1:{{ grafana_stack_vmauth_port }}/api/v1/query?query=up"
