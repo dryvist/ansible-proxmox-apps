@@ -88,6 +88,17 @@
   when: grafana_stack_vmauth_enabled | bool
   no_log: true
 
+- name: Require the vmauth metrics reader token when query verification is enabled
+  ansible.builtin.assert:
+    that:
+      - >-
+        not (grafana_stack_vmauth_metrics_reader_required | bool) or
+        (grafana_stack_vmauth_metrics_reader_token | default('', true) | trim | length > 0)
+    fail_msg: "OpenBao bucket apps/metrics-reader is missing field metrics_reader_token"
+    quiet: true
+  when: grafana_stack_vmauth_enabled | bool
+  no_log: true
+
 - name: Require the vmauth quota reader token
   ansible.builtin.assert:
     that:
