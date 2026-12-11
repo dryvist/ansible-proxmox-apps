@@ -3,7 +3,12 @@
 # sorted declared container keys, floor-divided by 12 (at most 12 guests per wave).
 add_lxc_hosts_groups: >-
   {{
-    ['lxc_containers', 'all', 'managed_linux_guests'] +
+    ['lxc_containers', 'all'] +
+    (
+      ['nixos_guests']
+      if (item.value.os_type | default('debian')) == 'nixos'
+      else ['managed_linux_guests']
+    ) +
     (
       ['managed_secrets_group']
       if 'managed-secrets' in (item.value.tags | default([]))

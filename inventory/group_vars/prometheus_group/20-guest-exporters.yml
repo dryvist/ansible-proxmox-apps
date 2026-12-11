@@ -21,7 +21,9 @@ prometheus_guest_scrape_meta: >-
 
 # Guest node_exporter metrics: the loader-composed managed_linux_guests group is
 # the set of guests the node_exporter baseline play installs the exporter on, so
-# targets derive from its members only. Guests named in the published inventory
+# targets derive from its members only. NixOS guests join nixos_guests instead
+# of managed_linux_guests (their flake ships the exporter) and are scraped the
+# same way. Guests named in the published inventory
 # but absent from that group — containers the cluster reports as not running,
 # OCI-image application containers, VMs published as stopped — run no
 # node_exporter and are left out. Targets are each guest's static IPv4 address
@@ -30,7 +32,7 @@ prometheus_guest_scrape_meta: >-
 # label carries the inventory name, which Stream's prometheus_to_netmon pipeline
 # uses as the host for index=host_metrics.
 guest_node_exporter_static_configs: >-
-  {%- set linux_guests = groups['managed_linux_guests'] | default([]) -%}
+  {%- set linux_guests = (groups['managed_linux_guests'] | default([])) + (groups['nixos_guests'] | default([])) -%}
   {%- set out = [] -%}
   {%- for name, meta in prometheus_guest_scrape_meta | dictsort -%}
   {%- if name in linux_guests and meta.has_ip and not meta.winrm -%}
