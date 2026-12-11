@@ -77,6 +77,22 @@
       ansible.builtin.set_fact:
         tofu_data: "{{ _fixture_tofu_data }}"
         wan_hop_discovery_isp_hops: []
+        _prometheus_test_original_ingress_domain: "{{ hostvars['localhost'].get('ingress_domain', '') }}"
+        ingress_domain: example.test
+
+    - name: Load the fixture guests into the exporter group
+      # The loader puts every loaded Linux guest in managed_linux_guests, which
+      # the guest_node_exporter target list requires. empty-ip-guest-under-test
+      # stays excluded by its missing address, as the loader would leave it.
+      ansible.builtin.add_host:
+        name: "{{ item }}"
+        groups: managed_linux_guests
+      loop:
+        - object-store-under-test
+        - static-guest-under-test
+        - inventory-name-under-test
+        - nodeless-guest-under-test
+        - empty-ip-guest-under-test
 
     - name: Render prometheus.yml
       ansible.builtin.set_fact:

@@ -15,12 +15,15 @@ gatus_scrape_targets: >-
      | list }}
 
 # cAdvisor per-container metrics on the Docker guests (roles/cadvisor, applied
-# to docker_vms). Empty list when no Docker guest exists.
+# to docker_vms). Targets derive from the loaded docker_vms inventory group's
+# members, so a Docker VM named in the published inventory but absent from that
+# group is not scraped. Empty list when no Docker guest exists.
 cadvisor_scrape_port: >-
   {{ hostvars['localhost']['tofu_data']['constants']['service_ports']['cadvisor']
      | default(8080) }}
 cadvisor_scrape_targets: >-
   {{ tofu_data['docker_vms'] | default({}) | dict2items
+     | selectattr('key', 'in', groups['docker_vms'] | default([]))
      | map(attribute='value.ip', default='') | reject('equalto', '')
      | map('regex_replace', '^(.+)$', '\1:' ~ (cadvisor_scrape_port | string))
      | list }}
