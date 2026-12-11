@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.131.2](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.131.1...v5.131.2) (2026-12-11)
+
+
+### Bug Fixes
+
+* **inventory:** keep NixOS guests out of the Debian baseline plays ([#4485](https://github.com/dryvist/ansible-proxmox-apps/issues/4485)) ([7034643](https://github.com/dryvist/ansible-proxmox-apps/commit/70346436f587ae3cb2051ce92621e9295230f136))
+
 ## [5.131.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.131.0...v5.131.1) (2026-12-11)
 
 
