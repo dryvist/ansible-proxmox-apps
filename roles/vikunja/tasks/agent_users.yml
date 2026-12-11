@@ -1,0 +1,49 @@
+---
+# Create app-agent tier users and agent role users from their declared lists.
+# Idempotent: each user is skipped when a whole-cell match in `vikunja user list`
+# already shows that username. A `\b` word boundary is wrong here: `-` is a
+# non-word char, so `\badmin\b` would match "admin" inside "admin-helper". Anchor
+# on start/whitespace/pipe (the table delimiters) instead.
+
+- name: Create Vikunja app-agent users (idempotent — skipped if already present)
+  ansible.builtin.command:
+    argv:
+      - "{{ vikunja_binary_path }}"
+      - user
+      - create
+      - "--username={{ vikunja_agent_tier.username }}"
+      - "--email={{ vikunja_agent_tier.username }}@{{ tofu_data.domain }}"
+      - "--password={{ vikunja_agent_passwords.get(vikunja_agent_tier.password_field, '') }}"
+  loop: "{{ vikunja_agent_tiers }}"
+  loop_control:
+    loop_var: vikunja_agent_tier
+    label: "{{ vikunja_agent_tier.id }}"
+  when:
+    - vikunja_agent_passwords.get(vikunja_agent_tier.password_field, '') | length > 0
+    - >-
+      not (vikunja_user_list.stdout | default('', true)
+           | regex_search('(?:^|\\s|\\|)' ~ vikunja_agent_tier.username ~ '(?:\\s|\\||$)'))
+  changed_when: true
+  no_log: true
+
+- name: Create Vikunja agent role users (idempotent — skipped if already present)
+  ansible.builtin.command:
+    argv:
+      - "{{ vikunja_binary_path }}"
+      - user
+      - create
+      - "--username={{ vikunja_agent_role.username }}"
+      - "--email={{ vikunja_agent_role.username }}@{{ tofu_data.domain }}"
+      - "--password={{ vikunja_agent_passwords.get(vikunja_agent_role.password_field, '') }}"
+  loop: >-
+    {{ vikunja_agent_roles_active }}
+  loop_control:
+    loop_var: vikunja_agent_role
+    label: "{{ vikunja_agent_role.role }}"
+  when:
+    - vikunja_agent_passwords.get(vikunja_agent_role.password_field, '') | length > 0
+    - >-
+      not (vikunja_user_list.stdout | default('', true)
+           | regex_search('(?:^|\\s|\\|)' ~ vikunja_agent_role.username ~ '(?:\\s|\\||$)'))
+  changed_when: true
+  no_log: true
