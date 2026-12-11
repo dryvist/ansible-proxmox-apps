@@ -220,9 +220,8 @@ scrape_configs:
 ## its own job allow-list to bound Splunk license volume; the
 ## victoriametrics_rw leg has no such filter.
 {% else %}
-## Every series except the native GPU echo goes straight to VictoriaMetrics,
-## so a Cribl stall cannot starve the metrics store. Cribl receives the same
-## series, minus the LLM histogram families, for Splunk only.
+## The second writer carries every series except the native GPU echo; the
+## first carries the same series minus the LLM histogram families.
 {% endif %}
 remote_write:
   - url: "{{ prometheus_stack_remote_write_url }}"
@@ -238,7 +237,7 @@ remote_write:
         action: drop
 {% if prometheus_stack_direct_histogram_write_enabled | bool %}
 {% set histogram_selector = '(llm_gpu_engine|llm_router);.+_(bucket|count|sum)' %}
-      # Splunk does not take these LLM histogram families; the direct writer below carries them.
+      # The second writer below carries these LLM histogram families.
       - source_labels: [job, __name__]
         regex: "{{ histogram_selector }}"
         action: drop
