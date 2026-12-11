@@ -11,12 +11,11 @@ observability backend — contract in terraform-proxmox
   `-opentelemetry.usePrometheusNaming` keeps OTLP-originated metric names in
   the Prometheus form the dashboards query.
 - LiteLLM prices is a non-default Infinity datasource (uid litellm-prices) for
-  the public model price JSON. It is enabled by default, installs the Infinity
-  plugin with Grafana's `GF_PLUGINS_PREINSTALL_SYNC`, and limits requests to
+  the public model price JSON. It is enabled by default and limits requests to
   [raw.githubusercontent.com](https://raw.githubusercontent.com).
 - **ClickHouse** is opt-in through `grafana_stack_clickhouse_enabled` (default
-  `false`). It installs the official ClickHouse plugin and provisions uid
-  `clickhouse` for Langfuse scores and the per-harness conversation tables.
+  `false`). It provisions uid `clickhouse` for Langfuse scores and the
+  per-harness conversation tables through the official ClickHouse plugin.
   The endpoint uses the inventory's `clickhouse` tag and `clickhouse_http`
   service port. The existing read-only `grafana` user password comes from the
   OpenBao ClickHouse domain, read only when enabled for an in-scope Grafana
@@ -30,14 +29,18 @@ observability backend — contract in terraform-proxmox
   datasources are file-provisioned read-only, so the UI carries no hand-built
   state and rebuilds clean. The admin password is generated on first converge
   and persisted (homarr-style decide/persist pattern).
-- The `grafana-llm-app` plugin is installed and file-provisioned for alert and
+- The `grafana-llm-app` plugin is file-provisioned for alert and
   panel explanations. Its Base and Large mappings use the router's `small` and
   `medium` models; `grafana_llm_router_key` reaches Grafana through the
   protected `grafana_stack_llm_router_env_file`.
 
-Plugins install before Grafana starts through
+Plugins in `grafana_stack_plugin_ids` install from the object-storage mirror
+at `grafana_stack_plugin_mirror_base_url`, using the versions pinned in its
+`manifest.json`. They install before Grafana starts through
 [`preinstall_sync`](https://grafana.com/docs/grafana/latest/setup-grafana/configure-grafana/#preinstall_sync),
-then Grafana loads their file provisioning.
+then Grafana loads their file provisioning. Automatic plugin updates are off
+through `GF_PLUGINS_PREINSTALL_AUTO_UPDATE: "false"`. Plugins absent from the
+manifest are skipped and reported; an unavailable manifest skips all plugins.
 
 Ports come from the tofu `service_ports` constants
 (`grafana_web`/`victoriametrics`) with upstream defaults as fallback. Docker

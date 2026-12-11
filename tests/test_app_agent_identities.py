@@ -1,5 +1,7 @@
 """App-agent identities have exact project access and ownership boundaries."""
 
+import json
+
 from app_agent_helpers import _render, _task, _vikunja_defaults, _yaml
 
 
@@ -74,7 +76,15 @@ def test_vikunja_agent_tiers_have_exact_identity_and_project_access():
         "Filter the owned projects to the configured project ID allowlist",
     )
     assert defaults["vikunja_agent_read_allowlist"] == [64]
-    assert defaults["vikunja_agent_write_allowlist"] == defaults["vikunja_agent_read_allowlist"]
+    write_allowlist = _resolved(defaults["vikunja_agent_write_allowlist"], defaults)
+    assert 64 in write_allowlist
+    assert all(
+        project_id in write_allowlist
+        for project_id in [
+            *defaults["vikunja_agent_project_sets"]["inbox"],
+            *defaults["vikunja_agent_project_sets"]["domain"],
+        ]
+    )
     allowed_project_id = defaults["vikunja_agent_read_allowlist"][0]
     forbidden_project_id = allowed_project_id + 1
     projects = [
@@ -93,6 +103,50 @@ def test_vikunja_agent_tiers_have_exact_identity_and_project_access():
         )
         assert [project["id"] for project in filtered_by_id] == allowlist
         assert [project["title"] for project in filtered_by_title] == ["Hermes"]
+
+
+def test_write_allowlist_reaches_a_domain_id_the_environment_overlay_adds(monkeypatch):
+    defaults = _vikunja_defaults()
+    overlay_id = 918278
+    monkeypatch.setenv("VIKUNJA_AGENT_PROJECT_SETS", json.dumps({"domain": [overlay_id]}))
+    merge = _task(
+        _yaml("roles/vikunja/tasks/agent_role_shares.yml"),
+        "Merge environment project IDs into the named agent project sets",
+    )
+    project_sets = _render(
+        merge["ansible.builtin.set_fact"]["vikunja_agent_project_sets"],
+        {"vikunja_agent_project_sets": defaults["vikunja_agent_project_sets"]},
+    )
+
+    write_allowlist = _resolved(
+        defaults["vikunja_agent_write_allowlist"],
+        {**defaults, "vikunja_agent_project_sets": project_sets},
+    )
+
+    assert overlay_id in write_allowlist
+
+
+def test_write_allowlist_deduplicates_ids_named_by_both_inbox_and_domain():
+    defaults = _vikunja_defaults()
+    project_sets = {
+        **defaults["vikunja_agent_project_sets"],
+        "inbox": [918279, 918280],
+        "domain": [918280],
+    }
+
+    write_allowlist = _resolved(
+        defaults["vikunja_agent_write_allowlist"],
+        {**defaults, "vikunja_agent_project_sets": project_sets},
+    )
+
+    assert write_allowlist == sorted(set(write_allowlist))
+
+
+def test_vikunja_agent_tiers_share_at_most_read_write_and_the_writer_tier_writes():
+    tiers = {tier["id"]: tier for tier in _vikunja_defaults()["vikunja_agent_tiers"]}
+
+    assert all(tier["share_permission"] in (0, 1) for tier in tiers.values())
+    assert tiers["vikunja-write"]["share_permission"] == 1
 
 
 def test_vikunja_tier_revoke_loop_skips_owned_and_allowlisted_projects():

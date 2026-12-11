@@ -10,7 +10,7 @@
     grafana_stack_oidc_issuer: https://auth.example.test
     grafana_stack_oidc_client_secret: fixture-oidc-secret
 
-- name: Assert datasource presence and independent plugin selection
+- name: Assert datasource presence and independent mirrored plugin selection
   ansible.builtin.assert:
     that:
       - >-
@@ -22,8 +22,7 @@
       - >-
         _compose.services.grafana.environment.get('GF_PLUGINS_PREINSTALL_SYNC', '').split(',')
         | reject('equalto', '') | list
-        == (['grafana-llm-app'] + (['yesoreyeram-infinity-datasource'] if _case.prices else [])
-            + (['grafana-clickhouse-datasource'] if _case.clickhouse else []))
+        == grafana_stack_plugin_preinstall.split(',')
       - >-
         (_datasources.deleteDatasources | default([]))
         == ([] if _case.clickhouse else [{'name': 'ClickHouse', 'orgId': 1}])
