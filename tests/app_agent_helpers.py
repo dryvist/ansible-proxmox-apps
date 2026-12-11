@@ -62,6 +62,30 @@ def _task_tree(tasks: list[dict], relative_path: str | None = None, depth: int =
             yield from _task_tree(_yaml(str(path)), str(path), depth + 1)
 
 
+def _uri_tasks(path):
+    return [task for task in _task_tree(_yaml(str(path))) if "ansible.builtin.uri" in task]
+
+
+def _when_text(task):
+    when = task.get("when", "")
+    if isinstance(when, list):
+        return " ".join(str(clause) for clause in when)
+    return str(when)
+
+
+def _login(agent, caller):
+    return {
+        "app": "vikunja",
+        "agent": agent,
+        "caller": caller,
+        "tier": f"vikunja-{agent}",
+        "credential": "password",
+        "login_path": f"vikunja-{agent}-login",
+        "secret_field": f"vikunja_agent_{agent}_password",
+        "token_field": f"VIKUNJA_AGENT_{agent.upper()}_TOKEN",
+    }
+
+
 def _task(tasks: list[dict], name: str, relative_path: str | None = None) -> dict:
     return next(
         task

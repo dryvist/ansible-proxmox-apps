@@ -6,6 +6,8 @@ import yaml
 from ansible.parsing.dataloader import DataLoader
 from ansible.template import Templar, trust_as_template
 
+from app_agent_helpers import _uri_tasks
+
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULTS = ROOT / "roles/vikunja/defaults/main/16-task-webhooks.yml"
 MAIN = ROOT / "roles/vikunja/tasks/main.yml"
@@ -15,10 +17,6 @@ ALL = ROOT / "roles/vikunja/tasks/task_webhooks.yml"
 
 def _load(path):
     return yaml.safe_load(path.read_text(encoding="utf-8"))
-
-
-def _uri_tasks(path):
-    return [t for t in _load(path) if "ansible.builtin.uri" in t]
 
 
 def _render_expr(condition, variables):

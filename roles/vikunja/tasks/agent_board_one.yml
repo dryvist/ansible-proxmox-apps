@@ -43,18 +43,22 @@
       {{ (vikunja_agent_board_ids | default({}))
          | combine({vikunja_agent_board.role: vikunja_agent_board_project_id}) }}
 
-- name: "Read the views of the board of agent {{ vikunja_agent_board.role }}"
-  ansible.builtin.uri:
-    url: >-
-      http://localhost:{{ vikunja_port }}/api/v1/projects/{{ vikunja_agent_board_project_id }}/views
-    method: GET
-    headers:
-      Authorization: "Bearer {{ vikunja_catalog_login.json.token }}"
-    status_code: [200]
-    timeout: "{{ vikunja_api_timeout }}"
-  register: vikunja_agent_board_views
+- name: Read the views of the agent board
+  ansible.builtin.include_tasks:
+    file: read_project_views.yml
+    apply:
+      tags: [vikunja_agent_boards]
+  vars:
+    vikunja_project_views_task_name: >-
+      Read the views of the board of agent {{ vikunja_agent_board.role }}
+    vikunja_project_views_project_id: "{{ vikunja_agent_board_project_id }}"
+    vikunja_project_views_login: "{{ vikunja_catalog_login }}"
+  no_log: true
+
+- name: "Register the views of the board for agent {{ vikunja_agent_board.role }}"
+  ansible.builtin.set_fact:
+    vikunja_agent_board_views: "{{ vikunja_project_views_read }}"
   changed_when: false
-  check_mode: false
   no_log: true
 
 # Runs only when the live read above shows the board without a kanban view.
@@ -85,7 +89,10 @@
 # the tier user-creation loop uses, so a share is never attempted for an
 # account the role has not created.
 - name: "Share the board with admin right to the Vikunja clerk for agent {{ vikunja_agent_board.role }}"
-  ansible.builtin.include_tasks: operator_access_project.yml
+  ansible.builtin.include_tasks:
+    file: operator_access_project.yml
+    apply:
+      tags: [vikunja_agent_boards]
   vars:
     vikunja_share_project:
       id: "{{ vikunja_agent_board_project_id }}"

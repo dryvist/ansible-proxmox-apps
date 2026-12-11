@@ -3,23 +3,22 @@
 
 from pathlib import Path
 
-from app_agent_helpers import ROOT, _render, _task_tree, _vikunja_defaults, _yaml
+from app_agent_helpers import (
+    ROOT,
+    _login,
+    _render,
+    _task_tree,
+    _uri_tasks,
+    _vikunja_defaults,
+    _when_text,
+    _yaml,
+)
 
 BOARD_TASKS = [
     ROOT / "roles/vikunja/tasks/agent_boards.yml",
     ROOT / "roles/vikunja/tasks/agent_board_one.yml",
 ]
-
-
-def _uri_tasks(path):
-    return [t for t in _task_tree(_yaml(str(path))) if "ansible.builtin.uri" in t]
-
-
-def _when_text(task):
-    when = task.get("when", "")
-    if isinstance(when, list):
-        return " ".join(str(clause) for clause in when)
-    return str(when)
+PROJECT_VIEWS_TASK = ROOT / "roles/vikunja/tasks/read_project_views.yml"
 
 
 def _tasks_of(path):
@@ -35,17 +34,17 @@ def _fact_task(path, fact_name):
     )
 
 
-def _login(agent, caller):
-    return {
-        "app": "vikunja",
-        "agent": agent,
-        "caller": caller,
-        "tier": f"vikunja-{agent}",
-        "credential": "password",
-        "login_path": f"vikunja-{agent}-login",
-        "secret_field": f"vikunja_agent_{agent}_password",
-        "token_field": f"VIKUNJA_AGENT_{agent.upper()}_TOKEN",
-    }
+def _include_definition(task):
+    include = task.get("ansible.builtin.include_tasks")
+    return {"file": include} if isinstance(include, str) else include or {}
+
+
+def _include_file(task):
+    return _include_definition(task).get("file")
+
+
+def _apply_tags(task):
+    return _include_definition(task).get("apply", {}).get("tags", [])
 
 
 # --- 1: the gate ---------------------------------------------------------------
@@ -88,7 +87,7 @@ def test_main_yml_gates_the_block_on_the_flag_and_check_mode():
     includes = [
         task
         for task in _tasks_of(ROOT / "roles/vikunja/tasks/main.yml")
-        if task.get("ansible.builtin.include_tasks") == "agent_boards.yml"
+        if _include_file(task) == "agent_boards.yml"
     ]
     assert len(includes) == 1
     assert isinstance(includes[0]["when"], list)
@@ -117,7 +116,7 @@ def test_the_board_loop_iterates_the_active_roster():
     loop = next(
         task
         for task in _tasks_of(ROOT / "roles/vikunja/tasks/agent_boards.yml")
-        if task.get("ansible.builtin.include_tasks") == "agent_board_one.yml"
+        if _include_file(task) == "agent_board_one.yml"
     )
     assert loop["loop"] == "{{ vikunja_agent_roles_active }}"
 
@@ -144,7 +143,7 @@ def test_the_loop_list_renders_from_a_fixture_roster():
 def test_the_block_builds_the_owner_credential_map_and_requires_it():
     tasks = _tasks_of(ROOT / "roles/vikunja/tasks/agent_boards.yml")
     assert any(
-        task.get("ansible.builtin.include_tasks") == "project_share_owner_password_map.yml"
+        _include_file(task) == "project_share_owner_password_map.yml"
         for task in tasks
     )
     assert any(
@@ -190,6 +189,22 @@ def test_the_board_tasks_run_in_the_catalog_owner_session():
         for task in _uri_tasks(path):
             header = task["ansible.builtin.uri"].get("headers", {}).get("Authorization", "")
             assert "vikunja_catalog_login.json.token" in str(header), task["name"]
+    read = _uri_tasks(PROJECT_VIEWS_TASK)[0]
+    header = read["ansible.builtin.uri"].get("headers", {}).get("Authorization", "")
+    assert "vikunja_project_views_login.json.token" in str(header), read["name"]
+
+
+def test_the_shared_views_read_uses_the_catalog_session_and_keeps_the_result_name():
+    path = ROOT / "roles/vikunja/tasks/agent_board_one.yml"
+    include = next(task for task in _tasks_of(path) if _include_file(task) == "read_project_views.yml")
+    assert include["vars"]["vikunja_project_views_project_id"] == "{{ vikunja_agent_board_project_id }}"
+    assert include["vars"]["vikunja_project_views_login"] == "{{ vikunja_catalog_login }}"
+    assert _apply_tags(include) == ["vikunja_agent_boards"]
+
+    views = _fact_task(path, "vikunja_agent_board_views")
+    assert views["ansible.builtin.set_fact"]["vikunja_agent_board_views"] == "{{ vikunja_project_views_read }}"
+    assert views["changed_when"] is False
+    assert views["no_log"] is True
 
 
 def test_main_yml_runs_the_catalog_walk_before_the_boards_block():
@@ -197,15 +212,40 @@ def test_main_yml_runs_the_catalog_walk_before_the_boards_block():
     catalog = next(
         index
         for index, task in enumerate(tasks)
-        if task.get("ansible.builtin.include_tasks") == "agent_project_catalog.yml"
+        if _include_file(task) == "agent_project_catalog.yml"
     )
     boards = next(
         index
         for index, task in enumerate(tasks)
-        if task.get("ansible.builtin.include_tasks") == "agent_boards.yml"
+        if _include_file(task) == "agent_boards.yml"
     )
     assert catalog < boards
     assert "vikunja_agent_boards" in tasks[catalog]["tags"]
+
+
+def test_agent_board_tags_reach_each_dynamic_include_in_both_paths():
+    main = _tasks_of(ROOT / "roles/vikunja/tasks/main.yml")
+    catalog = next(task for task in main if _include_file(task) == "agent_project_catalog.yml")
+    boards = next(task for task in main if _include_file(task) == "agent_boards.yml")
+    assert _apply_tags(catalog) == ["vikunja_agent_access", "vikunja_agent_boards"]
+    assert _apply_tags(boards) == ["vikunja_agent_boards"]
+
+    expected = {
+        "agent_project_catalog.yml": ["vikunja_agent_access", "vikunja_agent_boards"],
+        "agent_boards.yml": ["vikunja_agent_boards"],
+        "agent_board_one.yml": ["vikunja_agent_boards"],
+    }
+    for filename, tags in expected.items():
+        tasks = _tasks_of(ROOT / "roles/vikunja/tasks" / filename)
+        for task in tasks:
+            if _include_file(task) in {
+                "project_share_owner_password_map.yml",
+                "agent_catalog_owner.yml",
+                "agent_board_one.yml",
+                "read_project_views.yml",
+                "operator_access_project.yml",
+            }:
+                assert _apply_tags(task) == tags, task["name"]
 
 
 def test_the_board_is_resolved_by_exact_title_and_created_when_absent():
@@ -252,7 +292,7 @@ def test_the_kanban_view_is_created_only_when_the_live_read_shows_none():
     tasks = _tasks_of(ROOT / "roles/vikunja/tasks/agent_board_one.yml")
     read = next(
         task
-        for task in tasks
+        for task in _tasks_of(PROJECT_VIEWS_TASK)
         if task.get("ansible.builtin.uri", {}).get("method") == "GET"
         and "/views" in str(task["ansible.builtin.uri"].get("url", ""))
     )
@@ -262,8 +302,10 @@ def test_the_kanban_view_is_created_only_when_the_live_read_shows_none():
         if task.get("ansible.builtin.uri", {}).get("method") == "PUT"
         and "/views" in str(task["ansible.builtin.uri"].get("url", ""))
     )
-    assert read["register"] == "vikunja_agent_board_views"
+    assert read["register"] == "vikunja_project_views_read"
     assert read.get("check_mode") is False
+    assert read.get("changed_when") is False
+    assert read.get("no_log") is True
     body = create["ansible.builtin.uri"]["body"]
     assert body["view_kind"] == "kanban"
     assert body["title"] == "{{ vikunja_agent_boards_kanban_title }}"
@@ -276,7 +318,7 @@ def test_the_kanban_view_is_created_only_when_the_live_read_shows_none():
 def test_the_board_share_reuses_the_shared_reconciler_with_the_clerk():
     tasks = _tasks_of(ROOT / "roles/vikunja/tasks/agent_board_one.yml")
     share = next(
-        task for task in tasks if task.get("ansible.builtin.include_tasks") == "operator_access_project.yml"
+        task for task in tasks if _include_file(task) == "operator_access_project.yml"
     )
     share_vars = share["vars"]
     assert share_vars["vikunja_share_grantee_username"] == "{{ vikunja_agent_boards_clerk.username }}"

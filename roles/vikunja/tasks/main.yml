@@ -131,7 +131,10 @@
 # block reuses its surviving owner session and project list instead of
 # logging in and listing projects again.
 - name: Build the visible Vikunja project catalog
-  ansible.builtin.include_tasks: agent_project_catalog.yml
+  ansible.builtin.include_tasks:
+    file: agent_project_catalog.yml
+    apply:
+      tags: [vikunja_agent_access, vikunja_agent_boards]
   when:
     - not ansible_check_mode
   tags: [vikunja_agent_access, vikunja_agent_boards]
@@ -182,7 +185,10 @@
 # agent_project_catalog.yml. The resolved project ids land in
 # vikunja_agent_board_ids for later roles.
 - name: Ensure every agent in the roster has its own top-level board
-  ansible.builtin.include_tasks: agent_boards.yml
+  ansible.builtin.include_tasks:
+    file: agent_boards.yml
+    apply:
+      tags: [vikunja_agent_boards]
   when:
     - vikunja_agent_boards_enabled | bool
     - not ansible_check_mode
