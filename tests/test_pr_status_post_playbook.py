@@ -4,11 +4,28 @@ from pathlib import Path
 
 import yaml
 
-from metric_scale_support import _render, expected_mark, metric_scale, no_value_mark
+from metric_scale_support import (
+    _render as _render_template,
+    expected_mark,
+    metric_scale,
+    no_value_mark,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 PLAYBOOK = ROOT / "playbooks/pr-status-post.yml"
 TEMPLATE = ROOT / "playbooks/templates/pr-status-message.j2"
+
+
+def _render(template_path_or_context, context=None, *, trim_blocks=True, extensions=()):
+    """Keep the PR message helper's context-only call working for shared tests."""
+    if context is None:
+        template_path, context = TEMPLATE, template_path_or_context
+    else:
+        template_path = template_path_or_context
+    return _render_template(
+        template_path, context, trim_blocks=trim_blocks, extensions=extensions
+    )
+
 
 OPEN_ROW = {"component": "open", "label": "pull requests:", "green": 30, "higher_is_better": False}
 
