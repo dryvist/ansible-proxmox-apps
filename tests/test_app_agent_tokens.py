@@ -248,7 +248,8 @@ def test_zammad_agent_token_gate_covers_only_the_agent_tier_publish():
     assert overrides["write"]["publish_enabled"] == "{{ zammad_agent_token_publish_openbao }}"
     assert overrides["clerk"]["publish_enabled"] == "{{ zammad_clerk_token_publish_openbao }}"
     # Each registry caller's leaf is an agent-tier publish too.
-    assert "'enabled': zammad_agent_token_publish_openbao" in bots["zammad_caller_bots"]
+    caller_bots = _yaml("roles/zammad/defaults/main/04-caller-bots.yml")
+    assert "'enabled': zammad_agent_token_publish_openbao" in caller_bots["zammad_caller_bots"]
     assert _task(_yaml("roles/zammad/tasks/main.yml"), "Publish each Zammad bot connection to OpenBao")["when"] == (
         "zammad_bot.publish.enabled | bool"
     )
