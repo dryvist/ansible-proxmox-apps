@@ -1,5 +1,13 @@
 # Changelog
 
+## [5.131.3](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.131.2...v5.131.3) (2026-12-11)
+
+
+### Bug Fixes
+
+* **agent_sandbox:** fail ZCode jobs fast when the model never answers ([#4488](https://github.com/dryvist/ansible-proxmox-apps/issues/4488)) ([4d73a0c](https://github.com/dryvist/ansible-proxmox-apps/commit/4d73a0c73ddb0036d4c9ccd98150edb1acddb1e6))
+* **vikunja:** give each user a 300-request-per-minute API budget ([#4486](https://github.com/dryvist/ansible-proxmox-apps/issues/4486)) ([8a97f9d](https://github.com/dryvist/ansible-proxmox-apps/commit/8a97f9dd4bc2d85d52d391bcafd1cc41f3e66912))
+
 ## [5.131.2](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.131.1...v5.131.2) (2026-12-11)
 
 
