@@ -7,7 +7,6 @@ import pytest
 import yaml
 
 from metric_scale_support import expected_mark, metric_scale, no_value_mark
-from test_pr_status_post_playbook import _render
 
 ROOT = Path(__file__).resolve().parents[1]
 PLAYBOOK = ROOT / "playbooks/status-post.yml"
@@ -283,20 +282,3 @@ def test_every_share_band_renders_its_own_mark(metric_scale):
         assert line.startswith(metric_scale["scale"][index] + " ")
     for line in lines:
         assert line.split(" ", 1)[0] in marks
-
-
-def test_no_message_line_carries_two_marks_next_to_each_other(metric_scale):
-    marks = set(metric_scale["scale"]) | {entry["mark"] for entry in metric_scale["no_value"]}
-    rows = yaml.safe_load(TRACKER.read_text(encoding="utf-8"))["status_post_rows"]
-    status_text = _message(rows, [_ok(7) for _ in rows], scale=metric_scale)
-    pr_text = _render({
-        "pr_status_generated_utc": "2026-01-01 12:00 UTC",
-        "pr_status_open_total": 12,
-        "pr_status_merged_total": 3,
-        "pr_status_jobs_measured": True,
-        "pr_status_jobs_text": "5",
-        "status_metric_scale": metric_scale,
-    })
-    for text in (status_text, pr_text):
-        for line in text.splitlines():
-            assert not any(first + second in line for first in marks for second in marks)

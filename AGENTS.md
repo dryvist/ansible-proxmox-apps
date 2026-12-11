@@ -47,3 +47,22 @@ selection skips Molecule while the classifier and local contracts remain
 required. Public pull-request CI stays on GitHub-hosted runners.
 
 See the canonical policy in the `JacobPEvans/.github` README, “Ansible CI policy.”
+
+## CI failure-fix notes
+
+- Token Limits check: `.token-limits.yaml` caps each `tests/*.py` at 4000
+  tokens (o200k_base). When a test file exceeds it, move whole test blocks
+  into a new sibling `tests/test_*.py` file (import shared helpers such as
+  `_render`, `metric_scale`, `_message`, `_ok` from the existing test
+  modules); never delete or weaken tests. Count with
+  `tiktoken.get_encoding("o200k_base")`.
+- `requirements-ci.txt` installs pytest for running tests locally; the
+  pre-commit config has no Python formatter (only whitespace/newline hooks).
+
+## Repo map
+
+- Root: `ansible.cfg`, `playbooks/`, `roles/` (70+ app roles), `inventory/`,
+  `tests/` (pytest + node cjs), `molecule/`, `docs/agents/`, `scripts/`.
+- `.token-limits.yaml` caps file tokens (per-file budgets checked by CI);
+  `.yamllint`/`.markdownlint-cli2.yaml`/`.ansible-lint` set lint configs.
+- `AGENTS.md` is this memory file; update it with new durable learnings.
