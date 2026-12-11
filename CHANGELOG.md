@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.129.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.129.0...v5.129.1) (2026-12-11)
+
+
+### Bug Fixes
+
+* **status-posts:** count vLLM running requests in the GPU report ([#4460](https://github.com/dryvist/ansible-proxmox-apps/issues/4460)) ([cc31227](https://github.com/dryvist/ansible-proxmox-apps/commit/cc312276e783637346578b02dd37bcce7653dfff))
+
 ## [5.129.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.128.1...v5.129.0) (2026-12-11)
 
 
