@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.131.4](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.131.3...v5.131.4) (2026-12-11)
+
+
+### Bug Fixes
+
+* **agent_sandbox:** do not count API errors as a ZCode first response ([#4492](https://github.com/dryvist/ansible-proxmox-apps/issues/4492)) ([ecade17](https://github.com/dryvist/ansible-proxmox-apps/commit/ecade176117ae6475c7df8ee78805e8d6429cb47))
+
 ## [5.131.3](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.131.2...v5.131.3) (2026-12-11)
 
 
