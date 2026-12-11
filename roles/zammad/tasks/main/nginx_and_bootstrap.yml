@@ -50,14 +50,8 @@
   ansible.builtin.assert:
     that:
       - zammad_admin_password | length > 0
-      - zammad_hermes_api_token | length > 0
-      - zammad_ai_api_token | length > 0
-      - zammad_agent_write_api_token | length > 0
-      - zammad_splunk_api_token | length > 0
-      - zammad_ntfy_api_token | length > 0
-      - zammad_cribl_api_token | length > 0
-      - zammad_triage_api_token | length > 0
-      - zammad_clerk_api_token | length > 0
+      # Every service bot, a registry caller's included, has its token.
+      - zammad_bots | map(attribute='token') | map('string') | select('equalto', '') | list | length == 0
       # Never let auth_sso be enabled with a blank trusted-IP list:
       # verify_sso_trusted_ip! treats blank as "skip the check", so an empty
       # value here silently accepts an SSO assertion from any source.
@@ -68,13 +62,10 @@
       - not (zammad_ai_enabled | bool) or (zammad_ai_model | length > 0)
       - not (zammad_ai_enabled | bool) or (zammad_ai_provider_token | length > 0)
     fail_msg: >-
-      ZAMMAD_ADMIN_PASSWORD, ZAMMAD_API_TOKEN, ZAMMAD_AI_API_TOKEN,
-      ZAMMAD_AGENT_WRITE_API_TOKEN,
-      ZAMMAD_SPLUNK_API_TOKEN, ZAMMAD_NTFY_API_TOKEN, ZAMMAD_CRIBL_API_TOKEN,
-      ZAMMAD_TRIAGE_API_TOKEN and ZAMMAD_CLERK_API_TOKEN
-      must be set in the
-      environment before the first converge, and zammad_sso_trusted_ips must
-      be non-empty
+      ZAMMAD_ADMIN_PASSWORD and every service bot's token in zammad_bots
+      (defaults/main/03-service-bots.yml: its OpenBao field or its agent-tier
+      leaf) must be set before the first converge, and zammad_sso_trusted_ips
+      must be non-empty
       (a blank value disables Zammad's SSO source check entirely). With
       zammad_ai_enabled, zammad_llm_router_key (OpenBao apps/zammad) and a
       model must also be set for the Zammad AI provider.
