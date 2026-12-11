@@ -35,22 +35,6 @@ def _resolve_imports(tasks, relative_path: str, depth: int):
     return tasks
 
 
-def _resolve_includes(tasks, relative_path: str, depth: int):
-    i = 0
-    while i < len(tasks):
-        task = tasks[i]
-        if "ansible.builtin.include_tasks" in task:
-            included = task.pop("ansible.builtin.include_tasks")
-            parent = (ROOT / relative_path).parent
-            tasks[i : i + 1] = _yaml(str(parent / included), depth + 1)
-            continue
-        for branch in ("block", "rescue", "always"):
-            if branch in task:
-                task[branch] = _resolve_includes(task[branch], relative_path, depth)
-        i += 1
-    return tasks
-
-
 def _vikunja_defaults():
     merged = {}
     for path in sorted((ROOT / "roles/vikunja/defaults/main").glob("*.yml")):
