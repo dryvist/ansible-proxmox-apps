@@ -1,0 +1,92 @@
+---
+- name: Render and verify Grafana plugins pinned to the object-storage mirror
+  hosts: localhost
+  gather_facts: false
+  vars_files:
+    - ../../../roles/grafana_stack/defaults/main/00-core.yml
+    - ../../../roles/grafana_stack/defaults/main/05-plugins.yml
+    - ../../../roles/grafana_stack/defaults/main/10-vmauth.yml
+  vars:
+    ansible_become: false
+    grafana_hostname: grafana
+    ingress_domain: example.test
+    grafana_stack_oidc_issuer: https://authelia.example.test
+    grafana_stack_oidc_client_secret: fixture-oidc-client-secret
+    grafana_stack_vm_port: 8428
+    _grafana_plugin_compose_template: "{{ playbook_dir }}/../../../roles/grafana_stack/templates/docker-compose.yml.j2"
+    _grafana_plugin_expected_entries:
+      - >-
+        grafana-polystat-panel@2.1.0@{{ grafana_stack_plugin_mirror_base_url }}/grafana-polystat-panel.zip
+      - >-
+        grafana-llm-app@0.19.0@{{ grafana_stack_plugin_mirror_base_url }}/grafana-llm-app.zip
+      - >-
+        {{ 'yesoreyeram-infinity-datasource@3.7.0@' ~ grafana_stack_plugin_mirror_base_url
+           ~ '/yesoreyeram-infinity-datasource.zip' }}
+  tasks:
+    - name: Load the shared Grafana plugin fixture
+      ansible.builtin.import_tasks: grafana_plugin_fixture.yml
+
+    - name: Supply three mirrored plugins in a different order from the install list
+      ansible.builtin.set_fact:
+        grafana_stack_plugin_manifest:
+          yesoreyeram-infinity-datasource:
+            version: 3.7.0
+            key: grafana-plugins/yesoreyeram-infinity-datasource.zip
+            sha256: "0000000000000000000000000000000000000000000000000000000000000000"
+          grafana-llm-app:
+            version: 0.19.0
+            key: grafana-plugins/grafana-llm-app.zip
+            sha256: "1111111111111111111111111111111111111111111111111111111111111111"
+          grafana-polystat-panel:
+            version: 2.1.0
+            key: grafana-plugins/grafana-polystat-panel.zip
+            sha256: "2222222222222222222222222222222222222222222222222222222222222222"
+
+    - name: Build the mirrored plugin preinstall list
+      ansible.builtin.include_tasks: ../../../roles/grafana_stack/tasks/plugins.yml
+
+    - name: Assert only available plugins install at pinned versions in configured order
+      ansible.builtin.assert:
+        that:
+          - grafana_stack_plugin_preinstall.split(',') == _grafana_plugin_expected_entries
+          - "'grafana-clock-panel' in grafana_stack_plugin_ids"
+          - "'grafana-clock-panel@' not in grafana_stack_plugin_preinstall"
+
+    - name: Render Grafana compose with the mirrored plugin list
+      ansible.builtin.set_fact:
+        _grafana_plugin_compose: "{{ lookup('ansible.builtin.template', _grafana_plugin_compose_template) }}"
+      vars:
+        grafana_hostname: grafana
+        ingress_domain: example.test
+        grafana_stack_oidc_issuer: https://authelia.example.test
+        grafana_stack_oidc_client_secret: fixture-oidc-client-secret
+        grafana_stack_prometheus_url: http://prometheus.example.test:9090
+        grafana_stack_vm_port: 8428
+
+    - name: Assert compose retains the pinned list on one line with automatic updates disabled
+      ansible.builtin.assert:
+        that:
+          - >-
+            (_grafana_plugin_compose | from_yaml).services.grafana.environment.GF_PLUGINS_PREINSTALL_SYNC
+            == _grafana_plugin_expected_entries | join(',')
+          - >-
+            (_grafana_plugin_compose | from_yaml).services.grafana.environment.GF_PLUGINS_PREINSTALL_AUTO_UPDATE
+            == 'false'
+          - >-
+            _grafana_plugin_compose.splitlines()
+            | select('match', '^      GF_PLUGINS_PREINSTALL_SYNC:') | list
+            == ['      GF_PLUGINS_PREINSTALL_SYNC: "' ~ grafana_stack_plugin_preinstall ~ '"']
+          - >-
+            '      GF_PLUGINS_PREINSTALL_AUTO_UPDATE: "false"' in _grafana_plugin_compose.splitlines()
+
+    - name: Supply an empty plugin mirror manifest
+      ansible.builtin.set_fact:
+        grafana_stack_plugin_manifest: {}
+
+    - name: Build the preinstall list from an empty manifest
+      ansible.builtin.include_tasks: ../../../roles/grafana_stack/tasks/plugins.yml
+
+    - name: Assert an empty manifest installs no plugins
+      ansible.builtin.assert:
+        that:
+          - grafana_stack_plugin_preinstall == ''

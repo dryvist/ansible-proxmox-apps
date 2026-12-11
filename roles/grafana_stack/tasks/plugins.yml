@@ -1,0 +1,46 @@
+---
+- name: Read the Grafana plugin mirror manifest when none is supplied
+  when: grafana_stack_plugin_manifest is not defined
+  block:
+    - name: Fetch the Grafana plugin mirror manifest
+      ansible.builtin.uri:
+        url: "{{ grafana_stack_plugin_mirror_base_url }}/manifest.json"
+        return_content: true
+        status_code: 200
+      delegate_to: localhost
+      become: false
+      vars:
+        ansible_become: false
+      register: grafana_stack_plugin_manifest_response
+      failed_when: false
+
+    - name: Parse the available Grafana plugin mirror manifest
+      ansible.builtin.set_fact:
+        grafana_stack_plugin_manifest: >-
+          {{ (grafana_stack_plugin_manifest_response.content | from_json)
+             if grafana_stack_plugin_manifest_response.status | default(0) == 200 else {} }}
+  rescue:
+    - name: Treat an unreadable Grafana plugin mirror manifest as empty
+      ansible.builtin.set_fact:
+        grafana_stack_plugin_manifest: {}
+
+- name: Select Grafana plugin ids available in the mirror
+  ansible.builtin.set_fact:
+    grafana_stack_plugin_available_ids: >-
+      {{ grafana_stack_plugin_ids
+         | select('in', grafana_stack_plugin_manifest if grafana_stack_plugin_manifest is mapping else {}) | list }}
+
+- name: Build the pinned Grafana plugin preinstall string
+  ansible.builtin.set_fact:
+    grafana_stack_plugin_preinstall: >-
+      {{ grafana_stack_plugin_available_ids
+         | zip(grafana_stack_plugin_available_ids | map('extract', grafana_stack_plugin_manifest)
+               | map(attribute='version'),
+               grafana_stack_plugin_available_ids
+               | map('regex_replace', '^', grafana_stack_plugin_mirror_base_url ~ '/')
+               | map('regex_replace', '$', '.zip'))
+         | map('join', '@') | join(',') }}
+
+- name: Report Grafana plugin ids skipped by the mirror manifest
+  ansible.builtin.debug:
+    msg: "{{ grafana_stack_plugin_ids | reject('in', grafana_stack_plugin_available_ids) | list }}"

@@ -4,6 +4,7 @@
   gather_facts: false
   vars_files:
     - ../../../roles/grafana_stack/defaults/main/00-core.yml
+    - ../../../roles/grafana_stack/defaults/main/05-plugins.yml
     - ../../../roles/grafana_stack/defaults/main/10-vmauth.yml
   vars:
     ansible_become: false
@@ -12,6 +13,9 @@
     _compose_template: >-
       {{ playbook_dir }}/../../../roles/grafana_stack/templates/docker-compose.yml.j2
   tasks:
+    - name: Load the shared Grafana plugin fixture
+      ansible.builtin.import_tasks: grafana_plugin_fixture.yml
+
     - name: Render the stream aggregation rule and VictoriaMetrics compose service
       ansible.builtin.set_fact:
         _stream_aggr_rules: "{{ lookup('ansible.builtin.template', _stream_aggr_template) | from_yaml }}"
