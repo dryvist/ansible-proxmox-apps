@@ -7,7 +7,11 @@ status_post_title: Local LLM utilization, 1 h
 status_post_rows:
   - component: lanes
     label: "slots busy, 1 h avg:"
-    query: 'avg_over_time(sum by (accelerator) (llamacpp:requests_processing{job="llm_gpu_engine"})[1h:1m])'
+    query: >-
+      avg_over_time(sum by (accelerator) (
+        label_replace(llamacpp:requests_processing{job="llm_gpu_engine"}, "serving_engine", "llamacpp", "job", ".*")
+        or label_replace(vllm:num_requests_running{job="llm_gpu_engine"}, "serving_engine", "vllm", "job", ".*")
+      )[1h:1m])
     by: accelerator
     unit: ""
     decimals: 1
@@ -15,7 +19,11 @@ status_post_rows:
     dashboard: local-llm-scoreboard
   - component: lanes
     label: "slots busy, 1 h peak:"
-    query: 'max_over_time(sum by (accelerator) (llamacpp:requests_processing{job="llm_gpu_engine"})[1h:1m])'
+    query: >-
+      max_over_time(sum by (accelerator) (
+        label_replace(llamacpp:requests_processing{job="llm_gpu_engine"}, "serving_engine", "llamacpp", "job", ".*")
+        or label_replace(vllm:num_requests_running{job="llm_gpu_engine"}, "serving_engine", "vllm", "job", ".*")
+      )[1h:1m])
     by: accelerator
     unit: ""
     decimals: 0

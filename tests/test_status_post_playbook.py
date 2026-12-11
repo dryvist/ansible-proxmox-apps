@@ -202,6 +202,7 @@ def test_the_gpu_spec_expands_every_row_by_accelerator():
     assert spec["status_post_title"] == "Local LLM utilization, 1 h"
     assert spec["status_post_rows"]
     assert all(row.get("query") and row.get("by") == "accelerator" for row in spec["status_post_rows"])
+    assert all("vllm:num_requests_running" in row["query"] for row in spec["status_post_rows"] if "slots busy" in row["label"])
 
 
 def test_the_gpu_spec_has_no_generation_rate_row():
