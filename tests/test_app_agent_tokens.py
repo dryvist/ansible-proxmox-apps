@@ -1,8 +1,11 @@
 """App-agent tokens use bounded scopes and shared idempotent publication."""
 
+import json
 import re
 
-from app_agent_helpers import _render, _task, _vikunja_defaults, _yaml
+import yaml
+
+from app_agent_helpers import ROOT, _render, _task, _vikunja_defaults, _yaml
 
 
 _MISSING = object()
@@ -238,13 +241,24 @@ def test_zammad_agent_token_gate_covers_only_the_agent_tier_publish():
     assert defaults["zammad_token_publish_openbao"] is False
     assert defaults["zammad_agent_token_publish_openbao"] == "{{ zammad_token_publish_openbao }}"
     tasks = _yaml("roles/zammad/tasks/main.yml")
-    gates = {
-        "Publish Zammad MCP connection to OpenBao": "zammad_token_publish_openbao | bool",
-        "Publish svc-splunk Zammad connection to OpenBao": "zammad_token_publish_openbao | bool",
-        "Publish svc-agent-write Zammad connection to OpenBao": "zammad_agent_token_publish_openbao | bool",
-    }
-    for name, when in gates.items():
-        assert _task(tasks, name)["when"] == when
+    # Publication is one loop over the bot registry; each row carries its own
+    # publish.enabled gate, so no standalone publish task or per-bot gate
+    # variable remains behind. The main.yml import is flattened by the helper,
+    # so check the chain on the raw task files.
+    main = yaml.safe_load((ROOT / "roles/zammad/tasks/main.yml").read_text(encoding="utf-8"))
+    publish = _task(main, "Publish every bot token that has a store leaf")
+    assert publish["ansible.builtin.import_tasks"] == "publish_bots.yml"
+    wrapper = yaml.safe_load((ROOT / "roles/zammad/tasks/publish_bots.yml").read_text(encoding="utf-8"))
+    assert wrapper[0]["ansible.builtin.import_tasks"] == "publish_bot_block.yml"
+    publisher = _yaml("roles/zammad/tasks/publish_bot_block.yml")
+    publish_loop = _task(publisher, "Publish each Zammad bot connection to OpenBao")
+    assert publish_loop["ansible.builtin.include_tasks"] == "publish_mcp.yml"
+    assert publish_loop["loop"] == "{{ zammad_bots | selectattr('publish', 'defined') | list }}"
+    assert publish_loop["when"] == "zammad_bot.publish.enabled | bool"
+    publish_vars = publish_loop["vars"]
+    assert publish_vars["zammad_publish_token"] == "{{ zammad_bot.token }}"
+    assert publish_vars["zammad_token_openbao_path"] == "{{ zammad_bot.publish.path }}"
+    assert "zammad_agent_token_publish_openbao" not in json.dumps(publisher)
 
 
 def test_vikunja_token_tasks_run_after_user_creation_and_before_share_reconciles():
