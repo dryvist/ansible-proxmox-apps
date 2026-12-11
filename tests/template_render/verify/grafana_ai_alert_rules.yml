@@ -22,6 +22,21 @@
     _notification_policy_template: >-
       {{ playbook_dir }}/../../../roles/grafana_stack/templates/alerting/notification-policies.yml.j2
   tasks:
+    # Facts, not play vars: facts an earlier play set on localhost outrank play vars.
+    - name: Set the mocked plugin mirror URL and manifest as facts
+      ansible.builtin.set_fact:
+        grafana_stack_plugin_mirror_base_url: https://objects.example.invalid/splunk-addons/grafana-plugins
+        grafana_stack_plugin_manifest:
+          grafana-llm-app:
+            version: "0.19.0"
+          grafana-clickhouse-datasource:
+            version: "4.1.0"
+          yesoreyeram-infinity-datasource:
+            version: "3.7.0"
+
+    - name: Build the Grafana plugin preinstall list from the fixture manifest
+      ansible.builtin.import_tasks: ../../../roles/grafana_stack/tasks/plugins.yml
+
     - name: Render the LiteLLM datasource with default role settings
       ansible.builtin.set_fact:
         _grafana_datasources: "{{ lookup('ansible.builtin.template', _datasource_template) | from_yaml }}"
@@ -60,12 +75,15 @@
         grafana_stack_prometheus_url: http://prometheus.example.test:9090
         grafana_stack_vm_port: 8428
 
-    - name: Assert Grafana installs provisioned plugins synchronously
+    - name: Assert Grafana installs the mirrored plugin list synchronously
       ansible.builtin.assert:
         that:
           - >-
             _grafana_compose['services']['grafana']['environment']['GF_PLUGINS_PREINSTALL_SYNC']
-            == 'grafana-llm-app,yesoreyeram-infinity-datasource'
+            == grafana_stack_plugin_preinstall
+          - >-
+            _grafana_compose['services']['grafana']['environment']['GF_PLUGINS_PREINSTALL_AUTO_UPDATE']
+            == 'false'
           - "'GF_PLUGINS_PREINSTALL' not in _grafana_compose['services']['grafana']['environment']"
           - grafana_stack_llm_router_env_file in _grafana_compose['services']['grafana']['env_file']
           - >-
@@ -93,7 +111,7 @@
         grafana_stack_prometheus_url: http://prometheus.example.test:9090
         grafana_stack_vm_port: 8428
 
-    - name: Assert disabling LiteLLM prices retains the LLM app only
+    - name: Assert disabling LiteLLM prices retains the mirrored plugin list
       ansible.builtin.assert:
         that:
           - >-
@@ -101,7 +119,7 @@
             | selectattr('uid', 'equalto', 'litellm-prices') | list | length == 0
           - >-
             _grafana_compose_disabled['services']['grafana']['environment']['GF_PLUGINS_PREINSTALL_SYNC']
-            == 'grafana-llm-app'
+            == grafana_stack_plugin_preinstall
           - "'GF_PLUGINS_PREINSTALL' not in _grafana_compose_disabled['services']['grafana']['environment']"
 
     - name: Render the AI alert rules
