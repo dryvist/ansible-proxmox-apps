@@ -220,8 +220,8 @@ scrape_configs:
 ## its own job allow-list to bound Splunk license volume; the
 ## victoriametrics_rw leg has no such filter.
 {% else %}
-## Selected LLM histogram and summary suffixes go directly to VictoriaMetrics.
-## Cribl receives the remaining series for its existing destinations.
+## The second writer carries every series except the native GPU echo; the
+## first carries the same series minus the LLM histogram families.
 {% endif %}
 remote_write:
   - url: "{{ prometheus_stack_remote_write_url }}"
@@ -237,7 +237,7 @@ remote_write:
         action: drop
 {% if prometheus_stack_direct_histogram_write_enabled | bool %}
 {% set histogram_selector = '(llm_gpu_engine|llm_router);.+_(bucket|count|sum)' %}
-      # These LLM families have exactly one writer: the native endpoint below.
+      # The second writer below carries these LLM histogram families.
       - source_labels: [job, __name__]
         regex: "{{ histogram_selector }}"
         action: drop
@@ -247,8 +247,9 @@ remote_write:
       max_shards: 2
       max_samples_per_send: 1000
     write_relabel_configs:
-      - source_labels: [job, __name__]
-        regex: "{{ histogram_selector }}"
-        action: keep
+      # Same native GPU exclusion as the Cribl leg above.
+      - source_labels: [__name__]
+        regex: "node_gpu_.*"
+        action: drop
 {% endif %}
 {% endif %}

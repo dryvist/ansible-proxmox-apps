@@ -49,6 +49,32 @@
       prometheusAPI: /api/v1/write, connected only to the filtered and
       stamped Splunk pipeline plus the unfiltered victoriametrics_rw leg
 
+
+- name: Load the Prometheus and Cribl inventories for the store-writer check
+  ansible.builtin.include_vars:
+    file: "{{ item.file }}"
+    name: "{{ item.name }}"
+  loop:
+    - {file: "../../../../inventory/group_vars/prometheus_group/00-remote-write.yml", name: _prom_rw_group_vars}
+    - {file: "../../../../inventory/group_vars/cribl_stream_group.yml", name: _cribl_rw_group_vars}
+
+- name: Assert prometheus_rw feeds Splunk only when Prometheus writes the store itself
+  vars:
+    _splunk_only_connections: >-
+      {{ (lookup('ansible.builtin.template', _template_dir ~ '/inputs.yml.j2',
+                 template_vars={'cribl_stream_prometheus_rw_to_victoriametrics': false})
+          | from_yaml).inputs['prometheus_rw:in_prometheus_rw'].connections }}
+  ansible.builtin.assert:
+    that:
+      - >-
+        _splunk_only_connections
+        == [{'output': 'splunk_hec', 'pipeline': 'prometheus_to_netmon'}]
+      - >-
+        (_cribl_rw_group_vars.cribl_stream_prometheus_rw_to_victoriametrics | bool)
+        == (not (_prom_rw_group_vars.prometheus_stack_direct_histogram_write_enabled | bool))
+    fail_msg: >-
+      in_prometheus_rw must drop its metrics-store copy exactly when Prometheus
+      writes every series there itself, so each series has one writer.
 - name: Assert the Langfuse OTLP leg renders end to end
   ansible.builtin.assert:
     that:
