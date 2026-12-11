@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.129.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.128.1...v5.129.0) (2026-12-11)
+
+
+### Features
+
+* **prometheus_stack:** write every series to the metrics store directly ([#4456](https://github.com/dryvist/ansible-proxmox-apps/issues/4456)) ([a5f4952](https://github.com/dryvist/ansible-proxmox-apps/commit/a5f49523250a3de2c5ea71fb87020436ba1f3fdc))
+
 ## [5.128.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.128.0...v5.128.1) (2026-12-10)
 
 
