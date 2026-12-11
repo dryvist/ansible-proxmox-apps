@@ -1,8 +1,8 @@
 """Shared loader for the machine-readable metric-scale block behind the status marks.
 
 The scale has one home: the yaml block in the metric-scale prompt page at
-status_metric_scale_url, read from playbooks/status-post.yml so the URL lives
-in one copy. Both status-post test files download it at run time through the
+status_metric_scale_url, read from playbooks/tasks/load-metric-scale.yml so the
+URL lives in one copy. Status-post tests download it at run time through the
 session-scoped metric_scale fixture; a failed download errors the tests rather
 than falling back to a local copy, and no mark, band or label is copied into
 this repository.
@@ -16,14 +16,15 @@ import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
-PLAYBOOK = ROOT / "playbooks/status-post.yml"
-REF_PLACEHOLDER = "{{ status_metric_scale_ref }}"
+SCALE_TASKS = ROOT / "playbooks/tasks/load-metric-scale.yml"
+REF_PLACEHOLDER = "{{ status_metric_scale_ref | default(status_metric_scale_ref_default) }}"
 
 
 def status_metric_scale_url():
-    play = yaml.safe_load(PLAYBOOK.read_text(encoding="utf-8"))[0]
-    return play["vars"]["status_metric_scale_url"].replace(
-        REF_PLACEHOLDER, play["vars"]["status_metric_scale_ref"])
+    fetch = yaml.safe_load(SCALE_TASKS.read_text(encoding="utf-8"))[0]
+    defaults = fetch["vars"]
+    return defaults["status_metric_scale_url_default"].replace(
+        REF_PLACEHOLDER, defaults["status_metric_scale_ref_default"])
 
 
 def download_metric_scale():

@@ -1,13 +1,20 @@
 ---
 # Loads the shared metric scale that grades the status-line marks: the
 # machine-readable yaml block in the metric-scale prompt page at
-# status_metric_scale_url, published as the fact status_metric_scale. A failed
-# fetch or a scale without the marks the status lines need fails the play — a
-# post with wrong marks is worse than no post. Include it in any play that
-# renders templates/status-lines.j2 through a message template.
+# status_metric_scale_url, published as the fact status_metric_scale. Source
+# defaults live here so both status-post plays share one ref and URL; callers
+# can override either with status_metric_scale_ref or status_metric_scale_url.
+# A failed fetch or a scale without the marks the status lines need fails the
+# play — a post with wrong marks is worse than no post. Include it in any play
+# that renders templates/status-lines.j2 through a message template.
 - name: Fetch the metric-scale prompt page
+  vars:
+    status_metric_scale_ref_default: v1
+    status_metric_scale_url_default: >-
+      https://raw.githubusercontent.com/jpe-ai-agents/ai-llm-prompts/{{
+      status_metric_scale_ref | default(status_metric_scale_ref_default) }}/auto-ai-agent/slack-reporting/metric-scale.md
   ansible.builtin.uri:
-    url: "{{ status_metric_scale_url }}"
+    url: "{{ status_metric_scale_url | default(status_metric_scale_url_default) }}"
     method: GET
     return_content: true
     status_code: 200
@@ -41,7 +48,7 @@
       - status_metric_scale.no_value | selectattr('label', 'equalto', 'unmeasured') | list | length > 0
       - status_metric_scale.no_value | selectattr('label', 'equalto', 'informational') | list | length > 0
     fail_msg: >-
-      The metric scale at {{ status_metric_scale_url }} needs a non-empty scale
+      The shared metric scale needs a non-empty scale
       list, an example_share_of_target_bands list of the same length, and
       no_value entries labelled "unmeasured" and "informational".
     quiet: true

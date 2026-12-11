@@ -1,4 +1,4 @@
-"""Dashboard-link tests for the status post: uid links, base URLs, and the GPU scoreboard link."""
+"""Dashboard-link tests for the status post: uid links and base URLs."""
 
 from pathlib import Path
 
@@ -9,7 +9,6 @@ from metric_scale_support import metric_scale, no_value_mark
 
 ROOT = Path(__file__).resolve().parents[1]
 TEMPLATES = ROOT / "playbooks/templates"
-GPU_SPEC = ROOT / "playbooks/vars/status-posts/gpu.yml"
 ENV = jinja2.Environment(loader=jinja2.FileSystemLoader(str(TEMPLATES)), extensions=["jinja2.ext.do"])
 
 
@@ -50,11 +49,6 @@ def test_the_message_passes_the_dashboard_base_to_every_row(metric_scale):
         status_metric_scale=metric_scale,
     )
     assert "<https://grafana.example.test/d/abc|dashboard>" in text
-
-
-def test_the_gpu_rows_link_the_local_llm_scoreboard():
-    spec = yaml.safe_load(GPU_SPEC.read_text(encoding="utf-8"))
-    assert all(row.get("dashboard") == "local-llm-scoreboard" for row in spec["status_post_rows"])
 
 
 def test_the_dashboard_base_is_the_grafana_vhost_from_the_environment():

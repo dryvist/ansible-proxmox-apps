@@ -2,8 +2,9 @@
  status_line(row, value, history, scale, dashboard_base=''): one status-post line,
    <mark> <component> <label> <value><unit>[ <sparkline> <arrow>][ <base/d/uid|dashboard>]
  row keys: component, label, unit (optional suffix), green (optional target),
- higher_is_better (default true), decimals (optional), sparkline, dashboard
- (optional Grafana dashboard uid).
+ higher_is_better (default true), bands (optional per-row thresholds, same
+ length as scale), decimals (optional), sparkline, dashboard (optional Grafana
+ dashboard uid).
  value is a number, a numeric string, or none when unmeasured. history is the
  Prometheus query_range values ([time, "value"] pairs) or plain numbers,
  oldest first; the caller's range read sets how many points are drawn.
@@ -12,8 +13,10 @@
  by playbooks/tasks/load-metric-scale.yml): a missing value takes the no_value
  mark labelled "unmeasured", a row without a green target takes the no_value
  mark labelled "informational", and a measured row takes the scale mark for
- the last band in example_share_of_target_bands that its share of the target
- reaches — value / green when higher is better, green / value when lower is
+ the last band in row.bands, or example_share_of_target_bands when row.bands
+ is unset,
+ that its share of the target reaches — value / green when higher is better,
+ green / value when lower is
  better (value 0 is at target), computed from the unrounded value and compared
  division-free as scaled >= band * base, so a share of exactly one hundred
  percent reaches the last band. Everything after the mark is the same for
@@ -50,8 +53,9 @@
 {%- set higher = row.higher_is_better | default(true) -%}
 {%- set scaled = (number * 100) if higher else ((row.green | float) * 100) -%}
 {%- set base = (row.green | float) if higher else number -%}
+{%- set thresholds = row.bands | default(scale.example_share_of_target_bands) -%}
 {%- set band = namespace(index=0) -%}
-{%- for threshold in scale.example_share_of_target_bands -%}
+{%- for threshold in thresholds -%}
 {%- if scaled >= threshold * base -%}
 {%- set band.index = loop.index0 -%}
 {%- endif -%}

@@ -109,3 +109,21 @@ def test_every_share_band_renders_its_own_mark(metric_scale):
         assert line.startswith(metric_scale["scale"][index] + " ")
     for line in lines:
         assert line.split(" ", 1)[0] in marks
+
+
+def test_a_row_uses_its_own_bands_instead_of_example_bands(metric_scale):
+    band_count = len(metric_scale["scale"])
+    row_bands = [100 * index / (band_count - 1) for index in range(band_count)]
+    row = {"component": "lane", "label": "busy:", "green": 100, "bands": row_bands}
+    value = 50
+    row_index = max(
+        index for index, threshold in enumerate(row_bands) if value * 100 >= threshold * 100
+    )
+    example_index = max(
+        index
+        for index, threshold in enumerate(metric_scale["example_share_of_target_bands"])
+        if value * 100 >= threshold * 100
+    )
+
+    assert row_index != example_index
+    assert _line(row, value, scale=metric_scale).startswith(f"{metric_scale['scale'][row_index]} ")

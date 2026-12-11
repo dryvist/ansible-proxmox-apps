@@ -2,14 +2,14 @@
 # Daily status post from a spec file, posted to the chat channel through the
 # alert hub. The post is chosen by the extra var status_post (or STATUS_POST
 # when it is unset) and read from playbooks/vars/status-posts/<post>.yml: a
-# title plus rows of {component, label, query, unit, green,
-# higher_is_better, decimals, sparkline, dashboard}. Each row is one instant
+# title plus rows of {component, label, query, unit, green, higher_is_better,
+# bands, decimals, sparkline, dashboard}. Each row is one instant
 # query against a Prometheus-compatible endpoint; a sparkline row adds one 24 h
 # range read at a 2 h step, 13 points from end to end. Every line renders
 # through the status_line macro in templates/status-lines.j2; a row with a
 # dashboard uid ends with an mrkdwn link to that dashboard under
 # https://grafana.{{ status_post_ingress_domain }}.
-# The marks come from the metric-scale block at status_metric_scale_url.
+# The marks come from the metric-scale block loaded by the shared task.
 #
 # All on localhost, no privilege escalation. The metrics reads are masked,
 # because a metrics endpoint can carry a token in its URL; a failed or empty
@@ -41,10 +41,6 @@
     status_post_channel: "{{ lookup('env', 'STATUS_CHANNEL') }}"
     status_post_ingress_domain: "{{ lookup('env', 'PROXMOX_SUBDOMAIN') }}"
     status_post_dashboard_base: "https://grafana.{{ status_post_ingress_domain }}"
-    status_metric_scale_ref: v1
-    status_metric_scale_url: >-
-      https://raw.githubusercontent.com/jpe-ai-agents/ai-llm-prompts/{{
-      status_metric_scale_ref }}/auto-ai-agent/slack-reporting/metric-scale.md
   tasks:
     - name: Require the post name, the metrics endpoint and the chat channel
       ansible.builtin.assert:
