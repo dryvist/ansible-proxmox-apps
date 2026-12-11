@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.131.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.130.3...v5.131.0) (2026-12-11)
+
+
+### Features
+
+* **grafana:** install mirrored plugins at pinned versions ([#4476](https://github.com/dryvist/ansible-proxmox-apps/issues/4476)) ([0eb5932](https://github.com/dryvist/ansible-proxmox-apps/commit/0eb59324a5a4e53a7c07582e7e87c737e08dbb21))
+
 ## [5.130.3](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.130.2...v5.130.3) (2026-12-11)
 
 
