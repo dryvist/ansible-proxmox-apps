@@ -1,46 +1,73 @@
 ---
-- name: Require the converge OpenBao read/write identity for svc-agent-write
+# Reads every store-generated agent token from its exact tier leaf: svc-agent-write
+# and each registry caller (zammad_agent_tier_logins, defaults/main/03-service-bots.yml).
+- name: Require the converge OpenBao read/write identity for the agent-tier tokens
   ansible.builtin.assert:
     that:
       - zammad_token_openbao_addr | length > 0
       - zammad_token_openbao_token | length > 0
     fail_msg: >-
-      Zammad agent write is enabled but BAO_ADDR/BAO_TOKEN are unavailable
-      for its dedicated credential read.
+      Zammad agent logins are enabled but BAO_ADDR/BAO_TOKEN are unavailable
+      for their dedicated credential reads.
     quiet: true
   no_log: true
 
-- name: Read the svc-agent-write token from its exact tier leaf
+# A caller the store does not generate a token for would get no bot at all.
+- name: Require every registry caller login to carry a store-generated token
+  ansible.builtin.assert:
+    that:
+      - >-
+        agent_callers_app_logins | default([])
+        | selectattr('app', 'equalto', 'zammad') | selectattr('caller')
+        | rejectattr('credential', 'equalto', 'generated') | list | length == 0
+    fail_msg: >-
+      A registry caller's zammad login is not store-generated; this role installs
+      only generated caller tokens.
+    quiet: true
+
+- name: Read each agent token from its exact tier leaf
   ansible.builtin.uri:
-    url: "{{ zammad_token_openbao_addr }}/v1/agent-tier/data/zammad-write"
+    url: "{{ zammad_token_openbao_addr }}/v1/agent-tier/data/{{ zammad_agent_tier_login.tier }}"
     method: GET
     headers:
       X-Vault-Token: "{{ zammad_token_openbao_token }}"
     ca_path: "{{ openbao_ca_path }}"
     status_code: [200, 403, 404]
-  register: zammad_agent_tier_secret_read
+  loop: "{{ zammad_agent_tier_logins }}"
+  loop_control:
+    loop_var: zammad_agent_tier_login
+    label: "{{ zammad_agent_tier_login.tier }}"
+  register: zammad_agent_tier_secret_reads
   changed_when: false
   # Read-only GET: uri is skipped in check mode, which made the assert below
   # report a missing leaf on every check run.
   check_mode: false
   no_log: true
 
-- name: Require the svc-agent-write tier leaf and token field to exist
+- name: Require each agent tier leaf and token field to exist
   ansible.builtin.assert:
     that:
-      - zammad_agent_tier_secret_read.status | default(0) == 200
+      - item.status | default(0) == 200
       - >-
-        (zammad_agent_tier_secret_read.json | default({}, true))
+        (item.json | default({}, true))
         .get('data', {}).get('data', {})
-        .get('zammad_agent_write_api_token', '') | string | length > 0
+        .get(item.zammad_agent_tier_login.secret_field, '') | string | length > 0
     fail_msg: >-
-      OpenBao does not contain the required svc-agent-write token in its
-      dedicated tier leaf.
+      OpenBao does not contain the required {{ item.zammad_agent_tier_login.tier }}
+      token in its dedicated tier leaf.
     quiet: true
+  loop: "{{ zammad_agent_tier_secret_reads.results }}"
+  loop_control:
+    label: "{{ item.zammad_agent_tier_login.tier }}"
   no_log: true
 
-- name: Store the svc-agent-write token for bootstrap and publication
+- name: Store the agent tokens for bootstrap and publication
   ansible.builtin.set_fact:
-    zammad_agent_tier_secret_values:
-      zammad_agent_write_api_token: "{{ zammad_agent_tier_secret_read.json.data.data.zammad_agent_write_api_token }}"
+    zammad_agent_tier_secret_values: >-
+      {{ (zammad_agent_tier_secret_values | default({}, true))
+         | combine({item.zammad_agent_tier_login.secret_field:
+                    item.json.data.data[item.zammad_agent_tier_login.secret_field]}) }}
+  loop: "{{ zammad_agent_tier_secret_reads.results }}"
+  loop_control:
+    label: "{{ item.zammad_agent_tier_login.tier }}"
   no_log: true

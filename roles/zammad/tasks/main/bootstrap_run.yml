@@ -17,24 +17,9 @@
         ZAMMAD_ADMIN_FIRSTNAME: "{{ zammad_admin_firstname }}"
         ZAMMAD_ADMIN_LASTNAME: "{{ zammad_admin_lastname }}"
         ZAMMAD_ADMIN_PASSWORD: "{{ zammad_admin_password }}"
-        ZAMMAD_API_TOKEN: "{{ zammad_hermes_api_token }}"
-        ZAMMAD_AI_API_TOKEN: "{{ zammad_ai_api_token }}"
-        ZAMMAD_HERMES_EMAIL: "{{ zammad_hermes_email }}"
-        ZAMMAD_AI_EMAIL: "{{ zammad_ai_email }}"
-        ZAMMAD_AGENT_WRITE_EMAIL: "{{ zammad_agent_write_email }}"
-        ZAMMAD_AGENT_WRITE_API_TOKEN: "{{ zammad_agent_write_api_token }}"
-        ZAMMAD_AGENT_WRITE_GROUPS: "{{ zammad_agent_write_groups | to_json }}"
-        ZAMMAD_SPLUNK_EMAIL: "{{ zammad_splunk_email }}"
-        ZAMMAD_SPLUNK_API_TOKEN: "{{ zammad_splunk_api_token }}"
-        ZAMMAD_NTFY_EMAIL: "{{ zammad_ntfy_email }}"
-        ZAMMAD_NTFY_API_TOKEN: "{{ zammad_ntfy_api_token }}"
-        ZAMMAD_CRIBL_EMAIL: "{{ zammad_cribl_email }}"
-        ZAMMAD_CRIBL_API_TOKEN: "{{ zammad_cribl_api_token }}"
-        ZAMMAD_TRIAGE_EMAIL: "{{ zammad_triage_email }}"
-        ZAMMAD_TRIAGE_API_TOKEN: "{{ zammad_triage_api_token }}"
-        ZAMMAD_CLERK_EMAIL: "{{ zammad_clerk_email }}"
-        ZAMMAD_CLERK_API_TOKEN: "{{ zammad_clerk_api_token }}"
-        ZAMMAD_CLERK_GROUPS: "{{ zammad_clerk_groups | to_json }}"
+        # Every token-only service bot: user, group access and token row, one
+        # list (defaults/main/03-service-bots.yml). The tokens travel only here.
+        ZAMMAD_SERVICE_BOTS: "{{ zammad_bots | to_json }}"
         ZAMMAD_SMTP_HOST: "{{ zammad_smtp_host }}"
         ZAMMAD_SMTP_PORT: "{{ zammad_smtp_port }}"
         ZAMMAD_NOTIFICATION_SENDER: "{{ zammad_notification_sender }}"
@@ -101,8 +86,9 @@
     - name: Show the token rows the Zammad bootstrap released
       no_log: false
       vars:
-        zammad_bootstrap_release_line: "^ZAMMAD_BOOTSTRAP_RELEASED name=(hermes|ai|splunk|ntfy|cribl|\
-          agent-write|zammad-triage|zammad-clerk) holder=[A-Za-z0-9_.:@-]*$"
+        zammad_bootstrap_release_line: >-
+          ^ZAMMAD_BOOTSTRAP_RELEASED name=({{ zammad_bots | map(attribute='name')
+          | map('regex_escape') | join('|') }}) holder=[A-Za-z0-9_.:@-]*$
       ansible.builtin.debug:
         msg: >-
           {{ (zammad_bootstrap | default({})).stdout_lines | default([])

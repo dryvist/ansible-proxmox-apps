@@ -237,14 +237,22 @@ def test_zammad_agent_token_gate_covers_only_the_agent_tier_publish():
     defaults = _yaml("roles/zammad/defaults/main/02-smtp-signing-health.yml")
     assert defaults["zammad_token_publish_openbao"] is False
     assert defaults["zammad_agent_token_publish_openbao"] == "{{ zammad_token_publish_openbao }}"
-    tasks = _yaml("roles/zammad/tasks/main.yml")
-    gates = {
-        "Publish Zammad MCP connection to OpenBao": "zammad_token_publish_openbao | bool",
-        "Publish svc-splunk Zammad connection to OpenBao": "zammad_token_publish_openbao | bool",
-        "Publish svc-agent-write Zammad connection to OpenBao": "zammad_agent_token_publish_openbao | bool",
+    bots = _yaml("roles/zammad/defaults/main/03-service-bots.yml")
+    static_bots = bots["zammad_service_bots_before_agent_write"] + bots["zammad_service_bots_after_agent_write"]
+    gates = {bot["name"]: bot["publish"]["enabled"] for bot in static_bots if "publish" in bot}
+    assert gates == {
+        "hermes": "{{ zammad_token_publish_openbao }}",
+        "splunk": "{{ zammad_token_publish_openbao }}",
     }
-    for name, when in gates.items():
-        assert _task(tasks, name)["when"] == when
+    overrides = bots["zammad_service_bot_overrides"]
+    assert overrides["write"]["publish_enabled"] == "{{ zammad_agent_token_publish_openbao }}"
+    assert overrides["clerk"]["publish_enabled"] == "{{ zammad_clerk_token_publish_openbao }}"
+    # Each registry caller's leaf is an agent-tier publish too.
+    caller_bots = _yaml("roles/zammad/defaults/main/04-caller-bots.yml")
+    assert "'enabled': zammad_agent_token_publish_openbao" in caller_bots["zammad_caller_bots"]
+    assert _task(_yaml("roles/zammad/tasks/main.yml"), "Publish each Zammad bot connection to OpenBao")["when"] == (
+        "zammad_bot.publish.enabled | bool"
+    )
 
 
 def test_vikunja_token_tasks_run_after_user_creation_and_before_share_reconciles():

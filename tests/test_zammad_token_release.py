@@ -50,18 +50,17 @@ class Token
   def reload; self; end
 end
 User = Struct.new(:id, :email)
-service_users = (1..5).map { |i| User.new(i, "svc#{i}@example.test") }
-agent_write_user = User.new(6, 'agent-write@example.test')
-triage_user = User.new(7, 'triage@example.test')
-clerk_user = User.new(8, 'clerk@example.test')
-api_token, ai_api_token, splunk_api_token, ntfy_api_token, cribl_api_token, agent_write_api_token,
-  triage_api_token, clerk_api_token =
-  %w[hermes ai splunk ntfy cribl agent-write zammad-triage zammad-clerk].map { |n| "fixture-secret-#{n}" }
+names = %w[hermes ai splunk ntfy cribl agent-write zammad-triage zammad-clerk]
+service_bots = names.map do |n|
+  permissions = %w[hermes ai].include?(n) ? %w[ticket.agent knowledge_base.editor] : %w[ticket.agent]
+  { 'name' => n, 'token' => "fixture-secret-#{n}", 'permissions' => permissions }
+end
+bot_users = names.each_with_index.to_h { |n, i| [n, User.new(i + 1, "#{n}@example.test")] }
 agent = { 'permission' => %w[ticket.agent knowledge_base.editor] }
-Token.seed(name: 'hermes', user_id: 1, token: api_token, preferences: agent)
-Token.seed(name: 'ai', user_id: 2, token: agent_write_api_token, preferences: agent)
-Token.seed(name: 'agent-write', user_id: 6, token: ai_api_token, preferences: { 'permission' => %w[ticket.agent] })
-Token.seed(name: 'old triage token', user_id: 1, token: splunk_api_token)
+Token.seed(name: 'hermes', user_id: 1, token: 'fixture-secret-hermes', preferences: agent)
+Token.seed(name: 'ai', user_id: 2, token: 'fixture-secret-agent-write', preferences: agent)
+Token.seed(name: 'agent-write', user_id: 6, token: 'fixture-secret-ai', preferences: { 'permission' => %w[ticket.agent] })
+Token.seed(name: 'old triage token', user_id: 1, token: 'fixture-secret-splunk')
 Token.seed(name: 'cribl', user_id: 5, token: 'fixture-secret-old-cribl', preferences: { 'permission' => %w[ticket.agent] })
 changed = false
 slice = File.read(ARGV[0])
@@ -77,7 +76,7 @@ def _run(tmp_path) -> tuple[subprocess.CompletedProcess, list]:
     if ruby is None:
         pytest.skip("ruby is not available in this environment")
     fragment = FRAGMENT.read_text(encoding="utf-8")
-    (tmp_path / "slice.rb").write_text(fragment[fragment.index("agent_prefs = {") :], encoding="utf-8")
+    (tmp_path / "slice.rb").write_text(fragment[fragment.index("service_tokens = service_bots.map") :], encoding="utf-8")
     (tmp_path / "harness.rb").write_text(HARNESS, encoding="utf-8")
     result = subprocess.run(
         [ruby, str(tmp_path / "harness.rb"), str(tmp_path / "slice.rb"), str(tmp_path / "rows.json")],
@@ -117,11 +116,17 @@ def test_the_release_lines_are_shown_success_or_failure():
     (show,) = block["always"]
     assert show["no_log"] is False
 
+    bots = [{"name": name} for name in ("hermes", "ai", "agent-write", "zammad-duet")]
+
     def shown(lines):
-        return _render(show["ansible.builtin.debug"]["msg"], {**show["vars"], "zammad_bootstrap": {"stdout_lines": lines}})
+        variables = {"zammad_bots": bots, "zammad_bootstrap": {"stdout_lines": lines}}
+        variables["zammad_bootstrap_release_line"] = _render(show["vars"]["zammad_bootstrap_release_line"], variables)
+        return _render(show["ansible.builtin.debug"]["msg"], variables)
 
     good = "ZAMMAD_BOOTSTRAP_RELEASED name=agent-write holder=old_triage_token"
     assert shown([good, "ZAMMAD_BOOTSTRAP_CHANGED"]) == [good]
+    caller = "ZAMMAD_BOOTSTRAP_RELEASED name=zammad-duet holder=old"
+    assert shown([caller]) == [caller]
     assert shown(
         [
             f"{good} fixture-secret-value",
