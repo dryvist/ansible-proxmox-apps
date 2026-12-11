@@ -70,7 +70,15 @@ def test_the_default_board_owner_is_an_operator_share_owner():
         _render(owner, defaults) if isinstance(owner, str) else owner
         for owner in defaults["vikunja_operator_share_owner_usernames"]
     ]
-    assert defaults["vikunja_agent_boards_owner_username"] in owners
+    assert _render(defaults["vikunja_agent_boards_owner_username"], defaults) in owners
+
+
+def test_the_default_board_owner_is_the_catalog_walks_last_owner():
+    defaults = _vikunja_defaults()
+    owners = defaults["vikunja_operator_share_owner_usernames"]
+    assert _render(defaults["vikunja_agent_boards_owner_username"], defaults) == _render(
+        owners[-1], defaults
+    )
 
 
 # --- 2: main.yml gates the block ------------------------------------------------
@@ -153,19 +161,51 @@ def test_the_board_lookup_covers_only_the_owner_s_own_top_level_projects():
     rendered = _render(
         expression,
         {
-            "vikunja_agent_boards_projects_p1": {
-                "json": [
-                    {"id": 1, "title": "workstation", "owner": {"username": "svc-mcp-rw"}, "parent_project_id": 0},
-                    {"id": 2, "title": "workstation", "owner": {"username": "svc-mcp-rw"}, "parent_project_id": 1},
-                    {"id": 3, "title": "workstation", "owner": {"username": "admin"}, "parent_project_id": 0},
-                ],
-                "x_pagination_total_pages": 1,
-            },
-            "vikunja_agent_boards_projects_rest": {},
+            "vikunja_agent_project_catalog": [
+                {"id": 1, "title": "workstation", "owner": {"username": "svc-mcp-rw"}, "parent_project_id": 0},
+                {"id": 2, "title": "workstation", "owner": {"username": "svc-mcp-rw"}, "parent_project_id": 1},
+                {"id": 3, "title": "workstation", "owner": {"username": "admin"}, "parent_project_id": 0},
+            ],
             "vikunja_agent_boards_owner_username": "svc-mcp-rw",
         },
     )
     assert [project["id"] for project in rendered] == [1]
+
+
+# --- 4a: the block consumes the catalog walk --------------------------------------
+
+
+def test_the_block_consumes_the_catalog_walk_instead_of_logging_in_again():
+    assert not _uri_tasks(ROOT / "roles/vikunja/tasks/agent_boards.yml")
+    expression = _fact_task(
+        ROOT / "roles/vikunja/tasks/agent_boards.yml", "vikunja_agent_boards_owner_projects"
+    )["ansible.builtin.set_fact"]["vikunja_agent_boards_owner_projects"]
+    assert "vikunja_agent_project_catalog" in str(expression)
+    for path in BOARD_TASKS:
+        assert "vikunja_agent_boards_login" not in path.read_text(encoding="utf-8"), path
+
+
+def test_the_board_tasks_run_in_the_catalog_owner_session():
+    for path in BOARD_TASKS:
+        for task in _uri_tasks(path):
+            header = task["ansible.builtin.uri"].get("headers", {}).get("Authorization", "")
+            assert "vikunja_catalog_login.json.token" in str(header), task["name"]
+
+
+def test_main_yml_runs_the_catalog_walk_before_the_boards_block():
+    tasks = _tasks_of(ROOT / "roles/vikunja/tasks/main.yml")
+    catalog = next(
+        index
+        for index, task in enumerate(tasks)
+        if task.get("ansible.builtin.include_tasks") == "agent_project_catalog.yml"
+    )
+    boards = next(
+        index
+        for index, task in enumerate(tasks)
+        if task.get("ansible.builtin.include_tasks") == "agent_boards.yml"
+    )
+    assert catalog < boards
+    assert "vikunja_agent_boards" in tasks[catalog]["tags"]
 
 
 def test_the_board_is_resolved_by_exact_title_and_created_when_absent():
@@ -204,8 +244,6 @@ def test_board_writes_only_create_projects_views_and_shares_and_report_change():
             if uri.get("method") not in ("PUT", "POST"):
                 continue
             url = str(uri.get("url", ""))
-            if url.endswith("/login"):
-                continue
             assert task.get("changed_when") is True, task["name"]
             assert url.endswith("/api/v1/projects") or "/views" in url, task["name"]
 
@@ -243,7 +281,7 @@ def test_the_board_share_reuses_the_shared_reconciler_with_the_roster_user():
     share_vars = share["vars"]
     assert share_vars["vikunja_share_grantee_username"] == "{{ vikunja_agent_board.username }}"
     assert share_vars["vikunja_share_permission"] == "{{ vikunja_agent_boards_permission }}"
-    assert share_vars["vikunja_share_login"] == "{{ vikunja_agent_boards_login }}"
+    assert share_vars["vikunja_share_login"] == "{{ vikunja_catalog_login }}"
     assert "username is defined" in _when_text(share)
     assert "password_field" in _when_text(share)
 

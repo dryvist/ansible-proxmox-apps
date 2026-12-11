@@ -127,11 +127,14 @@
 - name: Create app-agent tier and agent role users
   ansible.builtin.include_tasks: agent_users.yml
 
+# The catalog walk also runs under the agent-boards tag: the agent boards
+# block reuses its surviving owner session and project list instead of
+# logging in and listing projects again.
 - name: Build the visible Vikunja project catalog
   ansible.builtin.include_tasks: agent_project_catalog.yml
   when:
     - not ansible_check_mode
-  tags: vikunja_agent_access
+  tags: [vikunja_agent_access, vikunja_agent_boards]
 
 # Keep the role's direct shares aligned with its declared project/right map.
 # This runs after users exist and before MCP token verification uses them.
@@ -174,7 +177,9 @@
 # One top-level board per entry of the role's agent roster, each with a
 # kanban view and an admin share to the agent's own Vikunja user. Deferred
 # behind vikunja_agent_boards_enabled so merging the role changes nothing
-# until the inventory turns it on. The resolved project ids land in
+# until the inventory turns it on. The block consumes the catalog walk's
+# owner session and project list, so it runs after
+# agent_project_catalog.yml. The resolved project ids land in
 # vikunja_agent_board_ids for later roles.
 - name: Ensure every agent in the roster has its own top-level board
   ansible.builtin.include_tasks: agent_boards.yml

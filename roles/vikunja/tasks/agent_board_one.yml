@@ -4,7 +4,8 @@
 # name among the owner's own projects, create it when absent, ensure a kanban
 # view on it, share it with admin right to the agent's own Vikunja user when
 # the roster maps one and its credential resolves, and register its project
-# id in vikunja_agent_board_ids. Every step is additive: an existing project
+# id in vikunja_agent_board_ids. Every step runs in the board owner's
+# catalog session (vikunja_catalog_login) and is additive: an existing project
 # is never renamed, moved or deleted.
 
 - name: "Resolve the board project by title for agent {{ vikunja_agent_board.role }}"
@@ -20,7 +21,7 @@
     url: "http://localhost:{{ vikunja_port }}/api/v1/projects"
     method: PUT
     headers:
-      Authorization: "Bearer {{ vikunja_agent_boards_login.json.token }}"
+      Authorization: "Bearer {{ vikunja_catalog_login.json.token }}"
     body_format: json
     body:
       title: "{{ vikunja_agent_board.role }}"
@@ -49,7 +50,7 @@
       http://localhost:{{ vikunja_port }}/api/v1/projects/{{ vikunja_agent_board_project_id }}/views
     method: GET
     headers:
-      Authorization: "Bearer {{ vikunja_agent_boards_login.json.token }}"
+      Authorization: "Bearer {{ vikunja_catalog_login.json.token }}"
     status_code: [200]
     timeout: "{{ vikunja_api_timeout }}"
   register: vikunja_agent_board_views
@@ -64,7 +65,7 @@
       http://localhost:{{ vikunja_port }}/api/v1/projects/{{ vikunja_agent_board_project_id }}/views
     method: PUT
     headers:
-      Authorization: "Bearer {{ vikunja_agent_boards_login.json.token }}"
+      Authorization: "Bearer {{ vikunja_catalog_login.json.token }}"
     body_format: json
     body:
       title: "{{ vikunja_agent_boards_kanban_title }}"
@@ -88,7 +89,7 @@
     vikunja_share_project:
       id: "{{ vikunja_agent_board_project_id }}"
       title: "{{ vikunja_agent_board.role }}"
-    vikunja_share_login: "{{ vikunja_agent_boards_login }}"
+    vikunja_share_login: "{{ vikunja_catalog_login }}"
     vikunja_share_grantee_username: "{{ vikunja_agent_board.username }}"
     vikunja_share_permission: "{{ vikunja_agent_boards_permission }}"
   when:

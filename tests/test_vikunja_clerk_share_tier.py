@@ -144,7 +144,7 @@ def test_unknown_environment_project_set_fails_with_its_name(monkeypatch):
 def test_enabled_role_reconcile_is_between_user_creation_and_mcp_tokens_and_skips_empty_enablement():
     main = yaml.safe_load((ROOT / "roles/vikunja/tasks/main.yml").read_text(encoding="utf-8"))
     names = [task.get("name") for task in main]
-    users = names.index("Create Vikunja agent role users (idempotent — skipped if already present)")
+    users = names.index("Create app-agent tier and agent role users")
     catalog = names.index("Build the visible Vikunja project catalog")
     shares = names.index("Reconcile Vikunja agent role project shares")
     tokens = names.index("Validate MCP API token scopes and publish when enabled")
@@ -167,7 +167,8 @@ def test_project_catalog_is_built_once_before_both_share_reconcilers():
     access = names.index("Reconcile app-agent Vikunja project access")
 
     assert catalog < shares < access
-    assert main[catalog]["tags"] == main[shares]["tags"] == main[access]["tags"]
+    assert main[shares]["tags"] == main[access]["tags"] == "vikunja_agent_access"
+    assert "vikunja_agent_access" in main[catalog]["tags"]
     assert "not ansible_check_mode" in main[catalog]["when"]
     for name in ("agent_read_access.yml", "agent_role_shares.yml", "agent_tier_reconcile.yml"):
         text = (ROOT / "roles/vikunja/tasks" / name).read_text(encoding="utf-8")

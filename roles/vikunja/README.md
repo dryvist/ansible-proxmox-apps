@@ -51,13 +51,16 @@ so a new agent needs no password variable of its own.
 When `vikunja_agent_boards_enabled` is on, the role ensures one top-level
 project per entry of the agent roster (`vikunja_agent_roles_active`), titled
 with the agent's roster name. A board is looked up by title among the board
-owner's own top-level projects (`vikunja_agent_boards_owner_username`, default
-`svc-mcp-rw`) and created only when absent — an existing project is never
-renamed, moved or deleted. Each board gets a kanban view when it has none, and
-a share with admin right (`vikunja_agent_boards_permission`) to the agent's own
+owner's own top-level projects (`vikunja_agent_boards_owner_username`, by
+default the last entry of `vikunja_operator_share_owner_usernames`) and
+created only when absent — an existing project is never renamed, moved or
+deleted. Each board gets a kanban view when it has none, and a share with
+admin right (`vikunja_agent_boards_permission`) to the agent's own
 Vikunja user when the roster maps one and its credential resolves. The block
-runs under the `vikunja_agent_boards` tag, and the resolved project ids
-accumulate in `vikunja_agent_board_ids` for later roles.
+reuses the project catalog walk's owner session and project list instead of
+logging in and listing again, runs under the `vikunja_agent_boards` tag, and
+the resolved project ids accumulate in `vikunja_agent_board_ids` for later
+roles.
 
 ## OpenHands trigger
 
