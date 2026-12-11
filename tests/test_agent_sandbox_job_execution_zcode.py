@@ -70,7 +70,7 @@ done
 while :; do sleep 0.05; done
 """,
 ])
-def test_zcode_stalled_refresh_diagnostics_fail_after_window(sources, tmp_path, output):
+def test_zcode_refresh_noise_does_not_satisfy_first_response(sources, tmp_path, output):
     path = _zcode_shim(tmp_path, output)
     script = (
         "status=0\n"
@@ -80,11 +80,12 @@ def test_zcode_stalled_refresh_diagnostics_fail_after_window(sources, tmp_path, 
     result = bash(
         script, tmp_path, timeout=8, PATH=f"{path}:{os.environ['PATH']}", AGENT_PROMPT="fixture",
         AGENT_MODEL_CLASS="full", AGENT_ZCODE_REFRESH_STALL_SECONDS_DEFAULT="2",
-        AGENT_ZCODE_REFRESH_STALL_SECONDS_FLASH="2",
+        AGENT_ZCODE_REFRESH_STALL_SECONDS_FLASH="2", AGENT_ZCODE_FIRST_RESPONSE_SECONDS="2",
     )
 
-    assert result.returncode == 75
-    assert "agent-entrypoint: zcode made no workspace or output progress for the stall window; failing the job." in result.stderr
+    assert result.returncode == 76
+    assert "agent-entrypoint: last zcode API status: none seen" in result.stderr
+    assert "agent-entrypoint: zcode gave no first model response within 2s; failing the job." in result.stderr
 
 
 def test_zcode_real_output_resets_refresh_stall_timer(sources, tmp_path):
@@ -106,7 +107,7 @@ exit 0
     result = bash(
         script, tmp_path, timeout=8, PATH=f"{path}:{os.environ['PATH']}", AGENT_PROMPT="fixture",
         AGENT_MODEL_CLASS="full", AGENT_ZCODE_REFRESH_STALL_SECONDS_DEFAULT="2",
-        AGENT_ZCODE_REFRESH_STALL_SECONDS_FLASH="2",
+        AGENT_ZCODE_REFRESH_STALL_SECONDS_FLASH="2", AGENT_ZCODE_FIRST_RESPONSE_SECONDS="2",
     )
 
     assert result.returncode == 0, result.stderr
@@ -153,7 +154,7 @@ exit 0
     result = bash(
         script, tmp_path, timeout=8, PATH=f"{path}:{os.environ['PATH']}", AGENT_PROMPT="fixture",
         AGENT_MODEL_CLASS="full", AGENT_ZCODE_REFRESH_STALL_SECONDS_DEFAULT="2",
-        AGENT_ZCODE_REFRESH_STALL_SECONDS_FLASH="2",
+        AGENT_ZCODE_REFRESH_STALL_SECONDS_FLASH="2", AGENT_ZCODE_FIRST_RESPONSE_SECONDS="2",
     )
 
     assert result.returncode == 0, result.stderr
@@ -178,3 +179,35 @@ def test_zcode_model_class_selects_configured_stall_window(sources, tmp_path, mo
 
     assert result.returncode == 0, result.stderr
     assert f"selected-stall={expected_stall}" in result.stdout
+
+
+def test_zcode_no_first_response_fails_before_stall_window(sources, tmp_path):
+    path = _zcode_shim(tmp_path, "while :; do sleep 0.05; done\n")
+    script = "status=0\n" + _zcode_guard_source(sources) + '\nexit "$status"\n'
+    result = bash(
+        script, tmp_path, timeout=8, PATH=f"{path}:{os.environ['PATH']}", AGENT_PROMPT="fixture",
+        AGENT_MODEL_CLASS="full", AGENT_ZCODE_REFRESH_STALL_SECONDS_DEFAULT="10",
+        AGENT_ZCODE_REFRESH_STALL_SECONDS_FLASH="10", AGENT_ZCODE_FIRST_RESPONSE_SECONDS="2",
+    )
+
+    assert result.returncode == 76
+    assert "agent-entrypoint: last zcode API status: none seen" in result.stderr
+    assert "agent-entrypoint: zcode gave no first model response within 2s; failing the job." in result.stderr
+
+
+def test_zcode_api_error_is_reported_when_progress_stalls(sources, tmp_path):
+    path = _zcode_shim(
+        tmp_path,
+        "printf '%s\\n' 'error: code 1302 rate limit reached'\nwhile :; do sleep 0.05; done\n",
+    )
+    script = "status=0\n" + _zcode_guard_source(sources) + '\nexit "$status"\n'
+    result = bash(
+        script, tmp_path, timeout=8, PATH=f"{path}:{os.environ['PATH']}", AGENT_PROMPT="fixture",
+        AGENT_MODEL_CLASS="full", AGENT_ZCODE_REFRESH_STALL_SECONDS_DEFAULT="2",
+        AGENT_ZCODE_REFRESH_STALL_SECONDS_FLASH="2", AGENT_ZCODE_FIRST_RESPONSE_SECONDS="2",
+    )
+
+    assert result.returncode == 75
+    assert "agent-entrypoint: last zcode API status: error: code 1302 rate limit reached" in result.stderr
+    assert "agent-entrypoint: zcode> error: code 1302 rate limit reached" in result.stderr
+    assert "agent-entrypoint: zcode made no workspace or output progress for the stall window; failing the job." in result.stderr
