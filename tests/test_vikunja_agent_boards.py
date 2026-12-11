@@ -1,0 +1,282 @@
+# Run from the repository root with: python3 -m pytest tests --ignore=tests/e2e -v
+"""Static contract for the per-agent Vikunja boards."""
+
+from pathlib import Path
+
+from app_agent_helpers import ROOT, _render, _task_tree, _vikunja_defaults, _yaml
+
+BOARD_TASKS = [
+    ROOT / "roles/vikunja/tasks/agent_boards.yml",
+    ROOT / "roles/vikunja/tasks/agent_board_one.yml",
+]
+
+
+def _uri_tasks(path):
+    return [t for t in _task_tree(_yaml(str(path))) if "ansible.builtin.uri" in t]
+
+
+def _when_text(task):
+    when = task.get("when", "")
+    if isinstance(when, list):
+        return " ".join(str(clause) for clause in when)
+    return str(when)
+
+
+def _tasks_of(path):
+    return list(_task_tree(_yaml(str(path))))
+
+
+def _fact_task(path, fact_name):
+    return next(
+        task
+        for task in _tasks_of(path)
+        if isinstance(task.get("ansible.builtin.set_fact"), dict)
+        and fact_name in task["ansible.builtin.set_fact"]
+    )
+
+
+def _login(agent, caller):
+    return {
+        "app": "vikunja",
+        "agent": agent,
+        "caller": caller,
+        "tier": f"vikunja-{agent}",
+        "credential": "password",
+        "login_path": f"vikunja-{agent}-login",
+        "secret_field": f"vikunja_agent_{agent}_password",
+        "token_field": f"VIKUNJA_AGENT_{agent.upper()}_TOKEN",
+    }
+
+
+# --- 1: the gate ---------------------------------------------------------------
+
+
+def test_agent_boards_are_off_by_default():
+    defaults = _vikunja_defaults()
+    assert defaults["vikunja_agent_boards_enabled"] is False
+
+
+def test_the_board_share_right_is_admin():
+    assert _vikunja_defaults()["vikunja_agent_boards_permission"] == 2
+
+
+def test_the_kanban_view_title_is_the_upstream_default_view_title():
+    assert _vikunja_defaults()["vikunja_agent_boards_kanban_title"] == "Kanban"
+
+
+def test_the_default_board_owner_is_an_operator_share_owner():
+    defaults = _vikunja_defaults()
+    owners = [
+        _render(owner, defaults) if isinstance(owner, str) else owner
+        for owner in defaults["vikunja_operator_share_owner_usernames"]
+    ]
+    assert defaults["vikunja_agent_boards_owner_username"] in owners
+
+
+# --- 2: main.yml gates the block ------------------------------------------------
+
+
+def test_main_yml_gates_the_block_on_the_flag_and_check_mode():
+    includes = [
+        task
+        for task in _tasks_of(ROOT / "roles/vikunja/tasks/main.yml")
+        if task.get("ansible.builtin.include_tasks") == "agent_boards.yml"
+    ]
+    assert len(includes) == 1
+    assert isinstance(includes[0]["when"], list)
+    assert any("vikunja_agent_boards_enabled" in str(clause) for clause in includes[0]["when"])
+    assert any("not ansible_check_mode" in str(clause) for clause in includes[0]["when"])
+    assert includes[0].get("no_log") is True
+
+
+def test_main_yml_notes_the_check_mode_skip():
+    notes = [
+        task
+        for task in _tasks_of(ROOT / "roles/vikunja/tasks/main.yml")
+        if task.get("ansible.builtin.debug")
+        and "Agent board provisioning" in str(task["ansible.builtin.debug"].get("msg", ""))
+    ]
+    assert len(notes) == 1
+    assert isinstance(notes[0]["when"], list)
+    assert any("ansible_check_mode" in str(clause) for clause in notes[0]["when"])
+    assert any("vikunja_agent_boards_enabled" in str(clause) for clause in notes[0]["when"])
+
+
+# --- 3: the loop list renders from a fixture roster -------------------------------
+
+
+def test_the_board_loop_iterates_the_active_roster():
+    loop = next(
+        task
+        for task in _tasks_of(ROOT / "roles/vikunja/tasks/agent_boards.yml")
+        if task.get("ansible.builtin.include_tasks") == "agent_board_one.yml"
+    )
+    assert loop["loop"] == "{{ vikunja_agent_roles_active }}"
+
+
+def test_the_loop_list_renders_from_a_fixture_roster():
+    defaults = _vikunja_defaults()
+    enabled = defaults | {"vikunja_agent_roles_enabled": ["workstation", "nightly"]}
+    logins = [
+        _login("nightly", False),
+        _login("scout", True),
+        {"app": "zammad", "agent": "scout", "caller": True},
+    ]
+    roster = _render(
+        defaults["vikunja_agent_roles_active"],
+        enabled | {"agent_callers_app_logins": logins},
+    )
+    assert [row["role"] for row in roster] == ["workstation", "nightly", "scout"]
+    assert all(row["username"] == "svc-agent-" + row["role"] for row in roster)
+
+
+# --- 4: the block is self-sufficient and additive ---------------------------------
+
+
+def test_the_block_builds_the_owner_credential_map_and_requires_it():
+    tasks = _tasks_of(ROOT / "roles/vikunja/tasks/agent_boards.yml")
+    assert any(
+        task.get("ansible.builtin.include_tasks") == "project_share_owner_password_map.yml"
+        for task in tasks
+    )
+    assert any(
+        isinstance(task.get("ansible.builtin.assert"), dict)
+        and "vikunja_project_share_owner_password_map" in str(task["ansible.builtin.assert"])
+        for task in tasks
+    )
+
+
+def test_the_board_lookup_covers_only_the_owner_s_own_top_level_projects():
+    expression = _fact_task(
+        ROOT / "roles/vikunja/tasks/agent_boards.yml", "vikunja_agent_boards_owner_projects"
+    )["ansible.builtin.set_fact"]["vikunja_agent_boards_owner_projects"]
+    rendered = _render(
+        expression,
+        {
+            "vikunja_agent_boards_projects_p1": {
+                "json": [
+                    {"id": 1, "title": "workstation", "owner": {"username": "svc-mcp-rw"}, "parent_project_id": 0},
+                    {"id": 2, "title": "workstation", "owner": {"username": "svc-mcp-rw"}, "parent_project_id": 1},
+                    {"id": 3, "title": "workstation", "owner": {"username": "admin"}, "parent_project_id": 0},
+                ],
+                "x_pagination_total_pages": 1,
+            },
+            "vikunja_agent_boards_projects_rest": {},
+            "vikunja_agent_boards_owner_username": "svc-mcp-rw",
+        },
+    )
+    assert [project["id"] for project in rendered] == [1]
+
+
+def test_the_board_is_resolved_by_exact_title_and_created_when_absent():
+    tasks = _tasks_of(ROOT / "roles/vikunja/tasks/agent_board_one.yml")
+    expression = _fact_task(
+        ROOT / "roles/vikunja/tasks/agent_board_one.yml", "vikunja_agent_board_project"
+    )["ansible.builtin.set_fact"]["vikunja_agent_board_project"]
+    rendered = _render(
+        expression,
+        {
+            "vikunja_agent_boards_owner_projects": [
+                {"id": 1, "title": "workstation"},
+                {"id": 2, "title": "nightly"},
+            ],
+            "vikunja_agent_board": {"role": "nightly"},
+        },
+    )
+    assert rendered == {"id": 2, "title": "nightly"}
+    create = next(task for task in tasks if task.get("register") == "vikunja_agent_board_created")
+    assert create["when"] == "vikunja_agent_board_project | length == 0"
+    body = create["ansible.builtin.uri"]["body"]
+    assert body == {"title": "{{ vikunja_agent_board.role }}"}
+
+
+def test_no_board_task_deletes_a_project():
+    for path in BOARD_TASKS:
+        assert "state: absent" not in path.read_text(encoding="utf-8"), path
+        for task in _uri_tasks(path):
+            assert task["ansible.builtin.uri"].get("method") != "DELETE", task["name"]
+
+
+def test_board_writes_only_create_projects_views_and_shares_and_report_change():
+    for path in BOARD_TASKS:
+        for task in _uri_tasks(path):
+            uri = task["ansible.builtin.uri"]
+            if uri.get("method") not in ("PUT", "POST"):
+                continue
+            url = str(uri.get("url", ""))
+            if url.endswith("/login"):
+                continue
+            assert task.get("changed_when") is True, task["name"]
+            assert url.endswith("/api/v1/projects") or "/views" in url, task["name"]
+
+
+def test_the_kanban_view_is_created_only_when_the_live_read_shows_none():
+    tasks = _tasks_of(ROOT / "roles/vikunja/tasks/agent_board_one.yml")
+    read = next(
+        task
+        for task in tasks
+        if task.get("ansible.builtin.uri", {}).get("method") == "GET"
+        and "/views" in str(task["ansible.builtin.uri"].get("url", ""))
+    )
+    create = next(
+        task
+        for task in tasks
+        if task.get("ansible.builtin.uri", {}).get("method") == "PUT"
+        and "/views" in str(task["ansible.builtin.uri"].get("url", ""))
+    )
+    assert read["register"] == "vikunja_agent_board_views"
+    assert read.get("check_mode") is False
+    body = create["ansible.builtin.uri"]["body"]
+    assert body["view_kind"] == "kanban"
+    assert body["title"] == "{{ vikunja_agent_boards_kanban_title }}"
+    assert "vikunja_agent_board_views.json" in str(create["when"])
+
+
+# --- 5: the share -----------------------------------------------------------------
+
+
+def test_the_board_share_reuses_the_shared_reconciler_with_the_roster_user():
+    tasks = _tasks_of(ROOT / "roles/vikunja/tasks/agent_board_one.yml")
+    share = next(
+        task for task in tasks if task.get("ansible.builtin.include_tasks") == "operator_access_project.yml"
+    )
+    share_vars = share["vars"]
+    assert share_vars["vikunja_share_grantee_username"] == "{{ vikunja_agent_board.username }}"
+    assert share_vars["vikunja_share_permission"] == "{{ vikunja_agent_boards_permission }}"
+    assert share_vars["vikunja_share_login"] == "{{ vikunja_agent_boards_login }}"
+    assert "username is defined" in _when_text(share)
+    assert "password_field" in _when_text(share)
+
+
+# --- 6: the board id map -----------------------------------------------------------
+
+
+def test_the_board_project_id_prefers_the_created_project():
+    expression = _fact_task(
+        ROOT / "roles/vikunja/tasks/agent_board_one.yml", "vikunja_agent_board_project_id"
+    )["ansible.builtin.set_fact"]["vikunja_agent_board_project_id"]
+    created = _render(
+        expression,
+        {"vikunja_agent_board_created": {"json": {"id": 5}}, "vikunja_agent_board_project": {}},
+    )
+    existing = _render(
+        expression,
+        {"vikunja_agent_board_created": {"skipped": True}, "vikunja_agent_board_project": {"id": 7}},
+    )
+    assert created == 5
+    assert existing == 7
+
+
+def test_the_board_id_map_accumulates_the_resolved_ids():
+    expression = _fact_task(
+        ROOT / "roles/vikunja/tasks/agent_board_one.yml", "vikunja_agent_board_ids"
+    )["ansible.builtin.set_fact"]["vikunja_agent_board_ids"]
+    rendered = _render(
+        expression,
+        {
+            "vikunja_agent_board_ids": {"nightly": 11},
+            "vikunja_agent_board": {"role": "scout"},
+            "vikunja_agent_board_project_id": 12,
+        },
+    )
+    assert rendered == {"nightly": 11, "scout": 12}

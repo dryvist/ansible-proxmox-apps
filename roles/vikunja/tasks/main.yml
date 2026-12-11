@@ -211,6 +211,30 @@
     - not ansible_check_mode
   tags: vikunja_agent_access
 
+# One top-level board per entry of the role's agent roster, each with a
+# kanban view and an admin share to the agent's own Vikunja user. Deferred
+# behind vikunja_agent_boards_enabled so merging the role changes nothing
+# until the inventory turns it on. The resolved project ids land in
+# vikunja_agent_board_ids for later roles.
+- name: Ensure every agent in the roster has its own top-level board
+  ansible.builtin.include_tasks: agent_boards.yml
+  when:
+    - vikunja_agent_boards_enabled | bool
+    - not ansible_check_mode
+  tags: vikunja_agent_boards
+  no_log: true
+
+- name: Note agent board provisioning is not evaluated in check mode
+  ansible.builtin.debug:
+    msg: >-
+      Agent board provisioning is skipped in check mode (ansible.builtin.uri
+      does not support it). Run without --check to reconcile the agent boards.
+  when:
+    - vikunja_agent_boards_enabled | bool
+    - ansible_check_mode
+  tags: vikunja_agent_boards
+  no_log: true
+
 - name: Create the Vikunja operator user (idempotent — skipped if already present)
   ansible.builtin.command:
     argv:

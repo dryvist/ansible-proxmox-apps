@@ -1,0 +1,104 @@
+---
+# One top-level project (board) per entry of the role's agent roster
+# (vikunja_agent_roles_active): the board is titled with the agent's roster
+# name, looked up among the owner's own top-level projects by title and
+# created only when absent — an existing project is never renamed, moved or
+# deleted. Each board gets a kanban view when it has none, and a share with
+# admin right to the agent's own Vikunja user when the roster maps one and
+# its credential resolves. The resolved project ids accumulate in
+# vikunja_agent_board_ids for later roles.
+#
+# One owner session serves the whole block: the per-board include runs under
+# it, so no board logs in again.
+
+- name: Build the owner credential map for the agent boards
+  ansible.builtin.include_tasks: project_share_owner_password_map.yml
+  no_log: true
+
+- name: Require the agent board owner to hold a resolvable credential
+  ansible.builtin.assert:
+    that:
+      - >-
+        vikunja_project_share_owner_password_map.get(vikunja_agent_boards_owner_username, '')
+        | default('', true) | length > 0
+    fail_msg: >-
+      Agent board owner {{ vikunja_agent_boards_owner_username }} has no
+      credential in the project-share owner map, so its boards cannot be
+      created. Set vikunja_agent_boards_owner_username to an account whose
+      credential the role resolves (an entry of
+      vikunja_operator_share_owner_usernames), then rerun.
+    quiet: true
+  no_log: true
+
+- name: "Log in to Vikunja as the agent board owner {{ vikunja_agent_boards_owner_username }}"
+  ansible.builtin.uri:
+    url: "http://localhost:{{ vikunja_port }}/api/v1/login"
+    method: POST
+    body_format: json
+    body:
+      username: "{{ vikunja_agent_boards_owner_username }}"
+      password: >-
+        {{ vikunja_project_share_owner_password_map.get(vikunja_agent_boards_owner_username, '') }}
+    status_code: [200]
+    timeout: "{{ vikunja_api_timeout }}"
+  register: vikunja_agent_boards_login
+  # The tracker limits sign-ins per minute: wait for the window to pass.
+  retries: "{{ vikunja_login_retries }}"
+  delay: "{{ vikunja_login_retry_delay }}"
+  until: vikunja_agent_boards_login.status | default(0) != 429
+  check_mode: false
+  no_log: true
+
+# Page 1 also carries the pagination headers, so the remaining page count is
+# read from the response rather than assumed.
+- name: "Read the first page of projects visible to {{ vikunja_agent_boards_owner_username }}"
+  ansible.builtin.uri:
+    url: "http://localhost:{{ vikunja_port }}/api/v1/projects?page=1"
+    method: GET
+    headers:
+      Authorization: "Bearer {{ vikunja_agent_boards_login.json.token }}"
+    status_code: [200]
+    timeout: "{{ vikunja_api_timeout }}"
+  register: vikunja_agent_boards_projects_p1
+  changed_when: false
+  check_mode: false
+  no_log: true
+
+- name: "Read the remaining pages of projects visible to {{ vikunja_agent_boards_owner_username }}"
+  ansible.builtin.uri:
+    url: "http://localhost:{{ vikunja_port }}/api/v1/projects?page={{ item }}"
+    method: GET
+    headers:
+      Authorization: "Bearer {{ vikunja_agent_boards_login.json.token }}"
+    status_code: [200]
+    timeout: "{{ vikunja_api_timeout }}"
+  loop: >-
+    {{ range(2, (vikunja_agent_boards_projects_p1.x_pagination_total_pages
+                 | default(1, true) | int) + 1) | list }}
+  register: vikunja_agent_boards_projects_rest
+  changed_when: false
+  check_mode: false
+  no_log: true
+
+# Only the owner's OWN top-level projects are board candidates: a same-titled
+# project owned by another account or nested under a parent is not one, so a
+# new top-level project is created instead of adopting it.
+- name: Select the agent board owner's own top-level projects
+  ansible.builtin.set_fact:
+    vikunja_agent_boards_owner_projects: >-
+      {{ ((vikunja_agent_boards_projects_p1.json | default([], true))
+          + (vikunja_agent_boards_projects_rest.results | default([], true)
+             | map(attribute='json') | select('iterable') | list | flatten))
+         | selectattr('owner', 'defined')
+         | selectattr('owner.username', 'equalto', vikunja_agent_boards_owner_username)
+         | selectattr('parent_project_id', 'in', [0, none])
+         | list }}
+  no_log: true
+
+- name: Ensure each roster agent's board, kanban view and share
+  ansible.builtin.include_tasks: agent_board_one.yml
+  loop: "{{ vikunja_agent_roles_active }}"
+  loop_control:
+    loop_var: vikunja_agent_board
+    label: "{{ vikunja_agent_board.role }}"
+  no_log: true
