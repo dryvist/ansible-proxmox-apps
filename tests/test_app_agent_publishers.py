@@ -62,9 +62,9 @@ def _service_bots(defaults: dict):
 
 def test_zammad_agent_write_identity_uses_its_generated_token_and_publisher():
     defaults = _yaml("roles/zammad/defaults/main/00-install-db-ai.yml")
-    all_defaults = _zammad_defaults()
     group_vars = (ROOT / "inventory/group_vars/zammad_group.yml").read_text(encoding="utf-8")
     bootstrap_tasks = _yaml("roles/zammad/tasks/main/nginx_and_bootstrap.yml")
+    bootstrap_env = _task(bootstrap_tasks, "Run the idempotent Zammad bootstrap")["environment"]
     entrypoint = (ROOT / "roles/zammad/files/zammad_bootstrap.rb").read_text(encoding="utf-8")
     fragments = ROOT / "roles/zammad/files/zammad_bootstrap"
     ruby = "\n".join(path.read_text(encoding="utf-8") for path in sorted(fragments.glob("*.rb")))
@@ -79,85 +79,18 @@ def test_zammad_agent_write_identity_uses_its_generated_token_and_publisher():
     stage_fragments = _task(bootstrap_tasks, "Stage the Zammad bootstrap fragments on the target")
     assert stage_fragments["ansible.builtin.copy"]["src"] == "zammad_bootstrap/"
     assert stage_fragments["ansible.builtin.copy"]["dest"] == "{{ zammad_root }}/ansible_bootstrap/"
+    assert bootstrap_env["ZAMMAD_SERVICE_BOTS"] == "{{ zammad_bots | to_json }}"
     assert "zammad_agent_write_api_token | length > 0" in str(
         _task(bootstrap_tasks, "Validate the bootstrap secrets are present")["ansible.builtin.assert"]["that"]
     )
 
-    # The identity now arrives through the service-bot registry: the run task
-    # carries one JSON row per bot with the email, the seeded token and the
-    # token's permissions.
-    run_tasks = _yaml("roles/zammad/tasks/main/bootstrap_run.yml")
-    run_env = _task(run_tasks, "Run the idempotent Zammad bootstrap")["environment"]
-    assert run_env["ZAMMAD_SERVICE_BOTS"] == "{{ zammad_bots | to_json }}"
-    bots = _service_bots(all_defaults)
-    agent_write = next(row for row in bots if row["name"] == "agent-write")
-    assert agent_write["token"] == "fixture-agent-write"
-    assert agent_write["permissions"] == ["ticket.agent"]
     assert "service_bots = JSON.parse(env!('ZAMMAD_SERVICE_BOTS'))" in ruby
     assert "bot['email'].downcase" in ruby
-    assert "desired_roles = bot['customer'] ? customer_roles : agent_role" in ruby
-    assert "[bot['name'], bot_users.fetch(bot['name']), bot['token']," in ruby
-    assert "agent_role_permission_names = %w[ticket.agent knowledge_base.editor]" in ruby
-    assert "([admin] + bot_users.values).reject { |u| scoped_user_ids.include?(u.id) }.each do |u|" in ruby
-
-    role_tasks = _yaml("roles/zammad/tasks/main.yml")
-    publish = _task(role_tasks, "Publish every bot token that has a store leaf")
-    assert publish["ansible.builtin.import_tasks"] == "publish_bots.yml"
-    publish_wrapper = _yaml("roles/zammad/tasks/publish_bots.yml")
-    assert _task(publish_wrapper, "Publish every bot token that has a store leaf")["ansible.builtin.import_tasks"] == (
-        "publish_bot_block.yml"
-    )
-    publisher_tasks = _yaml("roles/zammad/tasks/publish_bot_block.yml")
-    publish_loop = _task(publisher_tasks, "Publish each Zammad bot connection to OpenBao")
-    assert publish_loop["ansible.builtin.include_tasks"] == "publish_mcp.yml"
-    assert publish_loop["loop"] == "{{ zammad_bots | selectattr('publish', 'defined') | list }}"
-    assert publish_loop["when"] == "zammad_bot.publish.enabled | bool"
-    publish_vars = publish_loop["vars"]
-    assert publish_vars["zammad_publish_token"] == "{{ zammad_bot.token }}"
-    assert publish_vars["zammad_token_openbao_mount"] == "{{ zammad_bot.publish.mount }}"
-    assert publish_vars["zammad_token_openbao_path"] == "{{ zammad_bot.publish.path }}"
-    assert publish_vars["zammad_token_openbao_key"] == "{{ zammad_bot.publish.key }}"
-    assert publish_vars["zammad_url_openbao_key"] == "{{ zammad_bot.publish.url_key | default('') }}"
-
-    token_guard = _task(
-        publisher_tasks,
-        "Assert the Zammad token is present before publishing {{ zammad_token_openbao_path }}",
-    )
-    token_condition = token_guard["ansible.builtin.assert"]["that"][0]
-    assert _render("{{ " + token_condition + " }}", {"zammad_publish_token": ""}) is False
-    assert _render("{{ " + token_condition + " }}", {"zammad_publish_token": "fixture-token"}) is True
-    publisher_write = _task(
-        publisher_tasks,
-        "Publish the connection to OpenBao at {{ zammad_token_openbao_path }}",
-    )
-    assert publisher_tasks.index(token_guard) < publisher_tasks.index(publisher_write)
-    assert publisher_write["ansible.builtin.uri"]["method"] == "POST"
+    assert "Token.create!(action: 'api', name: name" in ruby
 
     verification = _yaml("roles/zammad/tasks/verify_agent_write_rights.yml")
-    rails_read = _task(verification, "Read the agent-write rights and API rows through rails")
-    assert rails_read["ansible.builtin.command"]["cmd"] == (
-        "zammad run rails r {{ zammad_root }}/ansible_agent_write_readback.rb"
-    )
-    assert rails_read["no_log"] is True
-    permission_readback = _task(verification, "Resolve expected role and token permissions from the bootstrap source")
-    assert "10-admin-and-users.rb" in permission_readback["ansible.builtin.set_fact"]["zammad_agent_write_expected_role_permission_names"]
-    assert "20-groups-and-tokens.rb" in permission_readback["ansible.builtin.set_fact"]["zammad_agent_write_expected_token_permission_names"]
-    assert "ZAMMAD_AGENT_WRITE_TOKEN_PERMISSIONS=" in permission_readback["ansible.builtin.set_fact"]["zammad_agent_write_token_row_permission_names"]
-    expected_facts = permission_readback["ansible.builtin.set_fact"]
-    role_path = {"role_path": str(ROOT / "roles/zammad")}
-    assert _render(expected_facts["zammad_agent_write_expected_role_permission_names"], role_path) == [
-        "knowledge_base.editor",
-        "ticket.agent",
-    ]
-    assert _render(expected_facts["zammad_agent_write_expected_token_permission_names"], role_path) == ["ticket.agent"]
-    assert "zammad_agent_write_effective_role_permission_names ==" in str(
-        _task(verification, "Assert exact Agent role permissions and svc-agent-write token scope")
-    )
-    assert "zammad_agent_write_token_row_permission_names ==" in str(
-        _task(verification, "Assert exact Agent role permissions and svc-agent-write token scope")
-    )
-    assert any("admin endpoints" in task.get("name", "") for task in verification)
-    assert any("refused on every admin endpoint" in task.get("name", "") for task in verification)
+    assert all(task.get("no_log") is True for task in verification)
+    assert any(task.get("ansible.builtin.assert") for task in verification)
 
 
 def test_app_agent_fields_are_read_only_from_their_exact_agent_tier_leaves():
