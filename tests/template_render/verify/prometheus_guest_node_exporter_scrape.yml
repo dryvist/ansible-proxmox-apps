@@ -1,0 +1,116 @@
+---
+# The guest_node_exporter scrape job's static_configs, defined in
+# inventory/group_vars/prometheus_group/20-guest-exporters.yml. Renders the REAL
+# prometheus.yml.j2 template against the REAL role defaults and the REAL
+# group_vars files (vars_files), so the expression under test is the one that
+# ships.
+#   1. A guest in the loader-composed managed_linux_guests group — the set the
+#      node_exporter baseline play installs the exporter on — renders one
+#      static_config carrying its published address, node_exporter port and
+#      inventory labels.
+#   2. A guest named in the published inventory but absent from that group —
+#      a container the cluster reports as not running, an OCI-image application
+#      container, a VM published as stopped — renders no target.
+#
+# tofu_data is set as a FACT for the same reason as prometheus_cadvisor_scrape.yml
+# (the group_vars expressions read hostvars['localhost']['tofu_data']), so this
+# play belongs in the same trailing, fact-publishing block of verify_templates.yml.
+- name: Verify the guest node_exporter scrape targets follow the exporter group
+  hosts: localhost
+  connection: local
+  gather_facts: false
+
+  vars:
+    ansible_become: false
+    ingress_domain: test.example
+    _pst_tpl: "{{ playbook_dir }}/../../../roles/prometheus_stack/templates/prometheus.yml.j2"
+    _fixture_tofu_data:
+      domain: test.example
+      constants:
+        service_ports:
+          prometheus_web: 9090
+          victoriametrics: 18428
+          blackbox_exporter: 9115
+          node_exporter: 9100
+          llm_router_api: 4321
+          llm_fast_api: 10434
+          smokeping_prober: 9374
+          gatus_web: 8080
+          agentgateway_metrics: 15020
+        memory_ports:
+          hindsight_api: 8888
+          hindsight_cp: 9999
+      nodes: {}
+      containers:
+        grafana:
+          hostname: metrics-store
+        exporter-under-test:
+          ip: exporter-under-test.test.example
+          node: node-alpha
+        drift-under-test:
+          ip: drift-under-test.test.example
+          node: node-alpha
+      vms: {}
+
+  vars_files:
+    - "{{ playbook_dir }}/../../../roles/prometheus_stack/defaults/main/00-core.yml"
+    - "{{ playbook_dir }}/../../../roles/prometheus_stack/defaults/main/10-json-exporter.yml"
+    - "{{ playbook_dir }}/../../../roles/prometheus_stack/defaults/main/11-sql-exporter.yml"
+    - "{{ playbook_dir }}/../../../inventory/group_vars/prometheus_group/00-remote-write.yml"
+    - "{{ playbook_dir }}/../../../inventory/group_vars/prometheus_group/10-pve-exporters.yml"
+    - "{{ playbook_dir }}/../../../inventory/group_vars/prometheus_group/15-github-actions-exporter.yml"
+    - "{{ playbook_dir }}/../../../inventory/group_vars/prometheus_group/20-guest-exporters.yml"
+    - "{{ playbook_dir }}/../../../inventory/group_vars/prometheus_group/30-tagged-exporters.yml"
+    - "{{ playbook_dir }}/../../../inventory/group_vars/prometheus_group/40-gpu-exporters.yml"
+    - "{{ playbook_dir }}/../../../inventory/group_vars/prometheus_group/50-macmon-exporters.yml"
+    - "{{ playbook_dir }}/../../../inventory/group_vars/prometheus_group/60-scrape-configs.yml"
+
+  tasks:
+    - name: Publish the fixture inventory as a fact
+      ansible.builtin.set_fact:
+        tofu_data: "{{ _fixture_tofu_data }}"
+        wan_hop_discovery_isp_hops: []
+
+    - name: Put the converged guest in the exporter group
+      # The loader puts every loaded Linux guest in managed_linux_guests, the
+      # group the node_exporter baseline play installs the exporter through.
+      ansible.builtin.add_host:
+        name: exporter-under-test
+        groups: managed_linux_guests
+
+    - name: Add the drift guest to the inventory without the exporter group
+      # A guest named in the published inventory that the loader leaves out of
+      # managed_linux_guests runs no node_exporter.
+      ansible.builtin.add_host:
+        name: drift-under-test
+
+    - name: Render prometheus.yml
+      ansible.builtin.set_fact:
+        _rendered: "{{ lookup('template', _pst_tpl) | from_yaml }}"
+
+    - name: Isolate the guest node_exporter job
+      ansible.builtin.set_fact:
+        _jobs: >-
+          {{ _rendered.scrape_configs
+             | selectattr('job_name', 'equalto', 'guest_node_exporter')
+             | list }}
+
+    - name: Assert only the exporter-group guest renders a target
+      ansible.builtin.assert:
+        quiet: true
+        that:
+          - _jobs | length == 1
+          - _jobs[0].static_configs | length == 1
+          - _jobs[0].static_configs[0].targets == ['exporter-under-test.test.example:9100']
+          - _jobs[0].static_configs[0].labels.guest == 'exporter-under-test'
+          - _jobs[0].static_configs[0].labels.pve_node == 'node-alpha'
+          - >-
+            _jobs[0].static_configs
+            | selectattr('labels.guest', 'equalto', 'drift-under-test')
+            | list | length == 0
+        fail_msg: >-
+          The guest_node_exporter job must target only the guest in
+          managed_linux_guests, carrying its published address and inventory
+          labels. Rendered: {{ _jobs }}
+        success_msg: >-
+          Only the exporter-group guest renders a guest_node_exporter target.
