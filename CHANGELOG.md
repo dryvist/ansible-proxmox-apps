@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.130.3](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.130.2...v5.130.3) (2026-12-11)
+
+
+### Bug Fixes
+
+* **grafana_stack:** group alerts by rule and folder ([#4477](https://github.com/dryvist/ansible-proxmox-apps/issues/4477)) ([7270018](https://github.com/dryvist/ansible-proxmox-apps/commit/72700182a73b9a6928ba4e445568d772788f9365))
+
 ## [5.130.2](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.130.1...v5.130.2) (2026-12-11)
 
 
