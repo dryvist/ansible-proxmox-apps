@@ -33,11 +33,15 @@ def _resolve_imports(tasks, relative_path: str, depth: int):
     return tasks
 
 
-def _vikunja_defaults():
+def defaults_of(role: str) -> dict:
     merged = {}
-    for path in sorted((ROOT / "roles/vikunja/defaults/main").glob("*.yml")):
+    for path in sorted((ROOT / "roles" / role / "defaults" / "main").glob("*.yml")):
         merged.update(yaml.safe_load(path.read_text(encoding="utf-8")) or {})
     return merged
+
+
+def _vikunja_defaults():
+    return defaults_of("vikunja")
 
 
 def _render(value, variables: dict):
