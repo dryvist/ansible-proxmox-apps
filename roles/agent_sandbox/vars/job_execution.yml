@@ -142,6 +142,7 @@ agent_sandbox_job_source_changes:
                 zcode_recent_lines=("${zcode_recent_lines[@]:1}")
                 zcode_recent_line_count=20
               fi
+              zcode_line_is_api_status=false
               if [[ "${lower_line}" =~ http.*[[:space:]/:]([45][0-9]{2})([^[:digit:]]|$) ]] \
                 || [[ "${lower_line}" == *1302* ]] \
                 || [[ "${lower_line}" == *"rate limit"* ]] \
@@ -149,6 +150,7 @@ agent_sandbox_job_source_changes:
                 || [[ "${lower_line}" == *quota* ]] \
                 || { [[ "${lower_line}" == *error* ]] && [[ "${lower_line}" == *code* ]]; }; then
                 last_zcode_api_status="${line}"
+                zcode_line_is_api_status=true
               fi
             }
             report_zcode_failure_diagnostics() {
@@ -233,8 +235,10 @@ agent_sandbox_job_source_changes:
                 case "${line}" in
                   *"ZCode Built-in missing"*|*"ZCode Built-in skipped (not-due)"*) ;;
                   *)
-                    reset_stall_clock
-                    line_is_progress=true
+                    if [ "${first_progress}" = true ] || [ "${zcode_line_is_api_status}" = false ]; then
+                      reset_stall_clock
+                      line_is_progress=true
+                    fi
                     ;;
                 esac
               fi
