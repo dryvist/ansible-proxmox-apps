@@ -39,6 +39,9 @@
         cribl-stream-01:
           ip: stream.test.example
           tags: [cribl-stream]
+        postgres-primary-example:
+          ip: pg-primary.original-zone.test
+          node: node-alpha
 
   vars_files:
     - "../../../roles/prometheus_stack/defaults/main/00-core.yml"
@@ -102,12 +105,14 @@
           - >-
             _jobs[0].static_configs
             | selectattr('labels.guest', 'equalto', 'postgres-primary-example')
-            | selectattr('targets', 'equalto', ['postgres-primary-example.example.invalid:9854'])
+            | selectattr('labels.pve_node', 'defined')
+            | selectattr('labels.pve_node', 'equalto', 'node-alpha')
+            | selectattr('targets', 'equalto', ['pg-primary.' ~ ingress_domain ~ ':9854'])
             | list | length == 1
           - >-
             _jobs[0].static_configs
             | selectattr('labels.guest', 'equalto', 'postgres-standby-example')
-            | selectattr('targets', 'equalto', ['postgres-standby-example.example.invalid:9854'])
+            | selectattr('targets', 'equalto', ['postgres-standby-example.' ~ ingress_domain ~ ':9854'])
             | list | length == 1
           - >-
             _jobs[0].static_configs

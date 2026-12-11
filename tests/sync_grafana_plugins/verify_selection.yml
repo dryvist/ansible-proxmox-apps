@@ -1,0 +1,78 @@
+---
+# Verifies the catalog selection and version-pin logic from
+# playbooks/tasks/sync-grafana-plugins/select-catalog-plugins.yml without
+# touching the network or object storage.
+#
+# Run: ansible-playbook -i localhost, tests/sync_grafana_plugins/verify_selection.yml -c local
+- name: Test catalog plugin selection and version pins
+  hosts: localhost
+  gather_facts: false
+  vars:
+    grafana_plugins_api: https://catalog.example.test/api
+    grafana_plugins_vendor_org: vendororg
+    grafana_plugins_min_downloads: 1000000
+    grafana_plugins_catalog_items:
+      - slug: vendororg-small-app
+        version: 1.0.0
+        status: active
+        versionDistributionType: catalog
+        orgSlug: vendororg
+        downloads: 10
+      - slug: community-popular-panel
+        version: 2.0.0
+        status: active
+        versionDistributionType: catalog
+        orgSlug: community
+        downloads: 2000000
+      - slug: community-niche-panel
+        version: 3.0.0
+        status: active
+        versionDistributionType: catalog
+        orgSlug: community
+        downloads: 999999
+      - slug: community-paid-panel
+        version: 4.0.0
+        status: active
+        versionDistributionType: marketplace
+        orgSlug: community
+        downloads: 5000000
+      - slug: vendororg-retired-app
+        version: 5.0.0
+        status: deprecated
+        versionDistributionType: catalog
+        orgSlug: vendororg
+        downloads: 9000000
+  tasks:
+    - name: Select plugins with no pins
+      ansible.builtin.include_tasks: ../../playbooks/tasks/sync-grafana-plugins/select-catalog-plugins.yml
+      vars:
+        grafana_plugins_pinned_versions: {}
+
+    - name: Only vendor-org and popular catalog plugins are selected, sorted by id
+      ansible.builtin.assert:
+        that:
+          - >-
+            grafana_plugins_desired == [
+            {'name': 'community-popular-panel', 'desired_version': '2.0.0',
+             'asset_url': 'https://catalog.example.test/api/plugins/community-popular-panel/versions/2.0.0/download'},
+            {'name': 'vendororg-small-app', 'desired_version': '1.0.0',
+             'asset_url': 'https://catalog.example.test/api/plugins/vendororg-small-app/versions/1.0.0/download'}]
+        fail_msg: "unexpected selection: {{ grafana_plugins_desired }}"
+        success_msg: "selection is correct: {{ grafana_plugins_desired | map(attribute='name') | list }}"
+
+    - name: Select plugins with a pinned version
+      ansible.builtin.include_tasks: ../../playbooks/tasks/sync-grafana-plugins/select-catalog-plugins.yml
+      vars:
+        grafana_plugins_pinned_versions:
+          community-popular-panel: 1.9.0
+
+    - name: A pin replaces the version and the download URL
+      ansible.builtin.assert:
+        that:
+          - >-
+            (grafana_plugins_desired | selectattr('name', 'equalto', 'community-popular-panel') | first)
+            == {'name': 'community-popular-panel', 'desired_version': '1.9.0',
+                'asset_url': 'https://catalog.example.test/api/plugins/community-popular-panel/versions/1.9.0/download'}
+          - grafana_plugins_desired | length == 2
+        fail_msg: "unexpected pinned selection: {{ grafana_plugins_desired }}"
+        success_msg: pin override is correct

@@ -41,6 +41,8 @@
   gather_facts: false
   become: false
   tags: [cribl_packs]
+  vars_files:
+    - vars/addon-mirror.yml
   vars:
     # The inventory sets ansible_become for every host; the controller has no sudo.
     ansible_become: false
@@ -52,46 +54,15 @@
            | reject('equalto', '') | list)) | unique | list }}
     cribl_packs_github_mint_mount: github
     cribl_packs_sync_tmpdir: /tmp/cribl-packs-sync
-    object_storage_bucket: splunk-addons
     cribl_packs_object_storage_prefix: cribl-packs
     addon_mirror_desired: "{{ cribl_packs_desired }}"
     addon_mirror_object_storage_prefix: "{{ cribl_packs_object_storage_prefix }}"
     addon_mirror_sync_tmpdir: "{{ cribl_packs_sync_tmpdir }}"
     addon_mirror_extension: crbl
-    s3_env:
-      AWS_ACCESS_KEY_ID: "{{ lookup('env', 'OBJECT_STORAGE_ROOT_USER') }}"
-      AWS_SECRET_ACCESS_KEY: "{{ lookup('env', 'OBJECT_STORAGE_ROOT_PASSWORD') }}"
-      AWS_DEFAULT_REGION: us-east-1
-      AWS_ENDPOINT_URL: >-
-        http://{{ hostvars['localhost']['tofu_data']['containers']['s3']['ip'] }}:{{
-        hostvars['localhost']['tofu_data']['constants']['service_ports']['object_storage_s3'] }}
+    addon_mirror_label: cc-* pack
+    addon_mirror_fail_open: "{{ cribl_packs_sync_fail_open | default(true) }}"
+    addon_mirror_discover_tasks: "{{ playbook_dir }}/tasks/sync-cribl-packs/discover-and-resolve.yml"
 
   tasks:
-    - name: Check environment and object-storage client prerequisites
-      ansible.builtin.include_tasks: tasks/addon-mirror/preflight.yml
-
-    - name: Discover cc-* pack repos and resolve their latest releases
-      ansible.builtin.include_tasks: tasks/sync-cribl-packs/discover-and-resolve.yml
-
-    - name: Sync drifted packs and publish manifest
-      block:
-        - name: Sync drifted pack assets to object storage
-          ansible.builtin.include_tasks: tasks/addon-mirror/sync-and-publish.yml
-      rescue:
-        - name: Stop a fail-closed pack update
-          ansible.builtin.fail:
-            msg: >-
-              cc-* pack resolve/sync failed; bucket + manifest.json were left
-              unchanged. {{ ansible_failed_result.msg | default('See preceding task.') }}
-          when: not (cribl_packs_sync_fail_open | default(true) | bool)
-
-        - name: Continue a fail-open run from existing object-storage contents
-          ansible.builtin.debug:
-            msg: >-
-              cc-* pack resolve/sync failed; leaving the bucket + manifest.json
-              as-is and proceeding with whatever is already mirrored. Error:
-              {{ ansible_failed_result.msg | default('see preceding task') }}
-          when: cribl_packs_sync_fail_open | default(true) | bool
-
-    - name: Verify published object-storage tags and manifest
-      ansible.builtin.include_tasks: tasks/addon-mirror/verify-manifest.yml
+    - name: Mirror the resolved artifacts into object storage
+      ansible.builtin.include_tasks: tasks/addon-mirror/run.yml

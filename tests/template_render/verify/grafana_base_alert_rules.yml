@@ -39,6 +39,12 @@
           - _infra_rule.for == '5m'
           - _infra_rule.noDataState == 'OK'
           - _infra_rule.condition == 'B'
+          - "'$labels.instance' not in _blackbox_rule.annotations.summary"
+          - "'$labels.instance' not in _infra_rule.annotations.summary"
+          - "'$labels.instance' not in _maintained_rule.annotations.summary"
+          - _blackbox_rule.annotations.summary is search('^Probe job .*\\$labels\\.job.* is failing\\.$')
+          - _infra_rule.annotations.summary is search('^Exporter job .*\\$labels\\.job.* is unreachable\\.$')
+          - _maintained_rule.annotations.summary is search('^Exporter job .*\\$labels\\.job.* is unreachable\\.$')
         fail_msg: >-
           The GPU engine, DCGM and both node exporter jobs must sit in the
           dedicated 15m maintained-target rule, fire through an absent arm
@@ -46,6 +52,9 @@
           target-down rule untouched.
         success_msg: The maintained-target rule covers the GPU and node exporter jobs at 15m.
       vars:
+        _blackbox_rule: >-
+          {{ _base_rule_groups.groups | map(attribute='rules') | flatten
+             | selectattr('uid', 'equalto', 'blackbox-probe-down') | first }}
         _infra_rule: >-
           {{ _base_rule_groups.groups | map(attribute='rules') | flatten
              | selectattr('uid', 'equalto', 'infra-targets-down') | first }}

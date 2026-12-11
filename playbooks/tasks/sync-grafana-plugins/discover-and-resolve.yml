@@ -1,0 +1,26 @@
+---
+# Fetch the public catalog (one unpaginated response) and derive the mirror list.
+- name: Fetch the Grafana plugin catalog
+  ansible.builtin.uri:
+    url: "{{ grafana_plugins_api }}/plugins"
+    method: GET
+    return_content: true
+    timeout: 60
+  register: grafana_plugins_catalog_response
+  changed_when: false
+
+- name: Keep the catalog items
+  ansible.builtin.set_fact:
+    grafana_plugins_catalog_items: "{{ grafana_plugins_catalog_response.json['items'] }}"
+
+- name: Select plugins to mirror
+  ansible.builtin.include_tasks: select-catalog-plugins.yml
+
+- name: Fail loudly if the selection came back empty
+  ansible.builtin.assert:
+    that:
+      - grafana_plugins_desired | length > 0
+    fail_msg: >-
+      No plugins were selected from the catalog response — the catalog call
+      returned no eligible items. Check the preceding catalog task.
+    quiet: true
