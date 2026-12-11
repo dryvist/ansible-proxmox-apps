@@ -273,17 +273,33 @@ def test_the_kanban_view_is_created_only_when_the_live_read_shows_none():
 # --- 5: the share -----------------------------------------------------------------
 
 
-def test_the_board_share_reuses_the_shared_reconciler_with_the_roster_user():
+def test_the_board_share_reuses_the_shared_reconciler_with_the_clerk():
     tasks = _tasks_of(ROOT / "roles/vikunja/tasks/agent_board_one.yml")
     share = next(
         task for task in tasks if task.get("ansible.builtin.include_tasks") == "operator_access_project.yml"
     )
     share_vars = share["vars"]
-    assert share_vars["vikunja_share_grantee_username"] == "{{ vikunja_agent_board.username }}"
+    assert share_vars["vikunja_share_grantee_username"] == "{{ vikunja_agent_boards_clerk.username }}"
     assert share_vars["vikunja_share_permission"] == "{{ vikunja_agent_boards_permission }}"
     assert share_vars["vikunja_share_login"] == "{{ vikunja_catalog_login }}"
-    assert "username is defined" in _when_text(share)
+    assert "vikunja_agent_boards_clerk" in _when_text(share)
     assert "password_field" in _when_text(share)
+
+
+def test_the_roster_agent_user_never_receives_a_board_share():
+    for path in BOARD_TASKS:
+        assert "vikunja_agent_board.username" not in path.read_text(encoding="utf-8"), path
+
+
+def test_the_board_clerk_is_the_vikunja_clerk_tier():
+    defaults = _vikunja_defaults()
+    expression = _fact_task(
+        ROOT / "roles/vikunja/tasks/agent_boards.yml", "vikunja_agent_boards_clerk"
+    )["ansible.builtin.set_fact"]["vikunja_agent_boards_clerk"]
+    rendered = _render(expression, defaults)
+    assert rendered["username"] == "svc-agent-clerk"
+    assert rendered["password_field"] == "vikunja_agent_clerk_password"
+    assert _render(expression, {"vikunja_agent_tiers": []}) == {}
 
 
 # --- 6: the board id map -----------------------------------------------------------

@@ -2,11 +2,10 @@
 # One roster entry's board (the loop in agent_boards.yml, loop_var:
 # vikunja_agent_board): resolve the top-level project titled with the roster
 # name among the owner's own projects, create it when absent, ensure a kanban
-# view on it, share it with admin right to the agent's own Vikunja user when
-# the roster maps one and its credential resolves, and register its project
-# id in vikunja_agent_board_ids. Every step runs in the board owner's
-# catalog session (vikunja_catalog_login) and is additive: an existing project
-# is never renamed, moved or deleted.
+# view on it, share it with admin right to the Vikunja clerk, and register
+# its project id in vikunja_agent_board_ids. Every step runs in the board
+# owner's catalog session (vikunja_catalog_login) and is additive: an
+# existing project is never renamed, moved or deleted.
 
 - name: "Resolve the board project by title for agent {{ vikunja_agent_board.role }}"
   ansible.builtin.set_fact:
@@ -79,23 +78,24 @@
   no_log: true
 
 # The board owner's session reconciles the share: create-if-absent,
-# correct-if-drifted, never a revoke (operator_access_project.yml). The share
-# is gated on the roster mapping the agent's own Vikunja user and its
-# credential resolving — the same gate the user-creation loop uses, so a
-# share is never attempted for an account the role has not created.
-- name: "Share the board with admin right to agent {{ vikunja_agent_board.role }}"
+# correct-if-drifted, never a revoke (operator_access_project.yml). Only the
+# Vikunja app agent — the clerk, the role's vikunja-clerk tier — touches
+# Vikunja, so the share names the clerk's account and never the roster
+# agent's own. It is gated on the clerk's credential resolving, the same gate
+# the tier user-creation loop uses, so a share is never attempted for an
+# account the role has not created.
+- name: "Share the board with admin right to the Vikunja clerk for agent {{ vikunja_agent_board.role }}"
   ansible.builtin.include_tasks: operator_access_project.yml
   vars:
     vikunja_share_project:
       id: "{{ vikunja_agent_board_project_id }}"
       title: "{{ vikunja_agent_board.role }}"
     vikunja_share_login: "{{ vikunja_catalog_login }}"
-    vikunja_share_grantee_username: "{{ vikunja_agent_board.username }}"
+    vikunja_share_grantee_username: "{{ vikunja_agent_boards_clerk.username }}"
     vikunja_share_permission: "{{ vikunja_agent_boards_permission }}"
   when:
-    - vikunja_agent_board.username is defined
-    - vikunja_agent_board.username | length > 0
+    - vikunja_agent_boards_clerk | length > 0
     - >-
-      vikunja_agent_passwords.get(vikunja_agent_board.password_field, '')
+      vikunja_agent_passwords.get(vikunja_agent_boards_clerk.get('password_field', ''), '')
       | default('', true) | length > 0
   no_log: true

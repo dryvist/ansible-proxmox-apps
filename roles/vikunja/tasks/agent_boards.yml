@@ -4,8 +4,7 @@
 # name, looked up among the owner's own top-level projects by title and
 # created only when absent — an existing project is never renamed, moved or
 # deleted. Each board gets a kanban view when it has none, and a share with
-# admin right to the agent's own Vikunja user when the roster maps one and
-# its credential resolves. The resolved project ids accumulate in
+# admin right to the Vikunja clerk. The resolved project ids accumulate in
 # vikunja_agent_board_ids for later roles.
 #
 # The block consumes the catalog walk (agent_project_catalog.yml): that loop
@@ -45,6 +44,16 @@
          | selectattr('owner.username', 'equalto', vikunja_agent_boards_owner_username)
          | selectattr('parent_project_id', 'in', [0, none])
          | list }}
+  no_log: true
+
+# The boards are administered by the Vikunja app agent, the role's
+# vikunja-clerk tier: the clerk holds the admin share on every roster board,
+# and a roster agent's own Vikunja account never receives one.
+- name: Resolve the Vikunja clerk tier that administers the agent boards
+  ansible.builtin.set_fact:
+    vikunja_agent_boards_clerk: >-
+      {{ (vikunja_agent_tiers | selectattr('id', 'equalto', 'vikunja-clerk')
+          | first | default({}, true)) }}
   no_log: true
 
 - name: Ensure each roster agent's board, kanban view and share
