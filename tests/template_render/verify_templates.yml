@@ -245,6 +245,9 @@
         path: "{{ render_tmp }}"
         state: absent
 
+- name: Render and verify Grafana plugins pinned to the object-storage mirror
+  import_playbook: verify/grafana_plugin_preinstall.yml
+
 # Renders into its own temporary directory, so it needs none of the fixture
 # machinery above and is safe either side of the cleanup play.
 - name: Render and verify the Grafana AI alert rules
@@ -324,6 +327,11 @@
 # Same fact-publishing shape as the plays above, for the same reason.
 - name: Verify the cAdvisor scrape job and guest disk keep-list
   import_playbook: verify/prometheus_cadvisor_scrape.yml
+
+# Publishes a fixture tofu_data fact and inventory group members, so it stays
+# in this trailing block.
+- name: Verify the guest node_exporter scrape targets follow the exporter group
+  import_playbook: verify/prometheus_guest_node_exporter_scrape.yml
 
 # Same fact-publishing shape as the plays above, for the same reason.
 - name: Verify wall_prometheus_host/port target VictoriaMetrics

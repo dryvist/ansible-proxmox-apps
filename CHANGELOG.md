@@ -1,5 +1,34 @@
 # Changelog
 
+## [5.131.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.131.0...v5.131.1) (2026-12-11)
+
+
+### Bug Fixes
+
+* **grafana:** read the plugin manifest in check mode ([#4482](https://github.com/dryvist/ansible-proxmox-apps/issues/4482)) ([1dd5234](https://github.com/dryvist/ansible-proxmox-apps/commit/1dd5234ca290491fce02c40f3ec63cadafae4e78))
+
+## [5.131.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.130.3...v5.131.0) (2026-12-11)
+
+
+### Features
+
+* **grafana:** install mirrored plugins at pinned versions ([#4476](https://github.com/dryvist/ansible-proxmox-apps/issues/4476)) ([0eb5932](https://github.com/dryvist/ansible-proxmox-apps/commit/0eb59324a5a4e53a7c07582e7e87c737e08dbb21))
+
+## [5.130.3](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.130.2...v5.130.3) (2026-12-11)
+
+
+### Bug Fixes
+
+* **grafana_stack:** group alerts by rule and folder ([#4477](https://github.com/dryvist/ansible-proxmox-apps/issues/4477)) ([7270018](https://github.com/dryvist/ansible-proxmox-apps/commit/72700182a73b9a6928ba4e445568d772788f9365))
+
+## [5.130.2](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.130.1...v5.130.2) (2026-12-11)
+
+
+### Bug Fixes
+
+* **prometheus:** scrape only guests the loaded exporter groups contain ([#4464](https://github.com/dryvist/ansible-proxmox-apps/issues/4464)) ([17f1606](https://github.com/dryvist/ansible-proxmox-apps/commit/17f16060ea46afca8c8e1c42da9efa2ca9baa0a7))
+* **vikunja:** let the writer tier reach the inbox and domain projects ([#4473](https://github.com/dryvist/ansible-proxmox-apps/issues/4473)) ([7836c47](https://github.com/dryvist/ansible-proxmox-apps/commit/7836c47b3691df88f60b4718ebc7efc3c1b8eaef))
+
 ## [5.130.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.130.0...v5.130.1) (2026-12-11)
 
 

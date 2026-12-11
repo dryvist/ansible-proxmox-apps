@@ -4,8 +4,10 @@
 # prometheus.yml.j2 template against the REAL role defaults and the REAL
 # group_vars files (vars_files), so the expression under test is the one that
 # ships.
-#   1. A fixture with docker_vms renders one cadvisor job whose targets are
-#      the docker_vms addresses at the fixture's cadvisor port.
+#   1. A fixture with docker_vms renders one cadvisor job whose targets are the
+#      loaded docker_vms group members' addresses at the fixture's cadvisor
+#      port; a Docker VM named in the published inventory but absent from the
+#      loaded group renders no target.
 #   2. A fixture with no docker_vms renders the job with an empty target list.
 #   3. The guest_node_exporter keep regex matches the node_disk_* families and
 #      still rejects an unlisted node_disk_* family.
@@ -57,6 +59,8 @@
         docker-beta:
           ip: docker-beta.test.example
         docker-noaddr: {}
+        docker-drift:
+          ip: docker-drift.test.example
 
   vars_files:
     - "../../../roles/prometheus_stack/defaults/main/00-core.yml"
@@ -75,6 +79,18 @@
       ansible.builtin.set_fact:
         tofu_data: "{{ _fixture_tofu_data }}"
         wan_hop_discovery_isp_hops: []
+
+    - name: Load the fixture Docker VMs into the inventory group
+      # The loader adds every declared Docker VM to docker_vms; docker-drift
+      # models one named in the published inventory that it did not load, so
+      # the cadvisor target list must skip it.
+      ansible.builtin.add_host:
+        name: "{{ item }}"
+        groups: docker_vms
+      loop:
+        - docker-alpha
+        - docker-beta
+        - docker-noaddr
 
     - name: Render prometheus.yml with docker_vms present
       ansible.builtin.set_fact:
