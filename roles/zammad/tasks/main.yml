@@ -16,7 +16,7 @@
   become: true
   no_log: true
   block:
-    - name: Read svc-agent-write credential from its exact OpenBao leaf
+    - name: Read the agent-tier tokens from their exact OpenBao leaves
       ansible.builtin.include_tasks: read_agent_tier_values.yml
 
     # database.yml is templated with this password and the Postgres role applies
@@ -47,50 +47,8 @@
     - name: Phases 10-11 -- search-index rebuild and health check
       ansible.builtin.include_tasks: main/search_and_health.yml
 
-# Publish the Zammad MCP connection to OpenBao (task #12). Deferred: gated on
-# zammad_token_publish_openbao (default false); the converge flips it with -e.
-- name: Publish Zammad MCP connection to OpenBao
-  ansible.builtin.include_tasks: publish_mcp.yml
-  when: zammad_token_publish_openbao | bool
-  tags: zammad_mcp_publish
-  no_log: true
-
-# Same publisher, second consumer: the svc-splunk token the Splunk `zammad`
-# alert action authenticates with. Separate path so the Splunk credential can be
-# rotated without touching the Hermes MCP one.
-- name: Publish svc-splunk Zammad connection to OpenBao
-  ansible.builtin.include_tasks: publish_mcp.yml
-  when: zammad_token_publish_openbao | bool
-  tags: zammad_mcp_publish
-  no_log: true
-  vars:
-    zammad_token_openbao_path: "ai/mcp/splunk"
-    zammad_url_openbao_key: "SPLUNK_ZAMMAD_URL"
-    zammad_token_openbao_key: "SPLUNK_ZAMMAD_TOKEN"
-    zammad_publish_token: "{{ zammad_splunk_api_token }}"
-
-# Publish the dedicated app-agent write token to its private tier leaf.
-- name: Publish svc-agent-write Zammad connection to OpenBao
-  ansible.builtin.include_tasks: publish_mcp.yml
-  when: zammad_agent_token_publish_openbao | bool
-  tags: zammad_mcp_publish
-  no_log: true
-  vars:
-    zammad_token_openbao_mount: agent-tier
-    zammad_token_openbao_path: zammad-write
-    zammad_publish_url: false
-    zammad_token_openbao_key: "ZAMMAD_AGENT_WRITE_TOKEN"
-    zammad_publish_token: "{{ zammad_agent_write_api_token }}"
-
-# Publish the dedicated tracker clerk token to its private tier leaf.
-- name: Publish svc-zammad-clerk Zammad connection to OpenBao
-  ansible.builtin.include_tasks: publish_mcp.yml
-  when: zammad_clerk_token_publish_openbao | bool
-  tags: zammad_mcp_publish
-  no_log: true
-  vars:
-    zammad_token_openbao_mount: agent-tier
-    zammad_token_openbao_path: zammad-clerk
-    zammad_publish_url: false
-    zammad_token_openbao_key: "ZAMMAD_CLERK_TOKEN"
-    zammad_publish_token: "{{ zammad_clerk_api_token }}"
+# The bot publish block moved out of tasks/main.yml so that file stays within
+# its line budget. import_tasks, NOT include_tasks, so the imported task's tag
+# `zammad_mcp_publish` still matches `--tags zammad_mcp_publish` selection.
+- name: Publish every bot token that has a store leaf
+  ansible.builtin.import_tasks: publish_bots.yml
