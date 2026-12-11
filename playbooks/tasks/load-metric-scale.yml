@@ -1,0 +1,47 @@
+---
+# Loads the shared metric scale that grades the status-line marks: the
+# machine-readable yaml block in the metric-scale prompt page at
+# status_metric_scale_url, published as the fact status_metric_scale. A failed
+# fetch or a scale without the marks the status lines need fails the play — a
+# post with wrong marks is worse than no post. Include it in any play that
+# renders templates/status-lines.j2 through a message template.
+- name: Fetch the metric-scale prompt page
+  ansible.builtin.uri:
+    url: "{{ status_metric_scale_url }}"
+    method: GET
+    return_content: true
+    status_code: 200
+    timeout: 30
+  register: status_metric_scale_read
+  until: status_metric_scale_read.status | default(0) | int == 200
+  retries: 3
+  delay: 5
+  changed_when: false
+
+# The block is the text between the ```yaml fence and the closing fence.
+- name: Extract the machine-readable yaml block from the page
+  ansible.builtin.set_fact:
+    status_metric_scale_block: >-
+      {{ (status_metric_scale_read.content | split('```yaml', 1))[1]
+         | split('```', 1) | first }}
+  changed_when: false
+
+- name: Publish the metric scale from the block
+  ansible.builtin.set_fact:
+    status_metric_scale: "{{ (status_metric_scale_block | from_yaml).metric_scale }}"
+  changed_when: false
+
+- name: Require the marks the status lines need from the metric scale
+  ansible.builtin.assert:
+    that:
+      - status_metric_scale.scale is sequence
+      - status_metric_scale.scale is not string
+      - status_metric_scale.scale | length > 0
+      - status_metric_scale.example_share_of_target_bands | length == status_metric_scale.scale | length
+      - status_metric_scale.no_value | selectattr('label', 'equalto', 'unmeasured') | list | length > 0
+      - status_metric_scale.no_value | selectattr('label', 'equalto', 'informational') | list | length > 0
+    fail_msg: >-
+      The metric scale at {{ status_metric_scale_url }} needs a non-empty scale
+      list, an example_share_of_target_bands list of the same length, and
+      no_value entries labelled "unmeasured" and "informational".
+    quiet: true

@@ -9,6 +9,7 @@
 # through the status_line macro in templates/status-lines.j2; a row with a
 # dashboard uid ends with an mrkdwn link to that dashboard under
 # https://grafana.{{ status_post_ingress_domain }}.
+# The marks come from the metric-scale block at status_metric_scale_url.
 #
 # All on localhost, no privilege escalation. The metrics reads are masked,
 # because a metrics endpoint can carry a token in its URL; a failed or empty
@@ -40,6 +41,10 @@
     status_post_channel: "{{ lookup('env', 'STATUS_CHANNEL') }}"
     status_post_ingress_domain: "{{ lookup('env', 'PROXMOX_SUBDOMAIN') }}"
     status_post_dashboard_base: "https://grafana.{{ status_post_ingress_domain }}"
+    status_metric_scale_ref: v1
+    status_metric_scale_url: >-
+      https://raw.githubusercontent.com/jpe-ai-agents/ai-llm-prompts/{{
+      status_metric_scale_ref }}/auto-ai-agent/slack-reporting/metric-scale.md
   tasks:
     - name: Require the post name, the metrics endpoint and the chat channel
       ansible.builtin.assert:
@@ -101,6 +106,9 @@
       changed_when: false
       failed_when: false
       no_log: true
+
+    - name: Load the metric scale for the status marks
+      ansible.builtin.include_tasks: tasks/load-metric-scale.yml
 
     - name: Build the status message from the rendered template
       ansible.builtin.set_fact:
