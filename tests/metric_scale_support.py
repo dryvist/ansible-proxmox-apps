@@ -11,6 +11,7 @@ this repository.
 from pathlib import Path
 import urllib.request
 
+import jinja2
 import pytest
 import yaml
 
@@ -59,3 +60,14 @@ def expected_mark(scale, row, value):
         if scaled >= threshold * base:
             index = band
     return scale["scale"][index]
+
+
+def _render(template_path, context, *, trim_blocks=True, extensions=()):
+    """Render a template with the same Jinja defaults used by Ansible."""
+    template_path = Path(template_path)
+    environment = jinja2.Environment(
+        trim_blocks=trim_blocks,
+        loader=jinja2.FileSystemLoader(str(template_path.parent)),
+        extensions=extensions,
+    )
+    return environment.from_string(template_path.read_text(encoding="utf-8")).render(context)

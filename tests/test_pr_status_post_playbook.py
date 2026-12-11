@@ -2,10 +2,9 @@
 
 from pathlib import Path
 
-import jinja2
 import yaml
 
-from metric_scale_support import expected_mark, metric_scale, no_value_mark
+from metric_scale_support import _render, expected_mark, metric_scale, no_value_mark
 
 ROOT = Path(__file__).resolve().parents[1]
 PLAYBOOK = ROOT / "playbooks/pr-status-post.yml"
@@ -191,16 +190,9 @@ def test_no_estate_specific_values_are_baked_in():
         assert hosts <= {"api.github.com", "raw.githubusercontent.com"}, path
 
 
-def _render(context):
-    # ansible's template lookup environment: trim_blocks on, the jinja defaults
-    # for everything else this template uses.
-    environment = jinja2.Environment(trim_blocks=True, loader=jinja2.FileSystemLoader(str(TEMPLATE.parent)))
-    return environment.from_string(TEMPLATE.read_text(encoding="utf-8")).render(context)
-
-
 def test_the_message_marks_on_target_and_targetless_figures(metric_scale):
     informational = no_value_mark(metric_scale, "informational")
-    text = _render({
+    text = _render(TEMPLATE, {
         "pr_status_generated_utc": "2026-01-01 12:00 UTC",
         "pr_status_open_total": 12,
         "pr_status_merged_total": 3,
@@ -217,7 +209,7 @@ def test_the_message_marks_on_target_and_targetless_figures(metric_scale):
 
 
 def test_the_message_grades_thirty_five_open_pull_requests_under_target(metric_scale):
-    text = _render({
+    text = _render(TEMPLATE, {
         "pr_status_generated_utc": "2026-01-01 13:00 UTC",
         "pr_status_open_total": 35,
         "pr_status_merged_total": 1,
@@ -234,7 +226,7 @@ def test_the_message_grades_thirty_five_open_pull_requests_under_target(metric_s
 
 
 def test_the_message_reports_unmeasured_when_the_jobs_query_fails(metric_scale):
-    text = _render({
+    text = _render(TEMPLATE, {
         "pr_status_generated_utc": "2026-01-01 14:00 UTC",
         "pr_status_open_total": 12,
         "pr_status_merged_total": 0,
@@ -252,8 +244,9 @@ def test_the_message_reports_unmeasured_when_the_jobs_query_fails(metric_scale):
 
 def test_open_pull_requests_grade_down_from_the_target_of_30(metric_scale):
     def mark(total):
-        text = _render({"pr_status_generated_utc": "t", "pr_status_open_total": total, "pr_status_merged_total": 0,
-                        "pr_status_jobs_measured": False, "status_metric_scale": metric_scale})
+        text = _render(TEMPLATE, {"pr_status_generated_utc": "t", "pr_status_open_total": total, "pr_status_merged_total": 0,
+                                 "pr_status_jobs_measured": False, "status_metric_scale": metric_scale},
+                       trim_blocks=True)
         return next(line for line in text.splitlines() if "open pull requests:" in line).split(" ", 1)[0]
 
     assert [mark(total) for total in (30, 31, 40, 41)] == [
