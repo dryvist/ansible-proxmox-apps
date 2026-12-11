@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.131.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.131.0...v5.131.1) (2026-12-11)
+
+
+### Bug Fixes
+
+* **grafana:** read the plugin manifest in check mode ([#4482](https://github.com/dryvist/ansible-proxmox-apps/issues/4482)) ([1dd5234](https://github.com/dryvist/ansible-proxmox-apps/commit/1dd5234ca290491fce02c40f3ec63cadafae4e78))
+
 ## [5.131.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.130.3...v5.131.0) (2026-12-11)
 
 
