@@ -1,6 +1,5 @@
 ---
-# Shared guest scrape metadata: IPv4 stays an IP; DNS addresses keep the
-# published first label from g.ip and replace its zone with ingress_domain.
+# Shared guest scrape metadata: addresses stay as declared in the inventory.
 # Labels carry `guest` plus `pve_node` when the guest declares a Proxmox node.
 prometheus_guest_scrape_meta: >-
   {%- set out = {} -%}
@@ -9,14 +8,11 @@ prometheus_guest_scrape_meta: >-
   {%- for name, g in guests | dictsort -%}
   {%- set _ip = g.ip | default('') -%}
   {%- set _has_ip = _ip | length > 0 -%}
-  {%- set _label = _ip | regex_replace('[.].*$', '') | default(name, true) -%}
-  {%- set _host = g.ip if (g.ip | default('')) is match('^[0-9]+(\.[0-9]+){3}$')
-                  else (_label ~ '.' ~ ingress_domain) -%}
   {%- set _labels = {'guest': name} -%}
   {%- if (g.node | default('')) | length > 0 -%}
   {%- set _ = _labels.update({'pve_node': g.node}) -%}
   {%- endif -%}
-  {%- set _ = out.update({name: {'address': _host,
+  {%- set _ = out.update({name: {'address': _ip,
                                  'has_ip': _has_ip,
                                  'winrm': (g.ansible_connection | default('') == 'winrm'),
                                  'labels': _labels}}) -%}
@@ -44,10 +40,9 @@ guest_node_exporter_static_configs: >-
   {%- endfor -%}
   {{ out }}
 
-# pgBackRest exporter targets come from the PostgreSQL inventory groups, each
-# reached using the published DNS label with ingress_domain as its zone or
-# static IPv4 from prometheus_guest_scrape_meta. The enabled flag defaults to the postgres role
-# default, with per-host inventory overrides controlling membership here as well.
+# pgBackRest exporter targets use each inventory name joined to ingress_domain.
+# The enabled flag defaults to the postgres role default, with per-host
+# inventory overrides controlling membership. Labels use shared guest metadata.
 pgbackrest_exporter_scrape_port: >-
   {{ hostvars.get('localhost', {}).get('tofu_data', {}).get('constants', {})
      .get('service_ports', {}).get('pgbackrest_exporter', 9854) }}
@@ -59,8 +54,8 @@ pgbackrest_exporter_static_configs: >-
   {%- for name in postgres_hosts -%}
   {%- if hostvars[name].postgres_pgbackrest_enabled | default(true) | bool -%}
   {%- set _meta = prometheus_guest_scrape_meta.get(name, {}) -%}
-  {%- set _ = out.append({'targets': [(_meta.address | default(name ~ '.' ~ ingress_domain))
-                                      ~ ':' ~ (pgbackrest_exporter_scrape_port | string)],
+  {%- set _ = out.append({'targets': [name ~ '.' ~ ingress_domain ~ ':'
+                                      ~ (pgbackrest_exporter_scrape_port | string)],
                           'labels': _meta.labels | default({'guest': name})}) -%}
   {%- endif -%}
   {%- endfor -%}
