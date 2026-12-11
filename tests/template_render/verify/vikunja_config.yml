@@ -3,7 +3,7 @@
 # role has no Molecule scenario; this play is its configuration coverage (see
 # the role map in .github/workflows/ci-gate.yml). Defaults load from the role
 # itself, so a changed default shows up here rather than only in review.
-# The defaults span two files (00-base.yml is at its token budget); both load.
+# The defaults span multiple files (00-base.yml is at its token budget); all load.
 - name: Verify the Vikunja configuration template
   hosts: localhost
   connection: local
@@ -29,6 +29,7 @@
   vars_files:
     - "../../../roles/vikunja/defaults/main/00-base.yml"
     - "../../../roles/vikunja/defaults/main/05-outgoing-requests.yml"
+    - "../../../roles/vikunja/defaults/main/06-ratelimit.yml"
 
   tasks:
     - name: Publish the fixture inventory as a fact
@@ -38,6 +39,23 @@
     - name: Render config.yml with the role defaults
       ansible.builtin.set_fact:
         _default_config: "{{ lookup('template', _vikunja_tpl) | from_yaml }}"
+
+    - name: The default render sets the per-user rate limit for agent sweeps
+      ansible.builtin.assert:
+        quiet: true
+        that:
+          - _default_config.ratelimit.enabled is sameas true
+          - _default_config.ratelimit.kind == 'user'
+          - _default_config.ratelimit.period == 60
+          - _default_config.ratelimit.limit == 300
+          - _default_config.ratelimit.store == 'keyvalue'
+          - "'noauthlimit' not in _default_config.ratelimit"
+        fail_msg: >-
+          config.yml must render the default per-user request budget as
+          enabled, with a 60-second period, a 300-request limit and keyvalue
+          storage, without a separate noauthlimit. Rendered section:
+          {{ _default_config.ratelimit }}.
+        success_msg: The per-user rate limit defaults render as intended.
 
     - name: The default render allows webhooks to non-routable addresses
       ansible.builtin.assert:
