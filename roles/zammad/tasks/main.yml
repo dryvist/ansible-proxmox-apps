@@ -47,21 +47,8 @@
     - name: Phases 10-11 -- search-index rebuild and health check
       ansible.builtin.include_tasks: main/search_and_health.yml
 
-# Publish every bot token that has a store leaf (the `publish` field of its row
-# in defaults/main/03-service-bots.yml), each behind its row's own gate.
-- name: Publish each Zammad bot connection to OpenBao
-  ansible.builtin.include_tasks: publish_mcp.yml
-  loop: "{{ zammad_bots | selectattr('publish', 'defined') | list }}"
-  loop_control:
-    loop_var: zammad_bot
-    label: "{{ zammad_bot.name }}"
-  when: zammad_bot.publish.enabled | bool
-  tags: zammad_mcp_publish
-  no_log: true
-  vars:
-    zammad_token_openbao_mount: "{{ zammad_bot.publish.mount }}"
-    zammad_token_openbao_path: "{{ zammad_bot.publish.path }}"
-    zammad_publish_url: "{{ zammad_bot.publish.url_key is defined }}"
-    zammad_url_openbao_key: "{{ zammad_bot.publish.url_key | default('') }}"
-    zammad_token_openbao_key: "{{ zammad_bot.publish.key }}"
-    zammad_publish_token: "{{ zammad_bot.token }}"
+# The bot publish block moved out of tasks/main.yml so that file stays within
+# its line budget. import_tasks, NOT include_tasks, so the imported task's tag
+# `zammad_mcp_publish` still matches `--tags zammad_mcp_publish` selection.
+- name: Publish every bot token that has a store leaf
+  ansible.builtin.import_tasks: publish_bots.yml
