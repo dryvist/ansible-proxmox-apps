@@ -12,8 +12,12 @@ vikunja_agent_passwords: >-
 vikunja_agent_read_allowlist:
   # 64 Hermes: personal agent-ops board; non-sensitive, non-work, non-client
   - 64
-vikunja_agent_write_allowlist:
-  - 64
+# The writer reaches 64 plus the inbox and domain project sets.
+vikunja_agent_write_allowlist: >-
+  {{ ([64]
+      + ((vikunja_agent_project_sets | default({})).inbox | default([]))
+      + ((vikunja_agent_project_sets | default({})).domain | default([])))
+     | unique | sort | list }}
 
 # The write tier's token holds every read-write action on the scoped route
 # groups except the delete actions. vikunja_rw_permissions is set from the

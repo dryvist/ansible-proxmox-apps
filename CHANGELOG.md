@@ -1,5 +1,27 @@
 # Changelog
 
+## [5.130.2](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.130.1...v5.130.2) (2026-12-11)
+
+
+### Bug Fixes
+
+* **prometheus:** scrape only guests the loaded exporter groups contain ([#4464](https://github.com/dryvist/ansible-proxmox-apps/issues/4464)) ([17f1606](https://github.com/dryvist/ansible-proxmox-apps/commit/17f16060ea46afca8c8e1c42da9efa2ca9baa0a7))
+* **vikunja:** let the writer tier reach the inbox and domain projects ([#4473](https://github.com/dryvist/ansible-proxmox-apps/issues/4473)) ([7836c47](https://github.com/dryvist/ansible-proxmox-apps/commit/7836c47b3691df88f60b4718ebc7efc3c1b8eaef))
+
+## [5.130.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.130.0...v5.130.1) (2026-12-11)
+
+
+### Bug Fixes
+
+* **prometheus:** scrape guests at their inventory address and keep the pve_node label ([#4467](https://github.com/dryvist/ansible-proxmox-apps/issues/4467)) ([5dbdf7d](https://github.com/dryvist/ansible-proxmox-apps/commit/5dbdf7d396729571eccf3917c3a6b69fe4fd20d5))
+
+## [5.130.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.129.1...v5.130.0) (2026-12-11)
+
+
+### Features
+
+* **playbooks:** mirror an explicit list of Grafana plugins beside the rule selection ([#4466](https://github.com/dryvist/ansible-proxmox-apps/issues/4466)) ([4b58dc6](https://github.com/dryvist/ansible-proxmox-apps/commit/4b58dc65de472e808a8728ebce947745cd89af8f))
+
 ## [5.129.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.129.0...v5.129.1) (2026-12-11)
 
 

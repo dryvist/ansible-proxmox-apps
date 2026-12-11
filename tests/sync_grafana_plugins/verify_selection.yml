@@ -11,6 +11,7 @@
     grafana_plugins_api: https://catalog.example.test/api
     grafana_plugins_vendor_org: vendororg
     grafana_plugins_min_downloads: 1000000
+    grafana_plugins_extra_ids: []
     grafana_plugins_catalog_items:
       - slug: vendororg-small-app
         version: 1.0.0
@@ -36,6 +37,12 @@
         versionDistributionType: marketplace
         orgSlug: community
         downloads: 5000000
+      - slug: community-extra-panel
+        version: 6.0.0
+        status: active
+        versionDistributionType: catalog
+        orgSlug: community
+        downloads: 5
       - slug: vendororg-retired-app
         version: 5.0.0
         status: deprecated
@@ -76,3 +83,30 @@
           - grafana_plugins_desired | length == 2
         fail_msg: "unexpected pinned selection: {{ grafana_plugins_desired }}"
         success_msg: pin override is correct
+
+    - name: Select plugins with explicit extra IDs
+      ansible.builtin.include_tasks: ../../playbooks/tasks/sync-grafana-plugins/select-catalog-plugins.yml
+      vars:
+        grafana_plugins_pinned_versions: {}
+        grafana_plugins_extra_ids:
+          - community-extra-panel
+          - vendororg-small-app
+          - community-missing-panel
+          - vendororg-retired-app
+          - community-paid-panel
+
+    - name: Eligible extras are selected once and unavailable extras are excluded
+      ansible.builtin.assert:
+        that:
+          - >-
+            grafana_plugins_desired | selectattr('name', 'equalto', 'community-extra-panel') | list | length == 1
+          - >-
+            grafana_plugins_desired | selectattr('name', 'equalto', 'vendororg-small-app') | list | length == 1
+          - >-
+            grafana_plugins_desired | map(attribute='name') | list ==
+            ['community-extra-panel', 'community-popular-panel', 'vendororg-small-app']
+          - "'community-missing-panel' not in grafana_plugins_desired | map(attribute='name') | list"
+          - "'vendororg-retired-app' not in grafana_plugins_desired | map(attribute='name') | list"
+          - "'community-paid-panel' not in grafana_plugins_desired | map(attribute='name') | list"
+        fail_msg: "unexpected extra selection: {{ grafana_plugins_desired }}"
+        success_msg: extra selection is correct
