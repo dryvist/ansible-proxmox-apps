@@ -107,7 +107,7 @@ class MoleculeBranchPolicy(unittest.TestCase):
         job = self.workflow["jobs"][job_id]
         self.assertEqual(
             job["uses"].rsplit("@", 1)[0],
-            "dryvist/.github/.github/workflows/agent-platform-conformance.yml"
+            "jpe-ansible/.github/.github/workflows/agent-platform-conformance.yml"
         )
         self.assertRegex(job["uses"].rsplit("@", 1)[1], r"^v[0-9]+$")
         self.assertEqual(job["permissions"], {"contents": "read"})
