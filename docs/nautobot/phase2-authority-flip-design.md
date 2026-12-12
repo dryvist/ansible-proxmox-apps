@@ -3,7 +3,7 @@
 Status: **DESIGN ONLY — do not execute.** This document is Phase 1 exit
 criterion 5 (the written authority-flip design) for the Nautobot
 source-of-truth effort tracked in
-[dryvist/ansible-proxmox-apps#977](https://github.com/dryvist/ansible-proxmox-apps/issues/977).
+[jpe-ansible/ansible-homelab-apps#977](https://github.com/jpe-ansible/ansible-homelab-apps/issues/977).
 Phase 2 is a separate, separately-gated engagement; nothing here is a licence to
 begin the flip.
 
