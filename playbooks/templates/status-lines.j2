@@ -1,18 +1,26 @@
 {#-
- status_line(row, value, history, dashboard_base=''): one status-post line,
+ status_line(row, value, history, scale, dashboard_base=''): one status-post line,
    <mark> <component> <label> <value><unit>[ <sparkline> <arrow>][ <base/d/uid|dashboard>]
  row keys: component, label, unit (optional suffix), green (optional target),
- higher_is_better (default true), decimals (optional), sparkline, dashboard
- (optional Grafana dashboard uid).
+ higher_is_better (default true), bands (optional per-row thresholds, same
+ length as scale), decimals (optional), sparkline, dashboard (optional Grafana
+ dashboard uid).
  value is a number, a numeric string, or none when unmeasured. history is the
  Prometheus query_range values ([time, "value"] pairs) or plain numbers,
  oldest first; the caller's range read sets how many points are drawn.
 
- The mark is a pair of circles graded by share of target, computed from the
- unrounded value: value / green when higher is better, green / value when lower
- is better (value 0 is at target). Bands by share: under 1% 🔴🔴, under 10% 🔴🟠,
- under 25% 🟠🟠, under 50% 🟠🟡, under 75% 🟡🟡, under 100% 🟡🟢, 100% and up 🟢🟢.
- No green threshold: 🟢🟢 when measured. Unmeasured: ⚫⚫.
+ The mark is one symbol from the metric-scale block passed in as scale (loaded
+ by playbooks/tasks/load-metric-scale.yml): a missing value takes the no_value
+ mark labelled "unmeasured", a row without a green target takes the no_value
+ mark labelled "informational", and a measured row takes the scale mark for
+ the last band in row.bands, or example_share_of_target_bands when row.bands
+ is unset,
+ that its share of the target reaches — value / green when higher is better,
+ green / value when lower is
+ better (value 0 is at target), computed from the unrounded value and compared
+ division-free as scaled >= band * base, so a share of exactly one hundred
+ percent reaches the last band. Everything after the mark is the same for
+ every scale.
  Without decimals, a whole value prints as a whole number, anything else with
  one decimal; decimals rounds the printed number only. A sparkline scales from
  its own minimum to its own maximum, except a row with unit '%', which scales
@@ -31,21 +39,28 @@
 {%- endif -%}
 {%- endmacro -%}
 
-{%- macro status_line(row, value, history, dashboard_base='') -%}
+{%- macro status_line(row, value, history, scale, dashboard_base='') -%}
 {%- set name = ([row.component | default('')] + [row.label | default('')]) | reject('equalto', '') | join(' ') -%}
 {%- if value is none or value | string | length == 0 -%}
-⚫⚫ {{ name }} unmeasured
+{{ (scale.no_value | selectattr('label', 'equalto', 'unmeasured') | first).mark }} {{ name }} unmeasured
 {%- else -%}
 {%- set number = value | float -%}
 {%- set decimals = row.decimals | default(none) -%}
-{#- scaled >= t * base exactly when the share is at least t percent, with no division. -#}
+{#- scaled >= band * base exactly when the share is at least band percent, with no division. -#}
 {%- if row.green is not defined or row.green is none -%}
-{%- set mark = '🟢🟢' -%}
+{%- set mark = (scale.no_value | selectattr('label', 'equalto', 'informational') | first).mark -%}
 {%- else -%}
 {%- set higher = row.higher_is_better | default(true) -%}
 {%- set scaled = (number * 100) if higher else ((row.green | float) * 100) -%}
 {%- set base = (row.green | float) if higher else number -%}
-{%- set mark = '🔴🔴' if scaled < base else '🔴🟠' if scaled < 10 * base else '🟠🟠' if scaled < 25 * base else '🟠🟡' if scaled < 50 * base else '🟡🟡' if scaled < 75 * base else '🟡🟢' if scaled < 100 * base else '🟢🟢' -%}
+{%- set thresholds = row.bands | default(scale.example_share_of_target_bands) -%}
+{%- set band = namespace(index=0) -%}
+{%- for threshold in thresholds -%}
+{%- if scaled >= threshold * base -%}
+{%- set band.index = loop.index0 -%}
+{%- endif -%}
+{%- endfor -%}
+{%- set mark = scale.scale[band.index] -%}
 {%- endif -%}
 {{ mark }} {{ name }} {{ status_number(number, decimals) }}{{ row.unit | default('') }}
 {%- if row.sparkline | default(false) and history | length > 1 -%}
