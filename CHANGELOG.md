@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.133.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.133.0...v5.133.1) (2026-12-12)
+
+
+### Bug Fixes
+
+* **status-post:** render one status mark from the shared metric scale ([#4472](https://github.com/dryvist/ansible-proxmox-apps/issues/4472)) ([636a639](https://github.com/dryvist/ansible-proxmox-apps/commit/636a639381be54d6b08c06a79614ec7344d221a2))
+
 ## [5.133.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.132.4...v5.133.0) (2026-12-12)
 
 
