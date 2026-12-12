@@ -31,6 +31,7 @@ def task_by_name(name: str) -> dict:
 
 def resolve_variables(zcode_enabled: bool) -> dict:
     variables = dict(load(ROLE / "defaults/main/00-runtime.yml"))
+    variables.update(load(ROLE / "defaults/main/20-dispatcher.yml"))
     variables.update(
         {
             "ansible_managed": "test",
@@ -73,6 +74,7 @@ def compose_images(variables: dict) -> list:
 class ComposeImagePrePull(unittest.TestCase):
     def test_the_new_input_defaults_to_nine_hundred_seconds(self):
         defaults = load(ROLE / "defaults/main/00-runtime.yml")
+        defaults.update(load(ROLE / "defaults/main/20-dispatcher.yml"))
 
         self.assertEqual(defaults["agent_sandbox_image_pull_timeout"], 900)
 

@@ -11,6 +11,12 @@ from ansible.playbook.role import Role
 ROLE = Path(__file__).resolve().parents[1] / "roles" / "agent_sandbox"
 
 
+def runtime_defaults():
+    defaults = yaml.safe_load((ROLE / "defaults" / "main" / "00-runtime.yml").read_text())
+    defaults.update(yaml.safe_load((ROLE / "defaults" / "main" / "20-dispatcher.yml").read_text()))
+    return defaults
+
+
 class DispatcherSources(unittest.TestCase):
     def test_ansible_loads_both_default_sections(self):
         role = Role()
@@ -26,7 +32,7 @@ class DispatcherSources(unittest.TestCase):
         )
 
     def test_wrapper_sources_are_pinned_and_ordered(self):
-        defaults = yaml.safe_load((ROLE / "defaults" / "main" / "00-runtime.yml").read_text())
+        defaults = runtime_defaults()
         pinned = [item["name"] for item in defaults["agent_sandbox_dispatch_sources"]]
         tasks = yaml.safe_load(
             (ROLE / "tasks" / "main" / "dispatcher_install.yml").read_text()
@@ -45,7 +51,7 @@ class DispatcherSources(unittest.TestCase):
         self.assertIn("{% for source in item.sources %}", wrapper["ansible.builtin.copy"]["content"])
 
     def test_release_pins_agree(self):
-        defaults = yaml.safe_load((ROLE / "defaults" / "main" / "00-runtime.yml").read_text())
+        defaults = runtime_defaults()
         commit = defaults["agent_sandbox_dispatch_source_commit"]
         self.assertRegex(commit, r"^[0-9a-f]{40}$")
         # The staged dispatch helpers and the ci-resolver stage derive from the

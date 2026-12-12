@@ -11,6 +11,12 @@ ROOT = Path(__file__).resolve().parents[1]
 ROLE = ROOT / "roles" / "agent_sandbox"
 
 
+def runtime_defaults():
+    defaults = yaml.safe_load((ROLE / "defaults/main/00-runtime.yml").read_text(encoding="utf-8"))
+    defaults.update(yaml.safe_load((ROLE / "defaults/main/20-dispatcher.yml").read_text(encoding="utf-8")))
+    return defaults
+
+
 def render_text(path: Path, variables: dict) -> str:
     templar = Templar(loader=DataLoader())
     templar.available_variables = variables
@@ -23,7 +29,7 @@ def render(path: Path, variables: dict) -> dict:
 
 class AgentSandboxCriblRoute(unittest.TestCase):
     def test_s2s_port_uses_the_shared_tofu_constant(self):
-        defaults = yaml.safe_load((ROLE / "defaults/main/00-runtime.yml").read_text(encoding="utf-8"))
+        defaults = runtime_defaults()
 
         self.assertIn(
             "hostvars['localhost']['tofu_data']['constants']['service_ports']['cribl_s2s']",
@@ -89,7 +95,7 @@ class AgentSandboxCriblRoute(unittest.TestCase):
         self.assertEqual(output["port"], 10300)
 
     def test_s2s_firewall_destination_uses_existing_tofu_inventory(self):
-        defaults = yaml.safe_load((ROLE / "defaults/main/00-runtime.yml").read_text(encoding="utf-8"))
+        defaults = runtime_defaults()
 
         self.assertIn(
             "hostvars['localhost']['tofu_data']['containers']['haproxy']['ip']",

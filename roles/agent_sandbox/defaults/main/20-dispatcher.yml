@@ -1,0 +1,71 @@
+---
+# Optional host dispatcher from dryvist/nix-agent-sandbox. Share the single
+# literal image pin used by the authenticated ZCode Web service in 00-runtime.yml.
+agent_sandbox_dispatch_image: "{{ agent_sandbox_zcode_web_image }}"
+# Seconds allowed for the first pull of a new job image, which exceeds the
+# 240-second task_timeout; the profile read polls instead of blocking.
+agent_sandbox_dispatch_image_pull_timeout: 900
+# Seconds allowed for the bounded pre-pull of the compose images; a new tag can exceed the 240-second task_timeout.
+agent_sandbox_image_pull_timeout: 900
+# The CI resolver is fetched at this commit too: update agent_sandbox_ci_resolver_source_sha256 with it.
+agent_sandbox_dispatch_source_commit: 953ead3a26d7b2fbdb750c07f5fcdab87f6f8d56
+agent_sandbox_dispatch_sources:
+  - { name: agent-dispatch-result.sh, sha256: 6edd20a23a3091ef9117eb96d1b34f5900a0e45075a86a80fea978c69871edf5 }
+  - { name: agent-dispatch.sh, sha256: e8f82d33c95a84850effa1084f572d1fd7a7cdbe7026a16e7341e915169a6a75 }
+  - { name: dispatch-ssh.sh, sha256: d615419e9bd0df811cd52165042a0ec1eacf2508a9f15a093c730f4b70f67688 }
+agent_sandbox_dispatch_stage_prefix: "/tmp/agent-sandbox-{{ agent_sandbox_dispatch_source_commit[:8] }}-"
+agent_sandbox_dispatch_dispatcher: /usr/local/bin/agent-dispatch
+agent_sandbox_dispatch_state_dir: /var/lib/agent-dispatch
+agent_sandbox_job_github_write: false
+# shortcut: matches the medium lane's served window (RTX 6000 vLLM
+# max_model_len); update with the GPU profile until the router exposes it.
+agent_sandbox_opencode_context_tokens: 98304
+agent_sandbox_opencode_output_tokens: 8192
+agent_sandbox_job_entrypoint: /usr/local/lib/agent-sandbox/job-entrypoint
+# ZCode stall window.
+agent_sandbox_zcode_refresh_stall_seconds: 2700
+agent_sandbox_zcode_refresh_stall_seconds_flash: 1500
+# First response backstop.
+agent_sandbox_zcode_first_response_seconds: 1800
+# Hello preflight deadline.
+agent_sandbox_zcode_preflight_seconds: 90
+# Prompt body is sourced from the prompt catalog; keep only its path and ref here.
+agent_sandbox_zcode_preflight_prompt_file: automation/agent-sandbox-zcode-preflight.md
+agent_sandbox_zcode_preflight_prompt_catalog_ref: v1
+agent_sandbox_zcode_preflight_prompt_catalog_base: >-
+  {{ ((tofu_data | default({})).get('cache_proxy_urls', {}).get('raw_cache', [])
+     | first | default('', true)).rstrip('/') }}/github_raw/jpe-ai-agents/ai-llm-prompts/{{
+  agent_sandbox_zcode_preflight_prompt_catalog_ref }}
+# Seconds the dispatcher lets one run keep going (AGENT_TIMEOUT_DEFAULT and
+# AGENT_TIMEOUT_FLASH in the profile below). Each job authenticates its
+# sandbox AppRole exactly once and the in-job OpenBao Agent renews that token
+# up to the role's token_max_ttl;
+# dryvist.secrets_management declares that bound for every per-job identity in
+# roles/openbao/defaults/main/07h-sandbox-agent-approles.yml. That bound must
+# stay above the longest model-class timeout plus a margin — the single-use
+# SecretID makes any second login impossible — and
+# tests/test_agent_sandbox_openbao_client.py fails when the two sides drift
+# apart. Raise the bound there first.
+agent_sandbox_job_timeout: 5400
+agent_sandbox_job_timeout_flash: 3600
+# Read the checksum from OpenBao's signed release manifest at converge time.
+# renovate: datasource=github-releases depName=openbao/openbao
+agent_sandbox_dispatch_bao_version: "2.7.3"
+agent_sandbox_dispatch_bao_bin: /usr/local/bin/bao
+agent_sandbox_dispatch_bao_stage_file: "/tmp/agent-sandbox-openbao-{{ agent_sandbox_dispatch_bao_version }}.tar.gz"
+agent_sandbox_dispatch_bao_stage_dir: "/tmp/agent-sandbox-openbao-{{ agent_sandbox_dispatch_bao_version }}"
+agent_sandbox_dispatch_alert_env_file: /etc/agent-sandbox/dispatcher-alert/dispatcher-alert.env
+agent_sandbox_dispatch_bao_addr: "https://openbao.{{ ingress_domain }}"
+agent_sandbox_router_host: "llm.{{ ingress_domain }}"
+agent_sandbox_dispatch_router_base_url: "https://{{ agent_sandbox_router_host }}/v1"
+# Vikunja project that receives each job's fixed-format result (AI Jobs).
+agent_sandbox_dispatch_vikunja_project: 55
+# API base URLs the dispatcher hands to each job for its Vikunja and Zammad MCP servers.
+agent_sandbox_dispatch_vikunja_url: "https://vikunja.{{ ingress_domain }}/api/v1"
+agent_sandbox_dispatch_zammad_url: "https://zammad.{{ ingress_domain }}/api/v1"
+# Repository owners the dispatcher refuses, as a comma-separated list; it fails closed when empty or malformed.
+agent_sandbox_dispatch_repo_denylist: JacobPEvans-personal
+# Repository owners the dispatcher may act on: a JSON array of owner strings
+# from the converge environment. The role fails closed when it is empty.
+agent_sandbox_dispatch_repo_allowlist: >-
+  {{ lookup('env', 'AGENT_SANDBOX_DISPATCH_REPO_ALLOWLIST') | default('[]', true) | from_json }}

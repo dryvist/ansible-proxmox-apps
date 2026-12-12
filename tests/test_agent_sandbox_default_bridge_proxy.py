@@ -30,6 +30,7 @@ def load(path: Path):
 
 def render_compose(enabled: bool) -> dict:
     variables = dict(load(ROLE / "defaults/main/00-runtime.yml"))
+    variables.update(load(ROLE / "defaults/main/20-dispatcher.yml"))
     variables.update(
         {
             "ansible_managed": "test",

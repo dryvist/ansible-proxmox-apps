@@ -32,8 +32,14 @@ def load(path: Path):
     return yaml.safe_load(path.read_text(encoding="utf-8"))
 
 
+def runtime_defaults() -> dict:
+    defaults = load(ROLE / "defaults/main/00-runtime.yml")
+    defaults.update(load(ROLE / "defaults/main/20-dispatcher.yml"))
+    return defaults
+
+
 def render_compose(enabled: bool, docs_enabled: bool = False) -> dict:
-    variables = dict(load(ROLE / "defaults/main/00-runtime.yml"))
+    variables = dict(runtime_defaults())
     variables.update(
         {
             "ansible_managed": "test",
@@ -67,7 +73,7 @@ def guarded(task: dict) -> bool:
 
 def evaluate_image_refusal(enabled: bool) -> tuple[bool, bool, str]:
     """Evaluate the role's example-repository gate: (runs, passes, fail_msg)."""
-    defaults = load(ROLE / "defaults/main/00-runtime.yml")
+    defaults = runtime_defaults()
     templar = Templar(loader=DataLoader())
     # Resolve the default first: a trusted template never expands untrusted
     # strings nested inside it, so the condition must see the resolved image.
@@ -158,7 +164,7 @@ class ZcodeWebGate(unittest.TestCase):
         self.assertFalse(runs)
 
     def test_role_default_keeps_the_service_on(self):
-        self.assertIs(load(ROLE / "defaults/main/00-runtime.yml")[FLAG], True)
+        self.assertIs(runtime_defaults()[FLAG], True)
 
     def test_sandbox_guest_turns_it_off(self):
         self.assertIs(load(ROOT / "inventory/host_vars/ai-sandbox-01.yml")[FLAG], False)

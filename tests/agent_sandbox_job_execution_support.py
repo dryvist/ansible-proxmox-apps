@@ -25,6 +25,7 @@ _TEMPLATE_LOOKUP_RE = re.compile(
 ROOT = Path(__file__).resolve().parents[1]
 ROLE = ROOT / "roles/agent_sandbox"
 DEFAULTS = yaml.safe_load((ROLE / "defaults/main/00-runtime.yml").read_text())
+DEFAULTS.update(yaml.safe_load((ROLE / "defaults/main/20-dispatcher.yml").read_text()))
 CHANGES = yaml.safe_load((ROLE / "vars/job_execution.yml").read_text())[
     "agent_sandbox_job_source_changes"
 ]

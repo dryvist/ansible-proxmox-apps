@@ -19,7 +19,7 @@ finishes, so a silent first turn after a passed preflight is work, not death.
 
 ## Time limits
 
-Role variables in `defaults/main/00-runtime.yml`:
+Dispatcher limit variables in `defaults/main/20-dispatcher.yml`:
 
 | Limit | Variable | Default | Container environment |
 | --- | --- | --- | --- |
