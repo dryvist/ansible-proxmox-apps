@@ -18,6 +18,9 @@ _DEFAULT_RES_RE = re.compile(
 )
 
 _FILE_LOOKUP_RE = re.compile(r"\{\{\s*lookup\('file',\s*role_path ~ '/vars/job_execution_entrypoint\.sh'\)\s*\}\}")
+_TEMPLATE_LOOKUP_RE = re.compile(
+    r"\{\{\s*lookup\('ansible\.builtin\.template',\s*role_path ~ '/vars/job_execution_entrypoint\.sh'\)\s*\}\}"
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 ROLE = ROOT / "roles/agent_sandbox"
@@ -72,13 +75,20 @@ def _render(node):
     if isinstance(node, list):
         return [_render(v) for v in node]
     if isinstance(node, str):
-        # Expand the role's file lookup exactly as the vars task would, then
+        # Expand the role's source lookup exactly as the vars task would, then
         # apply the same defaults the role's defaults layer would supply.
         if "lookup('file'" in node:
             return _FILE_LOOKUP_RE.sub(
                 lambda m: (ROLE / "vars/job_execution_entrypoint.sh").read_text(),
                 node,
             )
+        if "lookup('ansible.builtin.template'" in node:
+            template = (ROLE / "vars/job_execution_entrypoint.sh").read_text()
+            rendered = _DEFAULT_RES_RE.sub(
+                lambda m: str(DEFAULTS[m.group(1)]),
+                template,
+            )
+            return _TEMPLATE_LOOKUP_RE.sub(lambda m: rendered, node)
         return _DEFAULT_RES_RE.sub(
             lambda m: str(DEFAULTS[m.group(1)]),
             node,
@@ -107,23 +117,6 @@ def sources():
         for change in CHANGES[kind]:
             assert source.count(change["before"]) == change.get("count", 1)
             source = source.replace(change["before"], change["after"])
-        if kind == "entrypoint":
-            source = source.replace(
-                "{{ agent_sandbox_zcode_refresh_stall_seconds | default(2700) }}",
-                str(DEFAULTS["agent_sandbox_zcode_refresh_stall_seconds"]),
-            )
-            source = source.replace(
-                "{{ agent_sandbox_zcode_refresh_stall_seconds_flash | default(1500) }}",
-                str(DEFAULTS["agent_sandbox_zcode_refresh_stall_seconds_flash"]),
-            )
-            source = source.replace(
-                "{{ agent_sandbox_zcode_first_response_seconds | default(1800) }}",
-                str(DEFAULTS["agent_sandbox_zcode_first_response_seconds"]),
-            )
-            source = source.replace(
-                "{{ agent_sandbox_zcode_preflight_seconds | default(90) }}",
-                str(DEFAULTS["agent_sandbox_zcode_preflight_seconds"]),
-            )
         checked = subprocess.run(
             ["bash", "-n"], check=False, input=source, text=True, capture_output=True,
         )

@@ -10,9 +10,22 @@ import os
 import pytest
 
 from agent_sandbox_job_execution_support import (
-    DEFAULTS, bash, sources, zcode_guard_source as _zcode_guard_source,
+    CHANGES, DEFAULTS, bash, sources, zcode_guard_source as _zcode_guard_source,
     zcode_shim as _zcode_shim,
 )
+
+
+def test_zcode_entrypoint_guard_defaults_are_rendered():
+    entrypoint = CHANGES["entrypoint"][2]["after"]
+    assert "{{" not in entrypoint and all(
+        default in entrypoint
+        for default in (
+            "${AGENT_ZCODE_REFRESH_STALL_SECONDS_FLASH:-\\\n    1500}",
+            "${AGENT_ZCODE_REFRESH_STALL_SECONDS_DEFAULT:-\\\n    2700}",
+            'first_response_window_seconds="1800"',
+            'preflight_window_seconds="90"',
+        )
+    )
 
 
 def test_zcode_preflight_prompt_reaches_container(sources):
