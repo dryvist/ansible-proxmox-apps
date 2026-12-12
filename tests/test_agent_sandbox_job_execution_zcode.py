@@ -15,6 +15,10 @@ from agent_sandbox_job_execution_support import (
 )
 
 
+def test_zcode_preflight_prompt_reaches_container(sources):
+    assert 'AGENT_ZCODE_PREFLIGHT_PROMPT=${AGENT_ZCODE_PREFLIGHT_PROMPT:-}' in sources["dispatcher"]
+
+
 def test_zcode_healthy_not_due_refresh_sequence_succeeds(sources, tmp_path):
     assert DEFAULTS["agent_sandbox_zcode_refresh_stall_seconds"] == 2700
     assert DEFAULTS["agent_sandbox_zcode_refresh_stall_seconds_flash"] == 1500

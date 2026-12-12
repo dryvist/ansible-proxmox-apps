@@ -1,4 +1,23 @@
 ---
+- name: Read the ZCode preflight prompt from the pinned prompt catalog
+  ansible.builtin.set_fact:
+    _agent_sandbox_zcode_preflight_prompt: >-
+      {{ lookup('ansible.builtin.url',
+                agent_sandbox_zcode_preflight_prompt_catalog_base ~ '/' ~ agent_sandbox_zcode_preflight_prompt_file,
+                split_lines=false, errors='ignore')
+         | regex_replace('(?s)^---\n.*?\n---\n+', '')
+         | trim }}
+
+- name: Require a non-empty ZCode preflight prompt
+  ansible.builtin.assert:
+    that:
+      - _agent_sandbox_zcode_preflight_prompt | length > 0
+    fail_msg: >-
+      The ZCode preflight prompt is empty or unavailable at
+      {{ agent_sandbox_zcode_preflight_prompt_file }} in ai-llm-prompts
+      (ref {{ agent_sandbox_zcode_preflight_prompt_catalog_ref }}).
+    quiet: true
+
 - name: Load dispatcher source changes
   ansible.builtin.include_vars:
     file: "{{ role_path }}/vars/job_execution_dispatcher.yml"

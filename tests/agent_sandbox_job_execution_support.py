@@ -30,7 +30,8 @@ CHANGES["dispatcher"] = yaml.safe_load(
 )["agent_sandbox_job_dispatcher_source_changes"]["dispatcher"]
 
 
-PREFLIGHT_PROMPT = DEFAULTS["agent_sandbox_zcode_preflight_prompt"]
+# A test-only sentinel keeps the production prompt in ai-llm-prompts.
+PREFLIGHT_PROMPT = "fixture-preflight"
 
 
 def zcode_guard_source(sources):
@@ -132,11 +133,9 @@ def sources():
 
 
 def bash(script, tmp_path, *, timeout=None, **values):
-    env = dict(
-        os.environ,
-        AGENT_ZCODE_PREFLIGHT_PROMPT=DEFAULTS["agent_sandbox_zcode_preflight_prompt"],
-        **values,
-    )
+    env = dict(os.environ)
+    env.setdefault("AGENT_ZCODE_PREFLIGHT_PROMPT", PREFLIGHT_PROMPT)
+    env.update(values)
     env.update(GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_SYSTEM="/dev/null")
     return subprocess.run(
         ["bash", "-euo", "pipefail", "-c", script],

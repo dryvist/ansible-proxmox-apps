@@ -4,9 +4,13 @@ This file holds the detail moved out of [README.md](../README.md), which keeps
 the spawn contract itself: `zcode --mode yolo` with the prompt in `AGENT_PROMPT`,
 stderr merged into the guarded stream, and one shell function
 `run_zcode_prompt` called twice, once for the preflight and once for the real
-prompt. The preflight prompt is `Reply with the one word hello`; the job
-proceeds only if zcode exits 0 with `hello` (case-insensitive) in its output
-within `agent_sandbox_zcode_preflight_seconds` (default 90,
+prompt. The preflight prompt body is loaded from
+`agent_sandbox_zcode_preflight_prompt_file` in ai-llm-prompts at
+`agent_sandbox_zcode_preflight_prompt_catalog_ref` (default `v1`); its default
+path is `automation/agent-sandbox-zcode-preflight.md`. The role fails before configuring the
+dispatcher when the fetched prompt is empty or unavailable. The job proceeds
+only if zcode exits 0 with `hello` (case-insensitive) in its output within
+`agent_sandbox_zcode_preflight_seconds` (default 90,
 `AGENT_ZCODE_PREFLIGHT_SECONDS`). Otherwise the job ends with exit status 77
 and `agent-entrypoint: zcode preflight got no hello within <window>s; the
 model request path is not working.` The real prompt never runs after a failed
