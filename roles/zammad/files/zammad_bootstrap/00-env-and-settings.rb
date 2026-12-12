@@ -1,3 +1,5 @@
+require 'json'
+
 changed = false
 UserInfo.current_user_id = 1 # act as the system user for created_by/updated_by
 
@@ -11,22 +13,26 @@ fqdn         = env!('ZAMMAD_FQDN')
 es_url       = env!('ZAMMAD_ES_URL')
 admin_email  = env!('ZAMMAD_ADMIN_EMAIL')
 admin_pass   = env!('ZAMMAD_ADMIN_PASSWORD')
-api_token    = env!('ZAMMAD_API_TOKEN')
-ai_api_token = env!('ZAMMAD_AI_API_TOKEN')
-hermes_email = env!('ZAMMAD_HERMES_EMAIL')
-ai_email     = env!('ZAMMAD_AI_EMAIL')
-agent_write_email = env!('ZAMMAD_AGENT_WRITE_EMAIL')
-agent_write_api_token = env!('ZAMMAD_AGENT_WRITE_API_TOKEN')
-splunk_email = env!('ZAMMAD_SPLUNK_EMAIL')
-splunk_api_token = env!('ZAMMAD_SPLUNK_API_TOKEN')
-ntfy_email = env!('ZAMMAD_NTFY_EMAIL')
-ntfy_api_token = env!('ZAMMAD_NTFY_API_TOKEN')
-cribl_email = env!('ZAMMAD_CRIBL_EMAIL')
-cribl_api_token = env!('ZAMMAD_CRIBL_API_TOKEN')
-triage_email = env!('ZAMMAD_TRIAGE_EMAIL')
-triage_api_token = env!('ZAMMAD_TRIAGE_API_TOKEN')
-clerk_email = env!('ZAMMAD_CLERK_EMAIL')
-clerk_api_token = env!('ZAMMAD_CLERK_API_TOKEN')
+# One row per token-only service bot (defaults/main/03-service-bots.yml). Fail
+# on a malformed row here, before anything is written; name the row, never a value.
+service_bots = JSON.parse(env!('ZAMMAD_SERVICE_BOTS'))
+raise 'ZAMMAD_SERVICE_BOTS must be a non-empty JSON array' unless service_bots.is_a?(Array) && !service_bots.empty?
+
+service_bots.each_with_index do |bot, index|
+  label = bot.is_a?(Hash) && bot['name'].is_a?(String) ? bot['name'] : "row #{index}"
+  valid = bot.is_a?(Hash) &&
+          %w[name email firstname lastname token].all? { |key| bot[key].is_a?(String) && !bot[key].empty? } &&
+          bot['permissions'].is_a?(Array) && !bot['permissions'].empty? &&
+          bot['permissions'].all? { |name| name.is_a?(String) } &&
+          (bot['access'].nil? || (bot['access'].is_a?(Hash) &&
+            %w[groups rights].all? do |key|
+              bot['access'][key].is_a?(Array) && bot['access'][key].all? { |name| name.is_a?(String) }
+            end))
+  raise "ZAMMAD_SERVICE_BOTS #{label} is malformed" unless valid
+end
+bot_names = service_bots.map { |bot| bot['name'] }
+raise 'ZAMMAD_SERVICE_BOTS names must be unique' unless bot_names.uniq.size == bot_names.size
+
 smtp_host   = env!('ZAMMAD_SMTP_HOST')
 smtp_port   = env!('ZAMMAD_SMTP_PORT').to_i
 sender      = env!('ZAMMAD_NOTIFICATION_SENDER')

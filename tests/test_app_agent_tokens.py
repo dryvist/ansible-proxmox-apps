@@ -1,8 +1,11 @@
 """App-agent tokens use bounded scopes and shared idempotent publication."""
 
+import json
 import re
 
-from app_agent_helpers import _render, _task, _vikunja_defaults, _yaml
+import yaml
+
+from app_agent_helpers import ROOT, _render, _task, _vikunja_defaults, _yaml
 
 
 _MISSING = object()
@@ -237,14 +240,10 @@ def test_zammad_agent_token_gate_covers_only_the_agent_tier_publish():
     defaults = _yaml("roles/zammad/defaults/main/02-smtp-signing-health.yml")
     assert defaults["zammad_token_publish_openbao"] is False
     assert defaults["zammad_agent_token_publish_openbao"] == "{{ zammad_token_publish_openbao }}"
-    tasks = _yaml("roles/zammad/tasks/main.yml")
-    gates = {
-        "Publish Zammad MCP connection to OpenBao": "zammad_token_publish_openbao | bool",
-        "Publish svc-splunk Zammad connection to OpenBao": "zammad_token_publish_openbao | bool",
-        "Publish svc-agent-write Zammad connection to OpenBao": "zammad_agent_token_publish_openbao | bool",
-    }
-    for name, when in gates.items():
-        assert _task(tasks, name)["when"] == when
+    tasks = _yaml("roles/zammad/tasks/publish_bot_block.yml")
+    assert len(tasks) == 1
+    assert tasks[0]["name"] == "Publish each Zammad bot connection to OpenBao"
+    assert "zammad_bots" in str(tasks[0]["loop"])
 
 
 def test_vikunja_token_tasks_run_after_user_creation_and_before_share_reconciles():

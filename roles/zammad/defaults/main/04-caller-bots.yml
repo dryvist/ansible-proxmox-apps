@@ -1,0 +1,37 @@
+---
+# The registry's zammad logins whose token the store generates on an agent-tier
+# leaf (agent_callers_app_logins from dryvist.homelab.agent_callers). The role reads
+# each one before the bootstrap (tasks/read_agent_tier_values.yml).
+zammad_agent_tier_logins: >-
+  {{ agent_callers_app_logins | default([])
+     | selectattr('app', 'equalto', 'zammad')
+     | selectattr('credential', 'equalto', 'generated') | list }}
+
+# Every caller the registry gives app logins (rows with app zammad and caller
+# true) gets its own bot with no row or switch here: svc-zammad-<caller>,
+# create, change and read in every incident group, ticket.agent only (no admin,
+# no knowledge base, no delete), and its store-generated token published back
+# to its own agent-tier leaf under the registry's field name.
+zammad_caller_bots: >-
+  {%- set _bots = [] -%}
+  {%- for _login in zammad_agent_tier_logins if _login.caller -%}
+  {%- set _discard = _bots.append({
+        'name': 'zammad-' ~ _login.agent,
+        'email': 'svc-zammad-' ~ _login.agent ~ '@' ~ tofu_data.domain,
+        'firstname': 'Zammad',
+        'lastname': _login.agent | title,
+        'token': (zammad_agent_tier_secret_values | default({}, true)).get(_login.secret_field, ''),
+        'permissions': ['ticket.agent'],
+        'access': {'groups': zammad_groups, 'rights': ['create', 'change', 'read']},
+        'publish': {
+          'enabled': zammad_agent_token_publish_openbao,
+          'mount': 'agent-tier',
+          'path': _login.tier,
+          'key': _login.token_field,
+        },
+      }) -%}
+  {%- endfor -%}
+  {{ _bots }}
+
+# Consumers loop over this list, never the two above.
+zammad_bots: "{{ zammad_service_bots + zammad_caller_bots }}"

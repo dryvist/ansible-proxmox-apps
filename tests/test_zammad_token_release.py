@@ -63,6 +63,15 @@ Token.seed(name: 'ai', user_id: 2, token: agent_write_api_token, preferences: ag
 Token.seed(name: 'agent-write', user_id: 6, token: ai_api_token, preferences: { 'permission' => %w[ticket.agent] })
 Token.seed(name: 'old triage token', user_id: 1, token: splunk_api_token)
 Token.seed(name: 'cribl', user_id: 5, token: 'fixture-secret-old-cribl', preferences: { 'permission' => %w[ticket.agent] })
+service_bots = [
+  {'name' => 'hermes', 'token' => api_token, 'permissions' => %w[ticket.agent knowledge_base.editor]},
+  {'name' => 'ai', 'token' => ai_api_token, 'permissions' => %w[ticket.agent knowledge_base.editor]},
+  {'name' => 'splunk', 'token' => splunk_api_token, 'permissions' => %w[ticket.agent]},
+  {'name' => 'ntfy', 'token' => ntfy_api_token, 'permissions' => %w[ticket.agent]},
+  {'name' => 'cribl', 'token' => cribl_api_token, 'permissions' => %w[ticket.agent]},
+  {'name' => 'agent-write', 'token' => agent_write_api_token, 'permissions' => %w[ticket.agent]},
+]
+bot_users = service_bots.to_h { |b| [b['name'], User.new(Token::ROWS.find { |t| t.name == b['name'] }.user_id, "svc-#{b['name']}@example.test")] }
 changed = false
 slice = File.read(ARGV[0])
 eval(slice, binding)
@@ -77,7 +86,9 @@ def _run(tmp_path) -> tuple[subprocess.CompletedProcess, list]:
     if ruby is None:
         pytest.skip("ruby is not available in this environment")
     fragment = FRAGMENT.read_text(encoding="utf-8")
-    (tmp_path / "slice.rb").write_text(fragment[fragment.index("agent_prefs = {") :], encoding="utf-8")
+    # The slice starts at the token-seeding section: the release loop and the
+    # per-row create/reconcile loop, with the stub models above them.
+    (tmp_path / "slice.rb").write_text(fragment[fragment.index("service_tokens = service_bots.map") :], encoding="utf-8")
     (tmp_path / "harness.rb").write_text(HARNESS, encoding="utf-8")
     result = subprocess.run(
         [ruby, str(tmp_path / "harness.rb"), str(tmp_path / "slice.rb"), str(tmp_path / "rows.json")],
@@ -113,7 +124,10 @@ def test_a_stale_holder_and_a_swapped_pair_are_released_then_set(tmp_path):
 
 
 def test_the_release_lines_are_shown_success_or_failure():
-    block = _task(_yaml(BOOTSTRAP_TASKS), "Run the Zammad bootstrap and name the failing fragment on failure")
+    block = _task(
+        _yaml("roles/zammad/tasks/main/bootstrap_run.yml"),
+        "Run the Zammad bootstrap and name the failing fragment on failure",
+    )
     (show,) = block["always"]
     assert show["no_log"] is False
 

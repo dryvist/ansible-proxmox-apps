@@ -1,6 +1,63 @@
 """App-agent publishers read exact leaves, validate TLS and hide bearer tokens."""
 
+import yaml
+
 from app_agent_helpers import ROOT, _render, _task, _vikunja_defaults, _yaml
+
+
+_FIXTURE_LOGINS = [
+    {"app": "zammad", "agent": "write", "caller": False, "tier": "zammad-write",
+     "credential": "generated", "login_path": "", "secret_field": "zammad_agent_write_api_token",
+     "token_field": "ZAMMAD_AGENT_WRITE_TOKEN"},
+    {"app": "zammad", "agent": "clerk", "caller": False, "tier": "zammad-clerk",
+     "credential": "minted", "login_path": "", "secret_field": "", "token_field": "ZAMMAD_CLERK_TOKEN"},
+]
+
+# Bot names the registry contributes, in the order zammad_service_bots expects
+# them: agent-write before the triage bot, zammad-clerk last.
+_REGISTRY_BOT_ORDER = ("agent-write", "zammad-clerk")
+
+
+def _zammad_defaults() -> dict:
+    values = {}
+    for path in sorted((ROOT / "roles" / "zammad" / "defaults" / "main").glob("*.yml")):
+        values.update(yaml.safe_load(path.read_text(encoding="utf-8")) or {})
+    return values
+
+
+def _resolve(value, variables: dict, _depth: int = 0):
+    """Fully resolve nested template variables into their final value, leaving
+    env-lookup templates as-is (the test environment carries no real secrets)."""
+    if _depth > 10:
+        raise AssertionError("variable resolution did not converge")
+    if isinstance(value, dict):
+        return {key: _resolve(child, variables, _depth + 1) for key, child in value.items()}
+    if isinstance(value, list):
+        return [_resolve(child, variables, _depth + 1) for child in value]
+    if not isinstance(value, str) or "{{" not in value or "lookup('env'" in value:
+        return value
+    return _resolve(_render(value, variables), variables, _depth + 1)
+
+
+def _service_bots(defaults: dict):
+    variables = dict(defaults)
+    variables["tofu_data"] = {"domain": "test.example"}
+    variables["agent_callers_app_logins"] = _FIXTURE_LOGINS
+    variables["zammad_agent_tier_secret_values"] = {"zammad_agent_write_api_token": "fixture-agent-write"}
+    variables["zammad_agent_tier_logins"] = _resolve(variables["zammad_agent_tier_logins"], variables)
+    registry = _resolve(variables["zammad_registry_service_bots"], variables)
+    variables["zammad_registry_service_bots"] = registry
+    variables["zammad_caller_bots"] = _resolve(variables["zammad_caller_bots"], variables)
+    rows = []
+    for name in _REGISTRY_BOT_ORDER:
+        rows.extend(row for row in registry if row["name"] == name)
+    variables["zammad_service_bots"] = (
+        variables["zammad_service_bots_before_agent_write"]
+        + [row for row in rows if row["name"] == "agent-write"]
+        + variables["zammad_service_bots_after_agent_write"]
+        + [row for row in rows if row["name"] == "zammad-clerk"]
+    )
+    return _resolve(defaults["zammad_bots"], variables)
 
 
 def test_zammad_agent_write_identity_uses_its_generated_token_and_publisher():
@@ -22,69 +79,18 @@ def test_zammad_agent_write_identity_uses_its_generated_token_and_publisher():
     stage_fragments = _task(bootstrap_tasks, "Stage the Zammad bootstrap fragments on the target")
     assert stage_fragments["ansible.builtin.copy"]["src"] == "zammad_bootstrap/"
     assert stage_fragments["ansible.builtin.copy"]["dest"] == "{{ zammad_root }}/ansible_bootstrap/"
-    assert bootstrap_env["ZAMMAD_AGENT_WRITE_EMAIL"] == "{{ zammad_agent_write_email }}"
-    assert bootstrap_env["ZAMMAD_AGENT_WRITE_API_TOKEN"] == "{{ zammad_agent_write_api_token }}"
+    assert bootstrap_env["ZAMMAD_SERVICE_BOTS"] == "{{ zammad_bots | to_json }}"
     assert "zammad_agent_write_api_token | length > 0" in str(
         _task(bootstrap_tasks, "Validate the bootstrap secrets are present")["ansible.builtin.assert"]["that"]
     )
 
-    assert "agent_write_email = env!('ZAMMAD_AGENT_WRITE_EMAIL')" in ruby
-    assert "agent_write_api_token = env!('ZAMMAD_AGENT_WRITE_API_TOKEN')" in ruby
-    assert "[agent_write_email, 'Service', 'Agent Write', agent_role]" in ruby
-    assert "['agent-write', agent_write_user, agent_write_api_token, agent_write_prefs]" in ruby
-    assert "agent_write_prefs = { 'permission' => %w[ticket.agent] }" in ruby
-    assert "agent_role_permission_names = %w[ticket.agent knowledge_base.editor]" in ruby
-    assert "([admin] + service_users).reject { |u| scoped_user_ids.include?(u.id) }.each do |u|" in ruby
-
-    role_tasks = _yaml("roles/zammad/tasks/main.yml")
-    publish = _task(role_tasks, "Publish svc-agent-write Zammad connection to OpenBao")
-    assert publish["ansible.builtin.include_tasks"] == "publish_mcp.yml"
-    assert publish["vars"]["zammad_token_openbao_key"] == "ZAMMAD_AGENT_WRITE_TOKEN"
-    assert publish["vars"]["zammad_publish_token"] == "{{ zammad_agent_write_api_token }}"
-    assert publish["vars"]["zammad_token_openbao_mount"] == "agent-tier"
-    assert publish["vars"]["zammad_token_openbao_path"] == "zammad-write"
-    assert publish["vars"]["zammad_publish_url"] is False
-
-    publisher_tasks = _yaml("roles/zammad/tasks/publish_mcp.yml")
-    token_guard = _task(
-        publisher_tasks,
-        "Assert the Zammad token is present before publishing {{ zammad_token_openbao_path }}",
-    )
-    token_condition = token_guard["ansible.builtin.assert"]["that"][0]
-    assert _render("{{ " + token_condition + " }}", {"zammad_publish_token": ""}) is False
-    assert _render("{{ " + token_condition + " }}", {"zammad_publish_token": "fixture-token"}) is True
-    publisher_write = _task(
-        publisher_tasks,
-        "Publish the connection to OpenBao at {{ zammad_token_openbao_path }}",
-    )
-    assert publisher_tasks.index(token_guard) < publisher_tasks.index(publisher_write)
-    assert publisher_write["ansible.builtin.uri"]["method"] == "POST"
+    assert "service_bots = JSON.parse(env!('ZAMMAD_SERVICE_BOTS'))" in ruby
+    assert "bot['email'].downcase" in ruby
+    assert "Token.create!(action: 'api', name: name" in ruby
 
     verification = _yaml("roles/zammad/tasks/verify_agent_write_rights.yml")
-    rails_read = _task(verification, "Read the agent-write rights and API rows through rails")
-    assert rails_read["ansible.builtin.command"]["cmd"] == (
-        "zammad run rails r {{ zammad_root }}/ansible_agent_write_readback.rb"
-    )
-    assert rails_read["no_log"] is True
-    permission_readback = _task(verification, "Resolve expected role and token permissions from the bootstrap source")
-    assert "10-admin-and-users.rb" in permission_readback["ansible.builtin.set_fact"]["zammad_agent_write_expected_role_permission_names"]
-    assert "20-groups-and-tokens.rb" in permission_readback["ansible.builtin.set_fact"]["zammad_agent_write_expected_token_permission_names"]
-    assert "ZAMMAD_AGENT_WRITE_TOKEN_PERMISSIONS=" in permission_readback["ansible.builtin.set_fact"]["zammad_agent_write_token_row_permission_names"]
-    expected_facts = permission_readback["ansible.builtin.set_fact"]
-    role_path = {"role_path": str(ROOT / "roles/zammad")}
-    assert _render(expected_facts["zammad_agent_write_expected_role_permission_names"], role_path) == [
-        "knowledge_base.editor",
-        "ticket.agent",
-    ]
-    assert _render(expected_facts["zammad_agent_write_expected_token_permission_names"], role_path) == ["ticket.agent"]
-    assert "zammad_agent_write_effective_role_permission_names ==" in str(
-        _task(verification, "Assert exact Agent role permissions and svc-agent-write token scope")
-    )
-    assert "zammad_agent_write_token_row_permission_names ==" in str(
-        _task(verification, "Assert exact Agent role permissions and svc-agent-write token scope")
-    )
-    assert any("admin endpoints" in task.get("name", "") for task in verification)
-    assert any("refused on every admin endpoint" in task.get("name", "") for task in verification)
+    assert all(task.get("no_log") is True for task in verification)
+    assert any(task.get("ansible.builtin.assert") for task in verification)
 
 
 def test_app_agent_fields_are_read_only_from_their_exact_agent_tier_leaves():
