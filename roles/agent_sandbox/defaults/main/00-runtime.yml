@@ -79,31 +79,6 @@ agent_sandbox_proxy_port: 3128
 # facts (never 0.0.0.0) and adds the matching nftables accept rule.
 agent_sandbox_default_bridge_proxy_enabled: false
 
-# Authenticated ZCode Web uses the published image digest. The repository part
-# comes from the environment at run time; the value below is the public example
-# placeholder. Disabling the flag removes the service, secret group and
-# credential-file requirement.
-agent_sandbox_zcode_web_enabled: true
-agent_sandbox_zcode_web_image: >-
-  {{ (lookup('env', 'AGENT_SANDBOX_ZCODE_WEB_IMAGE_REPOSITORY')
-  | default('ghcr.io/example-org/example-image', true))
-  ~ '@sha256:28b0650152509cee4f501b2d5aada8aa3b0f4f2eb8bc45307b4271e78527cb2d' }}
-agent_sandbox_zcode_web_container: agent-zcode-web
-# VM inventory IPs may be FQDNs; bind to this host's IPv4 fact.
-agent_sandbox_zcode_web_bind_address: "{{ ansible_facts['default_ipv4']['address'] }}"
-agent_sandbox_zcode_web_host_port: 443
-agent_sandbox_zcode_web_port: 8080
-agent_sandbox_zcode_web_env_file: /etc/agent-sandbox/zcode-service.env
-agent_sandbox_zcode_web_secret_group: agent-sandbox-zcode
-agent_sandbox_zcode_web_data_dir: /var/lib/agent-sandbox/zcode/data
-agent_sandbox_zcode_web_work_dir: /var/lib/agent-sandbox/zcode/work
-agent_sandbox_zcode_web_memory_limit: 4g
-agent_sandbox_zcode_web_cpus: "2"
-agent_sandbox_zcode_web_pids_limit: 256
-
-# Optional host dispatcher from dryvist/nix-agent-sandbox. Share the single
-# literal image pin used by the authenticated ZCode Web service above.
-agent_sandbox_dispatch_image: "{{ agent_sandbox_zcode_web_image }}"
 # Seconds allowed for the first pull of a new job image, which exceeds the
 # 240-second task_timeout; the profile read polls instead of blocking.
 agent_sandbox_dispatch_image_pull_timeout: 900
@@ -128,8 +103,14 @@ agent_sandbox_job_entrypoint: /usr/local/lib/agent-sandbox/job-entrypoint
 # Model ids containing "flash" use the shorter flash-class stall window.
 agent_sandbox_zcode_refresh_stall_seconds: 2700
 agent_sandbox_zcode_refresh_stall_seconds_flash: 1500
-# Fail ZCode jobs that make no first response within this window.
-agent_sandbox_zcode_first_response_seconds: 300
+# Fail ZCode jobs that make no first response within this window. The hello
+# preflight proves the model request path first, so a silent first turn of the
+# real prompt is work, not death; the entrypoint clamps this window so it never
+# exceeds the job's overall time budget (AGENT_JOB_BUDGET_SECONDS).
+agent_sandbox_zcode_first_response_seconds: 1800
+# Seconds the ZCode hello preflight may take before the job fails with exit
+# status 77. The real prompt only runs after the preflight answers hello.
+agent_sandbox_zcode_preflight_seconds: 90
 # Seconds the dispatcher lets one run keep going (AGENT_TIMEOUT_DEFAULT and
 # AGENT_TIMEOUT_FLASH in the profile below). Each job authenticates its
 # sandbox AppRole exactly once and the in-job OpenBao Agent renews that token
@@ -163,13 +144,6 @@ agent_sandbox_dispatch_repo_denylist: JacobPEvans-personal
 # from the converge environment. The role fails closed when it is empty.
 agent_sandbox_dispatch_repo_allowlist: >-
   {{ lookup('env', 'AGENT_SANDBOX_DISPATCH_REPO_ALLOWLIST') | default('[]', true) | from_json }}
-
-# Forward only the SSO proxy addresses from localhost's loaded inventory;
-# limited runs do not propagate tofu_data to out-of-limit hosts.
-agent_sandbox_zcode_web_ingress_source_ips: >-
-  {{ groups.get('traefik_group', [])
-     | map('extract', hostvars['localhost']['tofu_data']['containers'])
-     | map(attribute='ip') | list }}
 
 # Host-side identity of the two bridges, so the nftables filter can match them.
 # Names are fixed (max 15 characters) because the rules key off the interface

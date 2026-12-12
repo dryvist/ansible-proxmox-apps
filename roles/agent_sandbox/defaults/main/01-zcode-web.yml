@@ -1,0 +1,37 @@
+---
+# Authenticated ZCode Web service settings, split out of 00-runtime.yml.
+# The flag gates the compose service, secret group and credential-file
+# requirement; disabling it removes the service entirely.
+agent_sandbox_zcode_web_enabled: true
+
+# Authenticated ZCode Web uses the published image digest. The repository part
+# comes from the environment at run time; the value below is the public example
+# placeholder. Disabling the flag removes the service, secret group and
+# credential-file requirement.
+agent_sandbox_zcode_web_image: >-
+  {{ (lookup('env', 'AGENT_SANDBOX_ZCODE_WEB_IMAGE_REPOSITORY')
+  | default('ghcr.io/example-org/example-image', true))
+  ~ '@sha256:28b0650152509cee4f501b2d5aada8aa3b0f4f2eb8bc45307b4271e78527cb2d' }}
+agent_sandbox_zcode_web_container: agent-zcode-web
+# VM inventory IPs may be FQDNs; bind to this host's IPv4 fact.
+agent_sandbox_zcode_web_bind_address: "{{ ansible_facts['default_ipv4']['address'] }}"
+agent_sandbox_zcode_web_host_port: 443
+agent_sandbox_zcode_web_port: 8080
+agent_sandbox_zcode_web_env_file: /etc/agent-sandbox/zcode-service.env
+agent_sandbox_zcode_web_secret_group: agent-sandbox-zcode
+agent_sandbox_zcode_web_data_dir: /var/lib/agent-sandbox/zcode/data
+agent_sandbox_zcode_web_work_dir: /var/lib/agent-sandbox/zcode/work
+agent_sandbox_zcode_web_memory_limit: 4g
+agent_sandbox_zcode_web_cpus: "2"
+agent_sandbox_zcode_web_pids_limit: 256
+
+# Forward only the SSO proxy addresses from localhost's loaded inventory;
+# limited runs do not propagate tofu_data to out-of-limit hosts.
+agent_sandbox_zcode_web_ingress_source_ips: >-
+  {{ groups.get('traefik_group', [])
+     | map('extract', hostvars['localhost']['tofu_data']['containers'])
+     | map(attribute='ip') | list }}
+
+# Optional host dispatcher from dryvist/nix-agent-sandbox. Share the single
+# literal image pin used by the authenticated ZCode Web service above.
+agent_sandbox_dispatch_image: "{{ agent_sandbox_zcode_web_image }}"
