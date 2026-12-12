@@ -184,7 +184,7 @@ not establish collection or complete console output.
 The sandbox evidence is in `roles/agent_sandbox/templates/squid.conf.j2` and
 `roles/agent_sandbox/templates/docker-compose.yml.j2`. Its existing Edge inputs
 cover session spools and the allowlist audit, not the Squid log directory.
-Dify's [proxy configurations](https://github.com/dryvist/ansible-proxmox-ai/tree/develop/roles/dify_docker/templates)
+Dify's [proxy configurations](https://github.com/jpe-ansible/ansible-homelab-ai/tree/develop/roles/dify_docker/templates)
 support only a provisional inference: the
 [Squid image documentation](https://hub.docker.com/r/ubuntu/squid) describes both
 a file-log volume and Pebble logs. Inspect the pinned startup/configuration
@@ -198,7 +198,7 @@ and [environment settings](https://docs.zammad.org/en/latest/appendix/environmen
 describe `/opt/zammad/log/` and native `RAILS_LOG_TO_STDOUT` output. Elasticsearch
 also uses native file logs. [Sim observability](https://docs.sim.ai/platform/self-hosting/observability)
 does not verify the pinned vendor Compose artifact; the local
-[Compose override](https://github.com/dryvist/ansible-proxmox-ai/blob/develop/roles/sim_docker/templates/docker-compose.override.yml.j2)
+[Compose override](https://github.com/jpe-ansible/ansible-homelab-ai/blob/develop/roles/sim_docker/templates/docker-compose.override.yml.j2)
 sets images and data volumes without specifying logging. Sim's effective service
 inventory, drivers, mounts, cron logging, and OTEL settings remain UNKNOWN;
 documented app/realtime stdout and PostgreSQL workflow history do not resolve them.
