@@ -145,7 +145,7 @@ class MoleculeBranchPolicy(unittest.TestCase):
             "JacobPEvans/.github/.github/workflows/_ci-gate.yml",
         )
         self.assertRegex(gate["uses"].rsplit("@", 1)[1], r"^v[0-9]+$")
-        self.assertEqual(gate["if"], "${{ !cancelled() }}")
+        self.assertEqual(gate["if"], "${{ always() }}")
         self.assertEqual(gate["with"]["caller_jobs"], "${{ toJSON(needs) }}")
 
     def test_fork_main_pr_runs_full_matrix_and_only_waives_live_e2e(self):
