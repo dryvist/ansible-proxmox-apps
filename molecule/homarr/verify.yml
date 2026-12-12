@@ -280,7 +280,6 @@
           napp=\"select count(*) from app where name='\"+fx+\"'\";
           ntile=\"select count(*) from item where kind in ('app','bookmarks') and options\"
           \" like '%'||(select id from app where name='\"+fx+\"')||'%'\";
-          parse=lambda v: json.loads(v)['json'] if '\"json\"' in str(v) else json.loads(v);
           print(json.dumps({
             'onboarding': list(c.execute('select step from onboarding'))[0][0],
             'users': list(c.execute('select count(*) from user'))[0][0],
@@ -288,7 +287,7 @@
             'integrations': list(c.execute('select count(*) from integration'))[0][0],
             'fixture_apps': list(c.execute(napp))[0][0],
             'fixture_tiles': list(c.execute(ntile))[0][0],
-            'settings': {k: parse(v)
+            'settings': {k: json.loads(v)['json']
               for k, v in c.execute('select setting_key, value from serverSetting')},
             'public_boards': [r[0] for r in c.execute('select name from board where is_public=1')],
             'board_ids': dict(c.execute('select name, id from board'))}))"
