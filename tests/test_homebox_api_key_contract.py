@@ -6,18 +6,30 @@ import unittest
 
 import yaml
 
+from ansible import constants as C
+
 REPO = Path(__file__).resolve().parents[1]
+# The role comes from the installed jacobpevans.homebox collection
+# (`python3 scripts/install_galaxy_requirements.py`), like secrets_collection_support.py.
+ROLE = next(
+    path
+    for path in (
+        Path(entry).expanduser() / "ansible_collections/jacobpevans/homebox/roles/homebox"
+        for entry in C.COLLECTIONS_PATHS
+    )
+    if path.is_dir()
+)
 DEFAULTS = yaml.safe_load(
-    (REPO / "roles/homebox/defaults/main.yml").read_text(encoding="utf-8")
+    (ROLE / "defaults/main.yml").read_text(encoding="utf-8")
 )
 VARS = yaml.safe_load(
     (REPO / "inventory/group_vars/homebox_group.yml").read_text(encoding="utf-8")
 )
 ROLE_TASKS = yaml.safe_load(
-    (REPO / "roles/homebox/tasks/main.yml").read_text(encoding="utf-8")
+    (ROLE / "tasks/main.yml").read_text(encoding="utf-8")
 )
 API_KEY_TASKS = yaml.safe_load(
-    (REPO / "roles/homebox/tasks/api_key.yml").read_text(encoding="utf-8")
+    (ROLE / "tasks/api_key.yml").read_text(encoding="utf-8")
 )
 SECRET_WORDS = re.compile(r"password|token")
 

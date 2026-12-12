@@ -1,6 +1,6 @@
 # Copyright (c) 2026 JacobPEvans
 # GNU General Public License v3.0+ (see LICENSE or https://www.gnu.org/licenses/gpl-3.0.txt)
-"""NixOS guests join nixos_guests instead of managed_linux_guests and stay scraped.
+"""NixOS and unmanaged containers stay out of managed_linux_guests.
 
 Each case renders the real expression with Ansible's Templar, the engine the loader uses.
 """
@@ -61,6 +61,14 @@ class NixosGuestGroups(unittest.TestCase):
         groups = _groups({"tags": [], "os_type": "nixos"})
         self.assertIn("nixos_guests", groups)
         self.assertNotIn("managed_linux_guests", groups)
+
+    def test_unmanaged_guest_skips_managed_linux_guests(self):
+        groups = _groups({"tags": [], "os_type": "unmanaged"})
+        self.assertIn("lxc_containers", groups)
+        self.assertIn("all", groups)
+        self.assertIn("unmanaged_guests", groups)
+        self.assertNotIn("managed_linux_guests", groups)
+        self.assertNotIn("nixos_guests", groups)
 
     def test_nixos_guest_stays_in_scrape_set(self):
         self.assertEqual(_scraped(["debian-guest"], ["nixos-guest"]), ["debian-guest", "nixos-guest"])

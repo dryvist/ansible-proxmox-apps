@@ -20,6 +20,7 @@ homebox_db_password: >-
 # host. A guest hostname is a stable service identifier here, not an address.
 homebox_db_host: >-
   {{ postgres_apps_primary_host }}.{{ hostvars['localhost']['tofu_data']['domain'] }}
+homebox_db_port: "{{ tofu_data.constants.service_ports.postgres_default }}"
 
 # The first account exists, so sign-ups are closed. On a fresh instance set the flag
 # to false, converge, create the first account, then set it back to true (role
@@ -29,10 +30,17 @@ homebox_options_allow_registration: "{{ not (homebox_first_account_created | boo
 
 # Mint and publish the Homebox service API key during converge.
 homebox_api_key_publish_openbao: true
+# The admin login the API key mint signs in with (OpenBao apps domain).
+homebox_admin_email: "{{ bao_apps_secrets.homebox_admin_email | default('', true) }}"
+homebox_admin_password: "{{ bao_apps_secrets.homebox_admin_password | default('', true) }}"
 
 # Robust auto-restart, as vikunja_group.yml does for vikunja.
 systemd_restart_policy_services:
   - homebox
+
+# --- Backups -----------------------------------------------------------------------
+homebox_backup_enabled: true
+homebox_backup_bucket: dryvist-homebox-backups
 
 # --- Backup credentials ---------------------------------------------------------
 # restic password, shared by both repositories. It encrypts every repository, so

@@ -1,5 +1,19 @@
 # Changelog
 
+## [5.132.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.132.0...v5.132.1) (2026-12-12)
+
+
+### Bug Fixes
+
+* **guests:** exclude NixOS and unmanaged guests from Debian plays ([#4503](https://github.com/dryvist/ansible-proxmox-apps/issues/4503)) ([5ef742f](https://github.com/dryvist/ansible-proxmox-apps/commit/5ef742f2227a85df935550ca4a0001ad0aab0466))
+
+## [5.132.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.131.4...v5.132.0) (2026-12-12)
+
+
+### Features
+
+* **homebox:** converge from the jacobpevans.homebox collection ([#4497](https://github.com/dryvist/ansible-proxmox-apps/issues/4497)) ([4d995b0](https://github.com/dryvist/ansible-proxmox-apps/commit/4d995b060378cb5796f00bdf7486539cd7f58ce6))
+
 ## [5.131.4](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.131.3...v5.131.4) (2026-12-11)
 
 
