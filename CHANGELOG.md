@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.132.4](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.132.3...v5.132.4) (2026-12-12)
+
+
+### Bug Fixes
+
+* **agent_sandbox:** pin agent image with the ZCode 4 credential secret ([#4513](https://github.com/dryvist/ansible-proxmox-apps/issues/4513)) ([fc82a65](https://github.com/dryvist/ansible-proxmox-apps/commit/fc82a655c1c02734d33523b25a8e45ed775e8756))
+
 ## [5.132.3](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.132.2...v5.132.3) (2026-12-12)
 
 
