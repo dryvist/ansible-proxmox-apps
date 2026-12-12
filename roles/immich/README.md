@@ -13,7 +13,7 @@ This role ships in the `ansible-proxmox-apps` repository and is applied via
 repo and installing collection dependencies:
 
 ```bash
-git clone https://github.com/dryvist/ansible-proxmox-apps.git
+git clone https://github.com/jpe-ansible/ansible-homelab-apps.git
 cd ansible-proxmox-apps
 python3 scripts/install_galaxy_requirements.py
 ```
