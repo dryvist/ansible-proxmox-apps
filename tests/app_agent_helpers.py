@@ -8,6 +8,8 @@ from ansible.template import Templar, trust_as_template
 
 ROOT = Path(__file__).resolve().parents[1]
 
+_INCLUDE_DEPTH = 3
+
 
 def _yaml(relative_path: str, _depth: int = 0):
     tasks = yaml.safe_load((ROOT / relative_path).read_text(encoding="utf-8"))
@@ -46,15 +48,47 @@ def _render(value, variables: dict):
     return templar.template(trust_as_template(value))
 
 
-def _task_tree(tasks: list[dict]):
+def _task_tree(tasks: list[dict], relative_path: str | None = None, depth: int = 0):
     for task in tasks or []:
         if isinstance(task, list):
-            yield from _task_tree(task)
+            yield from _task_tree(task, relative_path, depth)
             continue
         yield task
         for branch in ("block", "rescue", "always"):
-            yield from _task_tree(task.get(branch, []))
+            yield from _task_tree(task.get(branch, []), relative_path, depth)
+        included = task.get("ansible.builtin.include_tasks")
+        if isinstance(included, str) and relative_path and depth < _INCLUDE_DEPTH:
+            path = (ROOT / relative_path).parent / included
+            yield from _task_tree(_yaml(str(path)), str(path), depth + 1)
 
 
-def _task(tasks: list[dict], name: str) -> dict:
-    return next(task for task in _task_tree(tasks) if task.get("name") == name)
+def _uri_tasks(path):
+    return [task for task in _task_tree(_yaml(str(path))) if "ansible.builtin.uri" in task]
+
+
+def _when_text(task):
+    when = task.get("when", "")
+    if isinstance(when, list):
+        return " ".join(str(clause) for clause in when)
+    return str(when)
+
+
+def _login(agent, caller):
+    return {
+        "app": "vikunja",
+        "agent": agent,
+        "caller": caller,
+        "tier": f"vikunja-{agent}",
+        "credential": "password",
+        "login_path": f"vikunja-{agent}-login",
+        "secret_field": f"vikunja_agent_{agent}_password",
+        "token_field": f"VIKUNJA_AGENT_{agent.upper()}_TOKEN",
+    }
+
+
+def _task(tasks: list[dict], name: str, relative_path: str | None = None) -> dict:
+    return next(
+        task
+        for task in _task_tree(tasks, relative_path)
+        if task.get("name") == name
+    )

@@ -48,17 +48,18 @@
       the project out of vikunja_tracker_board_projects, then rerun.
   when: vikunja_tracker_board_login | length == 0
 
-- name: "Read the views of project {{ vikunja_tracker_board_project }}"
-  ansible.builtin.uri:
-    url: "http://localhost:{{ vikunja_port }}/api/v1/projects/{{ vikunja_tracker_board_project }}/views"
-    method: GET
-    headers:
-      Authorization: "Bearer {{ vikunja_tracker_board_login.json.token }}"
-    status_code: [200]
-    timeout: "{{ vikunja_api_timeout }}"
-  register: vikunja_board_views
+- name: Read the tracker board views
+  ansible.builtin.include_tasks: read_project_views.yml
+  vars:
+    vikunja_project_views_task_name: >-
+      Read the views of project {{ vikunja_tracker_board_project }}
+    vikunja_project_views_project_id: "{{ vikunja_tracker_board_project }}"
+    vikunja_project_views_login: "{{ vikunja_tracker_board_login }}"
+
+- name: Register the tracker board views
+  ansible.builtin.set_fact:
+    vikunja_board_views: "{{ vikunja_project_views_read }}"
   changed_when: false
-  check_mode: false
   no_log: true
 
 - name: "Pick the kanban view of project {{ vikunja_tracker_board_project }}"

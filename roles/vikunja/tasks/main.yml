@@ -124,54 +124,20 @@
   changed_when: true
   no_log: true
 
-- name: Create Vikunja app-agent users (idempotent — skipped if already present)
-  ansible.builtin.command:
-    argv:
-      - "{{ vikunja_binary_path }}"
-      - user
-      - create
-      - "--username={{ vikunja_agent_tier.username }}"
-      - "--email={{ vikunja_agent_tier.username }}@{{ tofu_data.domain }}"
-      - "--password={{ vikunja_agent_passwords.get(vikunja_agent_tier.password_field, '') }}"
-  loop: "{{ vikunja_agent_tiers }}"
-  loop_control:
-    loop_var: vikunja_agent_tier
-    label: "{{ vikunja_agent_tier.id }}"
-  when:
-    - vikunja_agent_passwords.get(vikunja_agent_tier.password_field, '') | length > 0
-    - >-
-      not (vikunja_user_list.stdout | default('', true)
-           | regex_search('(?:^|\\s|\\|)' ~ vikunja_agent_tier.username ~ '(?:\\s|\\||$)'))
-  changed_when: true
-  no_log: true
+- name: Create app-agent tier and agent role users
+  ansible.builtin.include_tasks: agent_users.yml
 
-- name: Create Vikunja agent role users (idempotent — skipped if already present)
-  ansible.builtin.command:
-    argv:
-      - "{{ vikunja_binary_path }}"
-      - user
-      - create
-      - "--username={{ vikunja_agent_role.username }}"
-      - "--email={{ vikunja_agent_role.username }}@{{ tofu_data.domain }}"
-      - "--password={{ vikunja_agent_passwords.get(vikunja_agent_role.password_field, '') }}"
-  loop: >-
-    {{ vikunja_agent_roles_active }}
-  loop_control:
-    loop_var: vikunja_agent_role
-    label: "{{ vikunja_agent_role.role }}"
-  when:
-    - vikunja_agent_passwords.get(vikunja_agent_role.password_field, '') | length > 0
-    - >-
-      not (vikunja_user_list.stdout | default('', true)
-           | regex_search('(?:^|\\s|\\|)' ~ vikunja_agent_role.username ~ '(?:\\s|\\||$)'))
-  changed_when: true
-  no_log: true
-
+# The catalog walk also runs under the agent-boards tag: the agent boards
+# block reuses its surviving owner session and project list instead of
+# logging in and listing projects again.
 - name: Build the visible Vikunja project catalog
-  ansible.builtin.include_tasks: agent_project_catalog.yml
+  ansible.builtin.include_tasks:
+    file: agent_project_catalog.yml
+    apply:
+      tags: [vikunja_agent_access, vikunja_agent_boards]
   when:
     - not ansible_check_mode
-  tags: vikunja_agent_access
+  tags: [vikunja_agent_access, vikunja_agent_boards]
 
 # Keep the role's direct shares aligned with its declared project/right map.
 # This runs after users exist and before MCP token verification uses them.
@@ -210,6 +176,35 @@
   when:
     - not ansible_check_mode
   tags: vikunja_agent_access
+
+# One top-level board per entry of the role's agent roster, each with a
+# kanban view and an admin share to the Vikunja clerk user. Deferred
+# behind vikunja_agent_boards_enabled so merging the role changes nothing
+# until the inventory turns it on. The block consumes the catalog walk's
+# owner session and project list, so it runs after
+# agent_project_catalog.yml. The resolved project ids land in
+# vikunja_agent_board_ids for later roles.
+- name: Ensure every agent in the roster has its own top-level board
+  ansible.builtin.include_tasks:
+    file: agent_boards.yml
+    apply:
+      tags: [vikunja_agent_boards]
+  when:
+    - vikunja_agent_boards_enabled | bool
+    - not ansible_check_mode
+  tags: vikunja_agent_boards
+  no_log: true
+
+- name: Note agent board provisioning is not evaluated in check mode
+  ansible.builtin.debug:
+    msg: >-
+      Agent board provisioning is skipped in check mode (ansible.builtin.uri
+      does not support it). Run without --check to reconcile the agent boards.
+  when:
+    - vikunja_agent_boards_enabled | bool
+    - ansible_check_mode
+  tags: vikunja_agent_boards
+  no_log: true
 
 - name: Create the Vikunja operator user (idempotent — skipped if already present)
   ansible.builtin.command:

@@ -2,7 +2,7 @@
 
 import re
 
-from app_agent_helpers import _render, _task, _vikunja_defaults, _yaml
+from app_agent_helpers import _render, _task, _task_tree, _vikunja_defaults, _yaml
 
 
 _MISSING = object()
@@ -248,10 +248,13 @@ def test_zammad_agent_token_gate_covers_only_the_agent_tier_publish():
 
 
 def test_vikunja_token_tasks_run_after_user_creation_and_before_share_reconciles():
-    tasks = _yaml("roles/vikunja/tasks/main.yml")
+    main_path = "roles/vikunja/tasks/main.yml"
+    positions = {}
+    for index, task in enumerate(_task_tree(_yaml(main_path), main_path)):
+        positions.setdefault(task.get("name"), index)
 
     def position(name):
-        return tasks.index(_task(tasks, name))
+        return positions[name]
 
     tokens = position("Validate MCP API token scopes and publish when enabled")
     assert position("Create Vikunja service users (idempotent — skipped if already present)") < tokens

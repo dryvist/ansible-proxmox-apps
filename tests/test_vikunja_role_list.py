@@ -1,7 +1,7 @@
 # Run from the repository root with: python3 -m pytest tests --ignore=tests/e2e -v
 """Static contract for the per-calling-role Vikunja identities."""
 
-from app_agent_helpers import _render, _task_tree, _vikunja_defaults, _yaml
+from app_agent_helpers import _login, _render, _task_tree, _vikunja_defaults, _yaml
 
 
 ROLE_NAMES = {
@@ -193,19 +193,6 @@ def test_openhands_role_reads_one_task_and_comments_on_it():
     assert _render(set_value, defaults) == []
     assert _render(set_value, defaults | {"openhands_vikunja_task_project_id": 0}) == []
     assert _render(set_value, defaults | {"openhands_vikunja_task_project_id": 90}) == [90]
-
-
-def _login(agent, caller):
-    return {
-        "app": "vikunja",
-        "agent": agent,
-        "caller": caller,
-        "tier": f"vikunja-{agent}",
-        "credential": "password",
-        "login_path": f"vikunja-{agent}-login",
-        "secret_field": f"vikunja_agent_{agent}_password",
-        "token_field": f"VIKUNJA_AGENT_{agent.upper()}_TOKEN",
-    }
 
 
 def test_a_registry_caller_is_an_active_role_with_no_row_or_switch():
