@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.132.2](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.132.1...v5.132.2) (2026-12-12)
+
+
+### Bug Fixes
+
+* **ci:** run the merge gate even when the run is cancelled ([#4506](https://github.com/dryvist/ansible-proxmox-apps/issues/4506)) ([17a11c7](https://github.com/dryvist/ansible-proxmox-apps/commit/17a11c721d6e647ac7d73397c107727612e668fb))
+
 ## [5.132.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.132.0...v5.132.1) (2026-12-12)
 
 
