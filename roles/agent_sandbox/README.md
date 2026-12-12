@@ -224,8 +224,14 @@ contract (none are removed in this change):
 - `2>&1` stderr merge into the guarded stream — kept; the guard watches one stream.
 - Ignored `ZCode Built-in missing` line — kept; refresh noise must not reset the stall clock.
 - Ignored `ZCode Built-in skipped (not-due)` line — kept; same reason.
-- API-status lines (HTTP 4xx/5xx, `1302`, `rate limit`, `rate_limit`, `quota`, `error`+`code`) barred from counting as first progress — now redundant for its original purpose of keeping the short 300 s liveness probe honest, since the preflight proves the path; kept because the raised backstop still benefits.
-- First-response silence-means-death kill (exit 76) as a quick model-path liveness probe — now redundant as a probe; kept only as the generous 1800 s hang backstop.
+- API-status lines (HTTP 4xx/5xx, `1302`, `rate limit`, `rate_limit`,
+  `quota`, `error`+`code`) barred from counting as first progress — now
+  redundant for its original purpose of keeping the short 300 s liveness probe
+  honest, since the preflight proves the path; kept because the raised
+  backstop still benefits.
+- First-response silence-means-death kill (exit 76) as a quick model-path
+  liveness probe — now redundant as a probe; kept only as the generous
+  1800 s hang backstop.
 - Flash-vs-full stall window split (`*flash*` model IDs) — kept.
 - Workspace-change stall reset that prunes `.git` — kept.
 - Failure diagnostics dumping the last API status and the last 20 output lines — kept.

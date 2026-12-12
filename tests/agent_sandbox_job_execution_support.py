@@ -7,10 +7,17 @@ import hashlib
 import os
 import subprocess
 import urllib.request
+import re
 from pathlib import Path
 
 import pytest
 import yaml
+
+_DEFAULT_RES_RE = re.compile(
+    r"\{\{\s*(agent_sandbox_\w+)\s*\|\s*default\([^)]*\)\s*\}\}"
+)
+
+_FILE_LOOKUP_RE = re.compile(r"\{\{\s*lookup\('file',\s*role_path ~ '/vars/job_execution_entrypoint\.sh'\)\s*\}\}")
 
 ROOT = Path(__file__).resolve().parents[1]
 ROLE = ROOT / "roles/agent_sandbox"
@@ -18,6 +25,29 @@ DEFAULTS = yaml.safe_load((ROLE / "defaults/main/00-runtime.yml").read_text())
 CHANGES = yaml.safe_load((ROLE / "vars/job_execution.yml").read_text())[
     "agent_sandbox_job_source_changes"
 ]
+
+
+def _render(node):
+    if isinstance(node, dict):
+        return {k: _render(v) for k, v in node.items()}
+    if isinstance(node, list):
+        return [_render(v) for v in node]
+    if isinstance(node, str):
+        # Expand the role's file lookup exactly as the vars task would, then
+        # apply the same defaults the role's defaults layer would supply.
+        if "lookup('file'" in node:
+            return _FILE_LOOKUP_RE.sub(
+                lambda m: (ROLE / "vars/job_execution_entrypoint.sh").read_text(),
+                node,
+            )
+        return _DEFAULT_RES_RE.sub(
+            lambda m: str(DEFAULTS[m.group(1)]),
+            node,
+        )
+    return node
+
+
+CHANGES = _render(CHANGES)
 
 
 @pytest.fixture(scope="module")
