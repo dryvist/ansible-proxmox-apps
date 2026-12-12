@@ -48,8 +48,12 @@ def sources():
                 str(DEFAULTS["agent_sandbox_zcode_refresh_stall_seconds_flash"]),
             )
             source = source.replace(
-                "{{ agent_sandbox_zcode_first_response_seconds | default(300) }}",
+                "{{ agent_sandbox_zcode_first_response_seconds | default(1800) }}",
                 str(DEFAULTS["agent_sandbox_zcode_first_response_seconds"]),
+            )
+            source = source.replace(
+                "{{ agent_sandbox_zcode_preflight_seconds | default(90) }}",
+                str(DEFAULTS["agent_sandbox_zcode_preflight_seconds"]),
             )
         checked = subprocess.run(
             ["bash", "-n"], check=False, input=source, text=True, capture_output=True,

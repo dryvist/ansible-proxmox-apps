@@ -15,7 +15,8 @@ def test_default_and_mount_contract(sources):
     assert DEFAULTS["agent_sandbox_job_timeout_flash"] == 3600
     assert DEFAULTS["agent_sandbox_zcode_refresh_stall_seconds"] == 2700
     assert DEFAULTS["agent_sandbox_zcode_refresh_stall_seconds_flash"] == 1500
-    assert DEFAULTS["agent_sandbox_zcode_first_response_seconds"] == 300
+    assert DEFAULTS["agent_sandbox_zcode_first_response_seconds"] == 1800
+    assert DEFAULTS["agent_sandbox_zcode_preflight_seconds"] == 90
 
     # Verify template exports
     profile = (ROLE / "templates/agent-dispatch-profile.sh.j2").read_text()
@@ -43,6 +44,10 @@ def test_default_and_mount_contract(sources):
         "export AGENT_ZCODE_FIRST_RESPONSE_SECONDS={{ agent_sandbox_zcode_first_response_seconds | int }}"
         in profile
     )
+    assert (
+        "export AGENT_ZCODE_PREFLIGHT_SECONDS={{ agent_sandbox_zcode_preflight_seconds | int }}"
+        in profile
+    )
 
     # Verify container argument ordering in dispatcher patches
     patch = next(c for c in CHANGES["dispatcher"] if c["before"] == '    --name "agent-$1-$2"')
@@ -54,6 +59,8 @@ def test_default_and_mount_contract(sources):
     assert container_args[github_write + 4] == '    -e "AGENT_ZCODE_REFRESH_STALL_SECONDS_FLASH=${AGENT_ZCODE_REFRESH_STALL_SECONDS_FLASH:-}"'
     assert container_args[github_write + 5] == '    -e "AGENT_ZCODE_FIRST_RESPONSE_SECONDS=${AGENT_ZCODE_FIRST_RESPONSE_SECONDS:-}"'
     assert container_args[github_write + 6] == '    -e "AGENT_MODEL_CLASS=$8"'
+    assert '    -e "AGENT_ZCODE_PREFLIGHT_SECONDS=${AGENT_ZCODE_PREFLIGHT_SECONDS:-}"' in container_args
+    assert '    -e "AGENT_JOB_BUDGET_SECONDS=${budget}"' in container_args
     assert 'container_args "$id" "$run" "$tool" "$repo" "$cont" "$tty" "$mode" "$model_class"' in sources["dispatcher"]
 
     # Verify task configuration

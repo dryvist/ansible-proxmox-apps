@@ -128,8 +128,14 @@ agent_sandbox_job_entrypoint: /usr/local/lib/agent-sandbox/job-entrypoint
 # Model ids containing "flash" use the shorter flash-class stall window.
 agent_sandbox_zcode_refresh_stall_seconds: 2700
 agent_sandbox_zcode_refresh_stall_seconds_flash: 1500
-# Fail ZCode jobs that make no first response within this window.
-agent_sandbox_zcode_first_response_seconds: 300
+# Fail ZCode jobs that make no first response within this window. The hello
+# preflight proves the model request path first, so a silent first turn of the
+# real prompt is work, not death; the entrypoint clamps this window so it never
+# exceeds the job's overall time budget (AGENT_JOB_BUDGET_SECONDS).
+agent_sandbox_zcode_first_response_seconds: 1800
+# Seconds the ZCode hello preflight may take before the job fails with exit
+# status 77. The real prompt only runs after the preflight answers hello.
+agent_sandbox_zcode_preflight_seconds: 90
 # Seconds the dispatcher lets one run keep going (AGENT_TIMEOUT_DEFAULT and
 # AGENT_TIMEOUT_FLASH in the profile below). Each job authenticates its
 # sandbox AppRole exactly once and the in-job OpenBao Agent renews that token
