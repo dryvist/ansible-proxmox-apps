@@ -1,6 +1,19 @@
 ---
-- name: Load job source parameters
-  ansible.builtin.include_vars: "{{ role_path }}/vars/job_execution.yml"
+- name: Load dispatcher source changes
+  ansible.builtin.include_vars:
+    file: "{{ role_path }}/vars/job_execution_dispatcher.yml"
+    name: _agent_sandbox_job_dispatcher
+
+- name: Load entrypoint source changes
+  ansible.builtin.include_vars:
+    file: "{{ role_path }}/vars/job_execution.yml"
+    name: _agent_sandbox_job_entrypoint
+
+- name: Combine job source changes
+  ansible.builtin.set_fact:
+    agent_sandbox_job_source_changes:
+      dispatcher: "{{ _agent_sandbox_job_dispatcher.agent_sandbox_job_dispatcher_source_changes }}"
+      entrypoint: "{{ _agent_sandbox_job_entrypoint.agent_sandbox_job_source_changes.entrypoint }}"
 
 - name: Read the pinned image entrypoint path
   ansible.builtin.command:

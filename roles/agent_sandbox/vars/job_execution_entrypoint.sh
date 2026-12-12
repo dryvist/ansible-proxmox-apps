@@ -27,6 +27,7 @@
             first_response_window_seconds="${job_budget_seconds}"
           fi
         fi
+        preflight_prompt="${AGENT_ZCODE_PREFLIGHT_PROMPT:?agent sandbox preflight prompt is not configured}"
         workspace_root=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
         workspace_checkpoint_dir=$(mktemp -d "${TMPDIR:-/tmp}/agent-sandbox-progress.XXXXXX")
         trap 'rm -rf -- "${workspace_checkpoint_dir}"' EXIT
@@ -89,9 +90,11 @@
           now_microseconds=$((10#${now%%.*} * 1000000 + 10#${now#*.}))
           stall_deadline_microseconds=$((now_microseconds + stall_window_microseconds))
           first_response_deadline_microseconds=$((now_microseconds + first_response_window_microseconds))
+          preflight_deadline_microseconds=${first_response_deadline_microseconds}
           workspace_check_deadline_microseconds=$((now_microseconds + workspace_poll_interval_microseconds))
           stalled=false
           first_response_failed=false
+          preflight_hello_seen=false
           first_progress=false
           zcode_recent_lines=()
           zcode_recent_line_count=0
@@ -109,12 +112,23 @@
               fi
             fi
             failure_deadline_microseconds=${stall_deadline_microseconds}
+            if [ "${stage}" = preflight ] \
+              && [ "${preflight_hello_seen}" = false ] \
+              && [ "${preflight_deadline_microseconds}" -lt "${failure_deadline_microseconds}" ]; then
+              failure_deadline_microseconds=${preflight_deadline_microseconds}
+            fi
             if [ "${first_progress}" = false ] \
               && [ "${first_response_deadline_microseconds}" -lt "${failure_deadline_microseconds}" ]; then
               failure_deadline_microseconds=${first_response_deadline_microseconds}
             fi
             remaining_microseconds=$((failure_deadline_microseconds - now_microseconds))
             if [ "${remaining_microseconds}" -le 0 ]; then
+              if [ "${stage}" = preflight ] \
+                && [ "${preflight_hello_seen}" = false ] \
+                && [ "${now_microseconds}" -ge "${preflight_deadline_microseconds}" ]; then
+                first_response_failed=true
+                break
+              fi
               if workspace_changed_since_checkpoint; then
                 reset_stall_clock
                 continue
@@ -152,6 +166,12 @@
               else
                 printf '%s' "${line}"
                 printf '%s' "${line}" >>"${zcode_output_capture}"
+              fi
+              if [ "${stage}" = preflight ] \
+                && [ "${preflight_hello_seen}" = false ] \
+                && [ "${now_microseconds}" -lt "${preflight_deadline_microseconds}" ] \
+                && grep -Eqi '(^|[^[:alnum:]_])hello([^[:alnum:]_]|$)' "${zcode_output_capture}"; then
+                preflight_hello_seen=true
               fi
               case "${line}" in
                 *"ZCode Built-in missing"*|*"ZCode Built-in skipped (not-due)"*) ;;
@@ -210,11 +230,11 @@
           fi
           exec {zcode_cli_output_fd}<&-
         }
-        run_zcode_prompt "Reply with the one word hello" preflight "${preflight_window_seconds}"
+        run_zcode_prompt "${preflight_prompt}" preflight "${preflight_window_seconds}"
         if [ "${status}" -ne 0 ] || ! grep -Eqi '\bhello\b' "${zcode_output_capture}"; then
           echo "agent-entrypoint: zcode preflight got no hello within ${preflight_window_seconds}s;" \
             "the model request path is not working." >&2
           status=77
         else
-          run_zcode_prompt "${AGENT_PROMPT}" job "${first_response_window_seconds}"
+          run_zcode_prompt "${AGENT_PROMPT}" run "${first_response_window_seconds}"
         fi

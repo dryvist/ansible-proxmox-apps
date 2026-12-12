@@ -1,0 +1,96 @@
+---
+agent_sandbox_job_dispatcher_source_changes:
+  dispatcher:
+    - before: 'run_job() {'
+      after: |2-
+        agent_model_class() {
+          case "${1,,}" in
+            *flash*) printf '%s\n' flash ;;
+            *) printf '%s\n' full ;;
+          esac
+        }
+        agent_timeout_for_class() {
+          case "$1" in
+            flash) printf '%s\n' "${AGENT_TIMEOUT_FLASH}" ;;
+            full) printf '%s\n' "${AGENT_TIMEOUT_DEFAULT}" ;;
+            *) return 64 ;;
+          esac
+        }
+        run_job() {
+    - before: '# container_args <id> <run> <tool> <repo> <continue> <tty> <mode>:'
+      after: '# container_args <id> <run> <tool> <repo> <continue> <tty> <mode> <model-class>:'
+    - before: '  local -a names args'
+      after: |2-
+          local -a names args
+          local model_id model_class
+    - before: |2-
+          if [ "$mode" = fix ]; then
+            request=$(jq -cn
+      after: |2-
+          if [ "$mode" = fix ] || [ "${AGENT_JOB_GITHUB_WRITE:-false}" != true ]; then
+            request=$(jq -cn
+    - before: '  case "$tool:$mode" in'
+      after: |2-
+          local credential_mode=$mode
+          if [ "${AGENT_JOB_GITHUB_WRITE:-false}" != true ]; then credential_mode=fix; fi
+          case "$tool:$credential_mode" in
+    - before: '      if [ "$mode" = fix ]; then'
+      after: '      if [ "$credential_mode" = fix ]; then'
+    - before: '      if [ -n "$cid" ] && publish_fix "$id" "$run" "$cid" "$tok"; then'
+      after: |2-
+              if [ "${AGENT_JOB_GITHUB_WRITE:-false}" != true ]; then
+                state=succeeded
+              elif [ -n "$cid" ] && publish_fix "$id" "$run" "$cid" "$tok"; then
+    - before: '    --name "agent-$1-$2"'
+      after: |2-
+            --name "agent-$1-$2"
+            -e "AGENT_JOB_GITHUB_WRITE=${AGENT_JOB_GITHUB_WRITE:-false}"
+            -e "AGENT_OPENCODE_CONTEXT_TOKENS=${AGENT_OPENCODE_CONTEXT_TOKENS:-}"
+            -e "AGENT_OPENCODE_OUTPUT_TOKENS=${AGENT_OPENCODE_OUTPUT_TOKENS:-}"
+            -e "AGENT_ZCODE_REFRESH_STALL_SECONDS_DEFAULT=${AGENT_ZCODE_REFRESH_STALL_SECONDS_DEFAULT:-}"
+            -e "AGENT_ZCODE_REFRESH_STALL_SECONDS_FLASH=${AGENT_ZCODE_REFRESH_STALL_SECONDS_FLASH:-}"
+            -e "AGENT_ZCODE_FIRST_RESPONSE_SECONDS=${AGENT_ZCODE_FIRST_RESPONSE_SECONDS:-}"
+            -e "AGENT_MODEL_CLASS=$8"
+            -e "AGENT_JOB_RUN=$2"
+            -e "AGENT_ZCODE_PREFLIGHT_SECONDS=${AGENT_ZCODE_PREFLIGHT_SECONDS:-}"
+            -e "AGENT_JOB_BUDGET_SECONDS=${budget}"
+            -v "$AGENT_JOB_ENTRYPOINT:$AGENT_JOB_IMAGE_ENTRYPOINT:ro"
+    - before: '  budget="${AGENT_TIMEOUT:-$AGENT_TIMEOUT_DEFAULT}"'
+      after: |2-
+          model_id=
+          for name in "${names[@]}"; do
+            if [ "$name" = ZAI_MODEL ]; then model_id=$(credential_value ZAI_MODEL); break; fi
+          done
+          model_class=$(agent_model_class "$model_id")
+          if [ -n "${AGENT_TIMEOUT:-}" ]; then
+            budget=$AGENT_TIMEOUT
+          else
+            budget=$(agent_timeout_for_class "$model_class")
+          fi
+    - before: '  container_args "$id" "$run" "$tool" "$repo" "$cont" "$tty" "$mode"'
+      after: '  container_args "$id" "$run" "$tool" "$repo" "$cont" "$tty" "$mode" "$model_class"'
+    - before: '  mode=$(job_get "$id" .mode 2>/dev/null || echo start)'
+      after: |2-
+          mode=$(job_get "$id" .mode 2>/dev/null || echo start)
+          if [ -n "$cid" ] && [ -n "$(job_get "$id" .repo)" ]; then
+            if ! docker cp "$cid:/home/agent/work/.agent-result/$run/branch.bundle" - | \
+              tar -xOf - branch.bundle >"$rdir/branch.bundle"; then
+              rm -f "$rdir/branch.bundle"
+              if [ "$code" = 0 ] && [ ! -e "$rdir/cancel" ] && [ ! -e "$rdir/timeout" ] \
+                && [ -z "$(read_pr_url "$cid" "$(job_get "$id" .repo)")" ]; then
+                echo "job bundle export failed" >"$rdir/reason"
+              fi
+            fi
+          fi
+    - before: '    --arg commit "$commit"'
+      after: |2-
+            --arg bundle "$(if [ -f "$rdir/branch.bundle" ]; then echo "$rdir/branch.bundle"; fi)" \
+            --arg log "$rdir/log" \
+            --arg commit "$commit"
+    - before: 'changes: $changes, output: $output}'
+      after: 'changes: $changes, output: $output, bundle: $bundle, log: $log}'
+    - before: '    "$(cat "$dir/pr_url" 2>/dev/null || echo none)" "$((ended - started))"'
+      after: |2-
+            "$(cat "$dir/pr_url" 2>/dev/null || echo none)" "$((ended - started))"
+          printf 'bundle: %s\nlog: %s\n' \
+            "$(if [ -f "$rdir/branch.bundle" ]; then echo "$rdir/branch.bundle"; else echo none; fi)" "$rdir/log"

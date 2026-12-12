@@ -9,41 +9,10 @@ import os
 
 import pytest
 
-from agent_sandbox_job_execution_support import DEFAULTS, bash, sources
-
-PREFLIGHT_PROMPT = "Reply with the one word hello"
-
-
-def _zcode_guard_source(sources):
-    source = sources["entrypoint"]
-    start = source.index('    stall_class="${AGENT_MODEL_CLASS:-full}"')
-    end = source.index("\n    ;;", start)
-    return source[start:end]
-
-
-def _zcode_shim(tmp_path, body, preflight="printf '%s\\n' hello\nexit 0\n"):
-    """Shim answering the hello preflight, then running the scripted body.
-
-    Both invocations must use the real spawn shape (--prompt <prompt> --mode
-    yolo). The preflight branch fires only for the exact preflight prompt, so
-    the scripted body stands in for the real prompt; tests that need a broken
-    preflight override it.
-    """
-    binary = tmp_path / "bin/zcode"
-    binary.parent.mkdir()
-    binary.write_text(
-        "#!/bin/sh\n"
-        'if [ "$3" != "--mode" ] || [ "$4" != "yolo" ]; then\n'
-        "printf 'bad zcode invocation: %s\\n' \"$*\" >&2\n"
-        "exit 64\n"
-        "fi\n"
-        f'if [ "$2" = "{PREFLIGHT_PROMPT}" ]; then\n'
-        + preflight
-        + "fi\n"
-        + body
-    )
-    binary.chmod(0o755)
-    return binary.parent
+from agent_sandbox_job_execution_support import (
+    DEFAULTS, bash, sources, zcode_guard_source as _zcode_guard_source,
+    zcode_shim as _zcode_shim,
+)
 
 
 def test_zcode_healthy_not_due_refresh_sequence_succeeds(sources, tmp_path):
