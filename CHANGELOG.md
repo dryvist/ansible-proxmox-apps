@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.136.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.135.0...v5.136.0) (2026-12-13)
+
+
+### Features
+
+* **ssh_ca_trust:** prefer post-quantum hybrid KEX in the shared CA drop-in ([#4527](https://github.com/dryvist/ansible-proxmox-apps/issues/4527)) ([76c1daa](https://github.com/dryvist/ansible-proxmox-apps/commit/76c1daac7460d3223063b0d677d373d5172cb1d6))
+
 ## [5.135.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.134.0...v5.135.0) (2026-12-13)
 
 
