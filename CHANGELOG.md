@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.134.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.133.1...v5.134.0) (2026-12-13)
+
+
+### Features
+
+* **vikunja:** give every roster agent its own top-level board ([#4465](https://github.com/dryvist/ansible-proxmox-apps/issues/4465)) ([fbf1cc7](https://github.com/dryvist/ansible-proxmox-apps/commit/fbf1cc7d2d05973986a928ca1efb46abc1bb0240))
+
 ## [5.133.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.133.0...v5.133.1) (2026-12-12)
 
 
