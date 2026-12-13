@@ -46,6 +46,26 @@
       register: homeassistant_configuration_slurp
       changed_when: false
 
+    # The legacy managed http block was removed above; any remaining
+    # top-level http: key is one the operator owns, and the collection's
+    # http package (packages/http.yaml) would give HA a second http section.
+    - name: Refuse an unmanaged top-level http section
+      ansible.builtin.assert:
+        that:
+          - >-
+            (
+              homeassistant_configuration_slurp.content
+              | b64decode
+              | regex_search('(?m)^http:')
+            ) is none
+        fail_msg: >-
+          Home Assistant configuration
+          {{ homeassistant_data_dir }}/config/configuration.yaml contains a
+          top-level http: key outside this role's managed block. The
+          jacobpevans.home_assistant collection renders
+          <config>/packages/http.yaml with the trusted proxy settings;
+          remove the unmanaged http: key so HA never sees two http: sections.
+
     - name: Detect an unmanaged top-level homeassistant section
       ansible.builtin.set_fact:
         homeassistant_unmanaged_homeassistant_key: >-

@@ -28,6 +28,9 @@
     homeassistant_test_conflict_dir: "{{ render_tmp }}/homeassistant_conflict"
     homeassistant_test_conflict_path: >-
       {{ homeassistant_test_conflict_dir }}/config/configuration.yaml
+    homeassistant_test_http_dir: "{{ render_tmp }}/homeassistant_http"
+    homeassistant_test_http_path: >-
+      {{ homeassistant_test_http_dir }}/config/configuration.yaml
 
   tasks:
     # --- Happy path: the managed packages block is added once, then stable --
@@ -210,6 +213,57 @@
           - >-
             'packages: !include_dir_named packages'
             in (homeassistant_test_accepted_config.content | b64decode)
+
+    # --- Unmanaged top-level http: key ----------------------------------------
+
+    - name: Create the unmanaged http fixture config directory
+      ansible.builtin.file:
+        path: "{{ homeassistant_test_http_dir }}/config"
+        state: directory
+        mode: "0755"
+
+    - name: Seed an unmanaged top-level http section
+      ansible.builtin.copy:
+        dest: "{{ homeassistant_test_http_path }}"
+        content: |
+          default_config:
+          http:
+            use_x_forwarded_for: true
+        mode: "0644"
+
+    - name: Confirm an unmanaged top-level http section is refused before writing
+      block:
+        - name: Run config tasks against the unmanaged http fixture
+          ansible.builtin.include_tasks:
+            file: "{{ homeassistant_test_config_packages_tasks }}"
+          vars:
+            homeassistant_data_dir: "{{ homeassistant_test_http_dir }}"
+
+        - name: Fail if the unmanaged http guard did not trigger
+          ansible.builtin.fail:
+            msg: HOMEASSISTANT_UNMANAGED_HTTP_GUARD_NOT_TRIGGERED
+      rescue:
+        - name: Assert the guard failure names the file and the http key
+          ansible.builtin.assert:
+            that:
+              - >-
+                "top-level http: key"
+                in (ansible_failed_result.msg | default(''))
+              - >-
+                homeassistant_test_http_path
+                in (ansible_failed_result.msg | default(''))
+
+    - name: Read the refused http fixture configuration
+      ansible.builtin.slurp:
+        src: "{{ homeassistant_test_http_path }}"
+      register: homeassistant_test_http_config
+
+    - name: Assert the refused http fixture was not modified
+      ansible.builtin.assert:
+        that:
+          - >-
+            (homeassistant_test_http_config.content | b64decode)
+            == "default_config:\nhttp:\n  use_x_forwarded_for: true\n"
 
     # --- Empty trusted proxy list -------------------------------------------
 
