@@ -1,5 +1,17 @@
 # Changelog
 
+## [5.137.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.136.0...v5.137.0) (2026-12-13)
+
+
+### Features
+
+* **homeassistant:** consume the jacobpevans.home_assistant collection ([#4528](https://github.com/dryvist/ansible-proxmox-apps/issues/4528)) ([b210834](https://github.com/dryvist/ansible-proxmox-apps/commit/b210834f4fdeee2713e03c730a32a3bb48fb5a63))
+
+
+### Bug Fixes
+
+* **homeassistant:** run Docker on overlay2 instead of fuse-overlayfs ([#4534](https://github.com/dryvist/ansible-proxmox-apps/issues/4534)) ([dfa8b68](https://github.com/dryvist/ansible-proxmox-apps/commit/dfa8b683787b6c6e7d73ccc24763cc6c0f3e1a92))
+
 ## [5.136.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.135.0...v5.136.0) (2026-12-13)
 
 
