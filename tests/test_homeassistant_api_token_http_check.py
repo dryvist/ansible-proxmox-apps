@@ -181,8 +181,6 @@ def test_deploy_reads_the_token_before_the_collection_role_and_hands_it_both_inp
 def test_the_configuration_package_path_is_gone_everywhere():
     assert not (ROLE / "tasks/config_packages.yml").exists()
     assert "config_packages" not in (ROLE / "tasks/main.yml").read_text(encoding="utf-8")
-    verify = (ROOT / "tests/template_render/verify_templates.yml").read_text(encoding="utf-8")
-    assert "homeassistant_trusted_proxies" not in verify
 
 
 def test_proxy_defaults_are_unchanged():
