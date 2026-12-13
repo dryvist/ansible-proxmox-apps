@@ -144,6 +144,59 @@
   notify: Reload sshd
   tags: [ssh_ca_trust]
 
+# Post-quantum hybrid KEX, set once here — never per host. sshd picks the
+# FIRST KexAlgorithms entry the client also supports, so the shared
+# ssh_ca_trust_kex_preferred order is the preference. Read what THIS host's
+# OpenSSH actually supports (`ssh -Q kex`), keep only the supported subset of
+# the preferred list in preferred order, and fail closed if the subset is
+# empty or has no classical curve25519 fallback — a KexAlgorithms line with
+# no algorithm in common with anything would break every SSH connection to
+# the guest. Classical KEX is kept as the final fallback (removing it is out
+# of scope: lockout risk for older clients).
+- name: Read the KEX algorithms this host's OpenSSH supports
+  ansible.builtin.command:
+    cmd: ssh -Q kex
+  register: ssh_ca_trust_kex_offered
+  changed_when: false
+  # Read-only; the KEX decision needs the real value in check mode.
+  check_mode: false
+  when:
+    - ssh_ca_trust_enabled | bool
+    - ssh_ca_trust_kex_enabled | bool
+    - ansible_facts['virtualization_type'] != 'docker'
+  tags: [ssh_ca_trust]
+
+- name: Keep only the preferred KEX algorithms this host supports, in preference order
+  ansible.builtin.set_fact:
+    ssh_ca_trust_kex_active: >-
+      {{ ssh_ca_trust_kex_preferred
+         | select('in', ssh_ca_trust_kex_offered.stdout_lines)
+         | list }}
+  when:
+    - ssh_ca_trust_enabled | bool
+    - ssh_ca_trust_kex_enabled | bool
+    - ansible_facts['virtualization_type'] != 'docker'
+  tags: [ssh_ca_trust]
+
+- name: Assert the host offers a usable KEX preference subset (fail closed)
+  ansible.builtin.assert:
+    that:
+      - ssh_ca_trust_kex_active | length > 0
+      - ssh_ca_trust_kex_active
+        | intersect(['curve25519-sha256', 'curve25519-sha256@libssh.org'])
+        | length > 0
+    fail_msg: >-
+      The host's OpenSSH supports none of the preferred KEX algorithms, or no
+      classical curve25519 fallback — refusing to write KexAlgorithms, since a
+      list with nothing in common with the connecting clients would break SSH
+      to this guest. Host offered:
+      {{ ssh_ca_trust_kex_offered.stdout | default('(query did not run)', true) }}
+  when:
+    - ssh_ca_trust_enabled | bool
+    - ssh_ca_trust_kex_enabled | bool
+    - ansible_facts['virtualization_type'] != 'docker'
+  tags: [ssh_ca_trust]
+
 - name: Install the sshd CA drop-in
   ansible.builtin.copy:
     dest: "{{ ssh_ca_trust_dropin }}"
@@ -152,6 +205,12 @@
       # trust (ssh-certificate-authority ADR). Late-numbered to win merges.
       TrustedUserCAKeys {{ ssh_ca_trust_ca_file }}
       AuthorizedPrincipalsFile {{ ssh_ca_trust_principals_dir }}/%u
+      {% if ssh_ca_trust_kex_enabled | bool and ssh_ca_trust_kex_active is defined %}
+      # PQ hybrid KEX preferred (ssh_ca_trust_kex_preferred, filtered to what
+      # this host's OpenSSH supports, strongest first). Classical curve25519
+      # stays last so older clients still connect.
+      KexAlgorithms {{ ssh_ca_trust_kex_active | join(',') }}
+      {% endif %}
     owner: root
     group: root
     mode: "0644"
@@ -173,14 +232,28 @@
     - ansible_facts['virtualization_type'] != 'docker'
   tags: [ssh_ca_trust]
 
-- name: Assert the effective sshd config trusts the CA and principals map
+- name: Assert the effective sshd config trusts the CA, principals map, and preferred KEX
   ansible.builtin.assert:
     that:
       - ("trustedusercakeys " ~ ssh_ca_trust_ca_file) in ssh_ca_trust_effective.stdout
       - ("authorizedprincipalsfile " ~ ssh_ca_trust_principals_dir ~ "/%u") in ssh_ca_trust_effective.stdout
+      # Only when the drop-in actually wrote a KexAlgorithms line: kex enabled
+      # and the host-filtered subset computed (live tasks skip under docker).
+      # The effective kexalgorithms line must BEGIN with the first supported
+      # preferred name — sshd negotiates the first entry both sides support,
+      # so preference order in the file is the whole point.
+      - (not (ssh_ca_trust_kex_enabled | bool))
+        or (ssh_ca_trust_kex_active is not defined)
+        or (
+          ssh_ca_trust_effective.stdout
+          is search('(?m)^kexalgorithms '
+                    ~ (ssh_ca_trust_kex_active | first | regex_escape)
+                    ~ '(,|$)')
+        )
     fail_msg: >-
-      sshd -T does not show the CA trust directives — another config fragment
-      is overriding the drop-in. Effective config must win before certs work.
+      sshd -T does not show the expected CA trust / KEX directives — another
+      config fragment is overriding the drop-in. Effective config must win
+      before certs work or PQ-hybrid KEX is preferred.
   when:
     - ssh_ca_trust_enabled | bool
     - ansible_facts['virtualization_type'] != 'docker'

@@ -48,3 +48,32 @@ ssh_ca_trust_principals:
 ssh_ca_trust_ca_file: /etc/ssh/trusted-user-ca-keys.pem
 ssh_ca_trust_principals_dir: /etc/ssh/principals
 ssh_ca_trust_dropin: /etc/ssh/sshd_config.d/99-openbao-ca.conf
+
+# Post-quantum hybrid key exchange, set once here in the shared role — never
+# per host. sshd picks the FIRST KexAlgorithms entry the client also supports,
+# so the list order IS the preference: PQ hybrids first, classical curve25519
+# last. Guests keep only the names their installed OpenSSH actually offers
+# (`ssh -Q kex`, read live per host before writing) and the role fails closed
+# if none of the preferred names — or no classical curve25519 fallback — is
+# supported. Classical KEX is deliberately NOT removed: older clients must
+# still connect, so it stays as the final fallback.
+#
+#   mlkem768x25519-sha256              ML-KEM hybrid, OpenSSH 9.9+ (default 10.0+)
+#   sntrup761x25519-sha512             OpenSSH 9.9+ name of the SNTRU hybrid
+#   sntrup761x25519-sha512@openssh.com OpenSSH 8.5+ name of the same hybrid
+#   curve25519-sha256                  classical fallback
+#   curve25519-sha256@libssh.org       classical fallback (older alias)
+#
+# Order is meaningful: do not sort or reorder this list.
+ssh_ca_trust_kex_preferred:
+  - mlkem768x25519-sha256
+  - sntrup761x25519-sha512
+  - sntrup761x25519-sha512@openssh.com
+  - curve25519-sha256
+  - curve25519-sha256@libssh.org
+
+# Master switch for the KexAlgorithms line in the sshd drop-in. The role
+# writes only the names from ssh_ca_trust_kex_preferred that the host's
+# OpenSSH supports, in this preference order; set false to drop the line and
+# leave KEX negotiation entirely to distro defaults.
+ssh_ca_trust_kex_enabled: true
