@@ -22,6 +22,9 @@
     homeassistant_test_legacy_dir: "{{ render_tmp }}/homeassistant_legacy"
     homeassistant_test_legacy_path: >-
       {{ homeassistant_test_legacy_dir }}/config/configuration.yaml
+    homeassistant_test_legacy_check_dir: "{{ render_tmp }}/homeassistant_legacy_check"
+    homeassistant_test_legacy_check_path: >-
+      {{ homeassistant_test_legacy_check_dir }}/config/configuration.yaml
     homeassistant_test_unmanaged_dir: "{{ render_tmp }}/homeassistant_unmanaged"
     homeassistant_test_unmanaged_path: >-
       {{ homeassistant_test_unmanaged_dir }}/config/configuration.yaml
@@ -31,6 +34,9 @@
     homeassistant_test_http_dir: "{{ render_tmp }}/homeassistant_http"
     homeassistant_test_http_path: >-
       {{ homeassistant_test_http_dir }}/config/configuration.yaml
+    homeassistant_test_disabled_dir: "{{ render_tmp }}/homeassistant_disabled"
+    homeassistant_test_disabled_path: >-
+      {{ homeassistant_test_disabled_dir }}/config/configuration.yaml
 
   tasks:
     # --- Happy path: the managed packages block is added once, then stable --
@@ -131,6 +137,53 @@
           - >-
             'packages: !include_dir_named packages'
             in (homeassistant_test_legacy_config.content | b64decode)
+
+    # --- Check mode on a legacy host: the guard must not false-fail ---------
+
+    - name: Create the legacy check-mode fixture config directory
+      ansible.builtin.file:
+        path: "{{ homeassistant_test_legacy_check_dir }}/config"
+        state: directory
+        mode: "0755"
+
+    - name: Seed a legacy managed http block for the check-mode run
+      ansible.builtin.copy:
+        dest: "{{ homeassistant_test_legacy_check_path }}"
+        content: |
+          default_config:
+          # BEGIN ansible homeassistant http
+          http:
+            use_x_forwarded_for: true
+            trusted_proxies: ["192.0.2.10", "192.0.2.11"]
+          # END ansible homeassistant http
+        mode: "0644"
+
+    # In check mode the legacy-block removal only predicts the change, so the
+    # slurp still sees the managed block's own top-level http: key. Before the
+    # guard stripped the managed block from the slurped text, this run died on
+    # the unmanaged-http assert; it must now complete without failing.
+    - name: Run the config tasks in check mode against the legacy fixture
+      ansible.builtin.include_tasks:
+        file: "{{ homeassistant_test_config_packages_tasks }}"
+        apply:
+          check_mode: true
+      vars:
+        homeassistant_data_dir: "{{ homeassistant_test_legacy_check_dir }}"
+
+    - name: Read the check-mode legacy fixture configuration
+      ansible.builtin.slurp:
+        src: "{{ homeassistant_test_legacy_check_path }}"
+      register: homeassistant_test_legacy_check_config
+
+    - name: Assert check mode completed and left the legacy fixture untouched
+      ansible.builtin.assert:
+        that:
+          - >-
+            'ansible homeassistant http'
+            in (homeassistant_test_legacy_check_config.content | b64decode)
+          - >-
+            'ansible homeassistant packages'
+            not in (homeassistant_test_legacy_check_config.content | b64decode)
 
     # --- Unmanaged top-level homeassistant: key ------------------------------
 
@@ -313,3 +366,43 @@
           - >-
             (homeassistant_test_conflict_config.content | b64decode)
             == "default_config:\n"
+
+    # --- http proxy disabled: the tasks skip and never touch configuration.yaml
+
+    - name: Create the disabled fixture config directory
+      ansible.builtin.file:
+        path: "{{ homeassistant_test_disabled_dir }}/config"
+        state: directory
+        mode: "0755"
+
+    - name: Seed the disabled fixture configuration
+      ansible.builtin.copy:
+        dest: "{{ homeassistant_test_disabled_path }}"
+        content: |
+          default_config:
+        mode: "0644"
+
+    # With the proxy disabled the whole managed block is skipped: no trusted
+    # proxy assert, no legacy removal, no packages include, no restart. The
+    # fixture must come back byte-identical.
+    - name: Run the config tasks with the http proxy disabled
+      ansible.builtin.include_tasks:
+        file: "{{ homeassistant_test_config_packages_tasks }}"
+      vars:
+        homeassistant_data_dir: "{{ homeassistant_test_disabled_dir }}"
+        homeassistant_http_proxy_enabled: false
+
+    - name: Read the disabled fixture configuration
+      ansible.builtin.slurp:
+        src: "{{ homeassistant_test_disabled_path }}"
+      register: homeassistant_test_disabled_config
+
+    - name: Assert the disabled run left the fixture untouched
+      ansible.builtin.assert:
+        that:
+          - >-
+            (homeassistant_test_disabled_config.content | b64decode)
+            == "default_config:\n"
+          - >-
+            'ansible homeassistant'
+            not in (homeassistant_test_disabled_config.content | b64decode)
