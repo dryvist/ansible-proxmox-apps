@@ -1,5 +1,36 @@
 # Changelog
 
+## [5.137.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.136.0...v5.137.0) (2026-12-13)
+
+
+### Features
+
+* **homeassistant:** consume the jacobpevans.home_assistant collection ([#4528](https://github.com/dryvist/ansible-proxmox-apps/issues/4528)) ([b210834](https://github.com/dryvist/ansible-proxmox-apps/commit/b210834f4fdeee2713e03c730a32a3bb48fb5a63))
+
+
+### Bug Fixes
+
+* **homeassistant:** run Docker on overlay2 instead of fuse-overlayfs ([#4534](https://github.com/dryvist/ansible-proxmox-apps/issues/4534)) ([dfa8b68](https://github.com/dryvist/ansible-proxmox-apps/commit/dfa8b683787b6c6e7d73ccc24763cc6c0f3e1a92))
+
+## [5.136.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.135.0...v5.136.0) (2026-12-13)
+
+
+### Features
+
+* **ssh_ca_trust:** prefer post-quantum hybrid KEX in the shared CA drop-in ([#4527](https://github.com/dryvist/ansible-proxmox-apps/issues/4527)) ([76c1daa](https://github.com/dryvist/ansible-proxmox-apps/commit/76c1daac7460d3223063b0d677d373d5172cb1d6))
+
+## [5.135.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.134.0...v5.135.0) (2026-12-13)
+
+
+### Features
+
+* **agent:** opencode-qwen run j-d57aef63366f1b30 ([796f068](https://github.com/dryvist/ansible-proxmox-apps/commit/796f0686f1dae015d62ac800a76238879dbab130))
+
+
+### Bug Fixes
+
+* **tests:** check Donna's rendered OpenBao policy instead of its template text ([#4529](https://github.com/dryvist/ansible-proxmox-apps/issues/4529)) ([796f068](https://github.com/dryvist/ansible-proxmox-apps/commit/796f0686f1dae015d62ac800a76238879dbab130))
+
 ## [5.134.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.133.1...v5.134.0) (2026-12-13)
 
 
