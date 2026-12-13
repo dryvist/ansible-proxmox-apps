@@ -6,6 +6,7 @@
 # against a Prometheus-compatible endpoint, and one ntfy publish — the
 # hub fans its topics out to Slack channels, the same publish shape as the
 # existing ntfy alert task in playbooks/tasks/.
+# The marks come from the metric-scale block loaded by the shared task.
 #
 # The GitHub token follows the repository's per-org mint pattern
 # (playbooks/tasks/sync-cribl-packs/mint-github-tokens.yml): BAO_ADDR plus
@@ -269,6 +270,9 @@
         pr_status_jobs_text: >-
           {{ (pr_status_jobs_series | first | default({})).get('value', ['', 'unmeasured'])[1] }}
       changed_when: false
+
+    - name: Load the metric scale for the status marks
+      ansible.builtin.include_tasks: tasks/load-metric-scale.yml
 
     - name: Build the status message from the rendered template
       ansible.builtin.set_fact:

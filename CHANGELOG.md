@@ -1,5 +1,27 @@
 # Changelog
 
+## [5.134.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.133.1...v5.134.0) (2026-12-13)
+
+
+### Features
+
+* **vikunja:** give every roster agent its own top-level board ([#4465](https://github.com/dryvist/ansible-proxmox-apps/issues/4465)) ([fbf1cc7](https://github.com/dryvist/ansible-proxmox-apps/commit/fbf1cc7d2d05973986a928ca1efb46abc1bb0240))
+
+## [5.133.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.133.0...v5.133.1) (2026-12-12)
+
+
+### Bug Fixes
+
+* **status-post:** render one status mark from the shared metric scale ([#4472](https://github.com/dryvist/ansible-proxmox-apps/issues/4472)) ([636a639](https://github.com/dryvist/ansible-proxmox-apps/commit/636a639381be54d6b08c06a79614ec7344d221a2))
+
+## [5.133.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.132.4...v5.133.0) (2026-12-12)
+
+
+### Features
+
+* **agent:** opencode-qwen run j-eb368b8f3d086016 ([59092f7](https://github.com/dryvist/ansible-proxmox-apps/commit/59092f76a98ab4ef4d53fb007affe797aa0f063a))
+* **agent:** opencode-qwen run j-f4a7911da0df2e50 ([157e768](https://github.com/dryvist/ansible-proxmox-apps/commit/157e76861072e5c5edb9c37de8c44e131d6f2819))
+
 ## [5.132.4](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.132.3...v5.132.4) (2026-12-12)
 
 

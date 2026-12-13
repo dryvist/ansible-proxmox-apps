@@ -1,0 +1,71 @@
+---
+# One top-level project (board) per entry of the role's agent roster
+# (vikunja_agent_roles_active): the board is titled with the agent's roster
+# name, looked up among the owner's own top-level projects by title and
+# created only when absent — an existing project is never renamed, moved or
+# deleted. Each board gets a kanban view when it has none, and a share with
+# admin right to the Vikunja clerk. The resolved project ids accumulate in
+# vikunja_agent_board_ids for later roles.
+#
+# The block consumes the catalog walk (agent_project_catalog.yml): that loop
+# logs in as every configured owner in list order, so its surviving session
+# (vikunja_catalog_login) belongs to the board owner — the last of
+# vikunja_operator_share_owner_usernames — and its accumulated
+# vikunja_agent_project_catalog already holds every visible project. No
+# second login and no second page walk run here.
+
+- name: Build the owner credential map for the agent boards
+  ansible.builtin.include_tasks:
+    file: project_share_owner_password_map.yml
+    apply:
+      tags: [vikunja_agent_boards]
+  no_log: true
+
+- name: Require the agent board owner to hold a resolvable credential
+  ansible.builtin.assert:
+    that:
+      - >-
+        vikunja_project_share_owner_password_map.get(vikunja_agent_boards_owner_username, '')
+        | default('', true) | length > 0
+    fail_msg: >-
+      Agent board owner {{ vikunja_agent_boards_owner_username }} has no
+      credential in the project-share owner map, so its boards cannot be
+      created. Set vikunja_agent_boards_owner_username to an account whose
+      credential the role resolves (an entry of
+      vikunja_operator_share_owner_usernames), then rerun.
+    quiet: true
+  no_log: true
+
+# Only the owner's OWN top-level projects are board candidates: a same-titled
+# project owned by another account or nested under a parent is not one, so a
+# new top-level project is created instead of adopting it.
+- name: Select the agent board owner's own top-level projects
+  ansible.builtin.set_fact:
+    vikunja_agent_boards_owner_projects: >-
+      {{ vikunja_agent_project_catalog
+         | selectattr('owner', 'defined')
+         | selectattr('owner.username', 'equalto', vikunja_agent_boards_owner_username)
+         | selectattr('parent_project_id', 'in', [0, none])
+         | list }}
+  no_log: true
+
+# The boards are administered by the Vikunja app agent, the role's
+# vikunja-clerk tier: the clerk holds the admin share on every roster board,
+# and a roster agent's own Vikunja account never receives one.
+- name: Resolve the Vikunja clerk tier that administers the agent boards
+  ansible.builtin.set_fact:
+    vikunja_agent_boards_clerk: >-
+      {{ (vikunja_agent_tiers | selectattr('id', 'equalto', 'vikunja-clerk')
+          | first | default({}, true)) }}
+  no_log: true
+
+- name: Ensure each roster agent's board, kanban view and share
+  ansible.builtin.include_tasks:
+    file: agent_board_one.yml
+    apply:
+      tags: [vikunja_agent_boards]
+  loop: "{{ vikunja_agent_roles_active }}"
+  loop_control:
+    loop_var: vikunja_agent_board
+    label: "{{ vikunja_agent_board.role }}"
+  no_log: true
