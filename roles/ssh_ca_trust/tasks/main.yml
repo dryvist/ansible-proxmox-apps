@@ -245,14 +245,18 @@
       - >-
         not (ssh_ca_trust_kex_enabled | bool)
         or ansible_check_mode
-        or ((ssh_ca_trust_effective.stdout | regex_findall('(?m)^kexalgorithms ([^,\\s]+)')
-             | first | default(''))
-            == (ssh_ca_trust_kex_subset | first))
+        or ((ssh_ca_trust_effective.stdout
+             | regex_search('(?m)^kexalgorithms (\\S+)', '\\1')
+             | default([], true) | first | default(''))
+            == (ssh_ca_trust_kex_subset | join(',')))
     fail_msg: >-
       sshd -T does not show the CA trust directives — another config fragment
       is overriding the drop-in. Effective config must win before certs work.
-      With KEX preference enabled, the kexalgorithms line must also begin with
-      the first supported preferred name.
+      With KEX preference enabled (and not in check mode), the effective
+      kexalgorithms line must equal the FULL supported subset in preferred
+      order: sshd_config is first-match-wins, so an earlier KexAlgorithms
+      line could override the drop-in, and comparing only the first
+      algorithm would miss it.
   when:
     - ssh_ca_trust_enabled | bool
     - ansible_facts['virtualization_type'] != 'docker'
