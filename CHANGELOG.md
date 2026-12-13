@@ -1,5 +1,33 @@
 # Changelog
 
+## [5.140.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.140.0...v5.140.1) (2026-12-13)
+
+
+### Bug Fixes
+
+* restart Nautobot and devpi-server when their packages change ([#4544](https://github.com/dryvist/ansible-proxmox-apps/issues/4544)) ([963f9bc](https://github.com/dryvist/ansible-proxmox-apps/commit/963f9bccf4ace41791090296cd11c77a8f7e0948))
+
+## [5.140.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.139.0...v5.140.0) (2026-12-13)
+
+
+### Features
+
+* **nautobot:** sign in through Authelia OIDC ([#4543](https://github.com/dryvist/ansible-proxmox-apps/issues/4543)) ([6423904](https://github.com/dryvist/ansible-proxmox-apps/commit/64239045268280d8c3f84246e69d2b34868bb0dc))
+
+## [5.139.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.138.0...v5.139.0) (2026-12-13)
+
+
+### Features
+
+* **grafana_stack:** add capacity and upgrade alerts ([#4540](https://github.com/dryvist/ansible-proxmox-apps/issues/4540)) ([669057e](https://github.com/dryvist/ansible-proxmox-apps/commit/669057ec9b24a25b89469d383e0164394a6cc991))
+
+## [5.138.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.137.0...v5.138.0) (2026-12-13)
+
+
+### Features
+
+* **homeassistant:** pass the API token and check URL to the collection role ([#4537](https://github.com/dryvist/ansible-proxmox-apps/issues/4537)) ([1a7392c](https://github.com/dryvist/ansible-proxmox-apps/commit/1a7392c4ea8879c4e3abb9fa430ee1a67ee0e78f))
+
 ## [5.137.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.136.0...v5.137.0) (2026-12-13)
 
 

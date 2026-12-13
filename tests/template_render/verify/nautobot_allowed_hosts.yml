@@ -28,32 +28,79 @@
       ansible.builtin.include_vars:
         file: "{{ playbook_dir }}/../../../roles/nautobot/defaults/main/00-core.yml"
 
-    - name: Render Nautobot settings
+    - name: Render Nautobot settings with OIDC disabled
       ansible.builtin.template:
         src: "../../../roles/nautobot/templates/nautobot_config.py.j2"
-        dest: "{{ _nautobot_render_tmp.path }}/nautobot_config.py"
+        dest: "{{ _nautobot_render_tmp.path }}/nautobot_config_off.py"
         mode: "0600"
 
-    - name: Read back Nautobot settings
+    - name: Read back disabled Nautobot settings
       ansible.builtin.slurp:
-        src: "{{ _nautobot_render_tmp.path }}/nautobot_config.py"
-      register: _nautobot_config_raw
+        src: "{{ _nautobot_render_tmp.path }}/nautobot_config_off.py"
+      register: _nautobot_config_off_raw
 
-    - name: Assert direct probe host is allowed and trusted origins render
+    - name: Assert direct probe host is allowed and OIDC remains absent when disabled
       ansible.builtin.assert:
         that:
           - >-
             'ALLOWED_HOSTS = ["localhost", "nautobot-guest.example.test", "127.0.0.1"]'
-            in _nautobot_config
-          - "'    \"https://nautobot-guest.example.test\",' in _nautobot_config"
-          - "'    \"https://localhost\",' not in _nautobot_config"
-          - "'    \"https://127.0.0.1\",' not in _nautobot_config"
+            in _nautobot_config_off
+          - "'    \"https://nautobot-guest.example.test\",' in _nautobot_config_off"
+          - "'    \"https://localhost\",' not in _nautobot_config_off"
+          - "'    \"https://127.0.0.1\",' not in _nautobot_config_off"
+          - "'SOCIAL_AUTH_' not in _nautobot_config_off"
         fail_msg: >-
           Nautobot settings must allow the direct catalog host and include it
-          in CSRF trusted origins.
-        success_msg: "Nautobot direct probe host and CSRF trusted origin render correctly."
+          in CSRF trusted origins, and must omit OIDC settings when disabled.
+        success_msg: "Nautobot hosts render correctly and OIDC stays absent when disabled."
       vars:
-        _nautobot_config: "{{ _nautobot_config_raw.content | b64decode }}"
+        _nautobot_config_off: "{{ _nautobot_config_off_raw.content | b64decode }}"
+
+    - name: Enable OIDC fixture settings
+      ansible.builtin.set_fact:
+        nautobot_oidc_enabled: true
+        nautobot_oidc_issuer_url: "https://authelia.example.test"
+        nautobot_oidc_client_id: nautobot
+        nautobot_oidc_superuser_groups:
+          - admins
+        nautobot_oidc_staff_groups:
+          - admins
+
+    - name: Render Nautobot settings with OIDC enabled
+      ansible.builtin.template:
+        src: "../../../roles/nautobot/templates/nautobot_config.py.j2"
+        dest: "{{ _nautobot_render_tmp.path }}/nautobot_config_on.py"
+        mode: "0600"
+
+    - name: Read back enabled Nautobot settings
+      ansible.builtin.slurp:
+        src: "{{ _nautobot_render_tmp.path }}/nautobot_config_on.py"
+      register: _nautobot_config_on_raw
+
+    - name: Assert Nautobot OIDC backend and authoritative group sync settings render
+      ansible.builtin.assert:
+        that:
+          - >-
+            _nautobot_config_on.index('"social_core.backends.open_id_connect.OpenIdConnectAuth"')
+            < _nautobot_config_on.index('"nautobot.core.authentication.ObjectPermissionBackend"')
+          - >-
+            _nautobot_config_on.index('"nautobot.core.authentication.ObjectPermissionBackend"')
+            < _nautobot_config_on.index('"django.contrib.auth.backends.ModelBackend"')
+          - >-
+            '"nautobot.extras.group_sync.group_sync",\n)' in _nautobot_config_on
+          - "'SOCIAL_AUTH_OIDC_OIDC_ENDPOINT = \"https://authelia.example.test\"' in _nautobot_config_on"
+          - "'SOCIAL_AUTH_OIDC_KEY = \"nautobot\"' in _nautobot_config_on"
+          - "'SOCIAL_AUTH_OIDC_SECRET = os.environ[\"NAUTOBOT_OIDC_CLIENT_SECRET\"]' in _nautobot_config_on"
+          - "'SOCIAL_AUTH_OIDC_SCOPE = [\"openid\", \"profile\", \"email\", \"groups\"]' in _nautobot_config_on"
+          - "'SSO_CLAIMS_GROUP = \"groups\"' in _nautobot_config_on"
+          - "'SSO_SUPERUSER_GROUPS = [\"admins\"]' in _nautobot_config_on"
+          - "'SSO_STAFF_GROUPS = [\"admins\"]' in _nautobot_config_on"
+        fail_msg: >-
+          Nautobot OIDC must use the ordered authentication backends and end its
+          pipeline with group_sync, with the admins group mapped to both roles.
+        success_msg: "Nautobot OIDC backend and group-sync settings render correctly."
+      vars:
+        _nautobot_config_on: "{{ _nautobot_config_on_raw.content | b64decode }}"
 
     - name: Remove the Nautobot fixture directory
       ansible.builtin.file:
