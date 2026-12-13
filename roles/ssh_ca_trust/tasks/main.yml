@@ -238,8 +238,13 @@
     that:
       - ("trustedusercakeys " ~ ssh_ca_trust_ca_file) in ssh_ca_trust_effective.stdout
       - ("authorizedprincipalsfile " ~ ssh_ca_trust_principals_dir ~ "/%u") in ssh_ca_trust_effective.stdout
+      # The KEX comparison is skipped under --check on purpose: the drop-in
+      # is not written in check mode, so sshd -T reads the pre-change on-disk
+      # config and the comparison would fail on any host the role has not
+      # converged yet. The CA and principals lines above stay ungated.
       - >-
         not (ssh_ca_trust_kex_enabled | bool)
+        or ansible_check_mode
         or ((ssh_ca_trust_effective.stdout | regex_findall('(?m)^kexalgorithms ([^,\\s]+)')
              | first | default(''))
             == (ssh_ca_trust_kex_subset | first))
