@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.140.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.140.0...v5.140.1) (2026-12-13)
+
+
+### Bug Fixes
+
+* restart Nautobot and devpi-server when their packages change ([#4544](https://github.com/dryvist/ansible-proxmox-apps/issues/4544)) ([963f9bc](https://github.com/dryvist/ansible-proxmox-apps/commit/963f9bccf4ace41791090296cd11c77a8f7e0948))
+
 ## [5.140.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.139.0...v5.140.0) (2026-12-13)
 
 
