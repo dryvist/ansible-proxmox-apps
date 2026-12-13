@@ -45,9 +45,11 @@ homeassistant_ingress_route: >-
 # the builder carries for the Proxmox UI row is deliberately not reproduced.
 homeassistant_http_check_url: >-
   {{ ('https://' ~ (homeassistant_ingress_route.fqdn
-     | default((homeassistant_ingress_route.hostname
-                | default(homeassistant_ingress_route.name, true))
-               ~ '.' ~ ingress_domain, true)))
+     if homeassistant_ingress_route.fqdn is defined
+        and homeassistant_ingress_route.fqdn
+     else (homeassistant_ingress_route.hostname
+           | default(homeassistant_ingress_route.name, true))
+          ~ '.' ~ ingress_domain))
      if homeassistant_ingress_route else '' }}
 
 # Port pulled from the OpenTofu pipeline_constants (DRY: no port literal here).

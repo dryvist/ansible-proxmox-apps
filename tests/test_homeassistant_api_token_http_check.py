@@ -108,6 +108,7 @@ def test_token_is_resolved_from_the_token_field_and_absent_yields_empty():
     resolve = _task("Resolve the Home Assistant API token")["ansible.builtin.set_fact"]
     for response, expected in (
         ({"msg": "Invalid or missing path ['apps/homeassistant']"}, ""),
+        ({"secret": None}, ""),
         ({"secret": {}}, ""),
         ({"secret": {"other_field": "x"}}, ""),
         ({"secret": {"token": SAMPLE_TOKEN}}, SAMPLE_TOKEN),
@@ -161,6 +162,22 @@ def test_check_url_is_composed_from_the_ingress_row_like_the_traefik_builder():
         assert _check_url(tofu_data) == expected, row
 
 
+def test_explicit_fqdn_does_not_require_ingress_domain():
+    variables = {
+        "tofu_data": {
+            "ingress": [
+                {"name": "homeassistant", "fqdn": "ha-front.example.test"}
+            ]
+        }
+    }
+    variables["homeassistant_ingress_route"] = _render(
+        DEFAULTS["homeassistant_ingress_route"], variables
+    )
+    assert _render(DEFAULTS["homeassistant_http_check_url"], variables) == (
+        "https://ha-front.example.test"
+    )
+
+
 def test_deploy_reads_the_token_before_the_collection_role_and_hands_it_both_inputs():
     import_index = next(
         index for index, task in enumerate(MAIN_TASKS)
@@ -172,6 +189,7 @@ def test_deploy_reads_the_token_before_the_collection_role_and_hands_it_both_inp
     )
     assert import_index < deploy_index
     deploy = MAIN_TASKS[deploy_index]
+    assert deploy["no_log"] is True
     assert deploy["vars"]["home_assistant_api_token"] == (
         "{{ homeassistant_api_token | default('', true) }}"
     )
