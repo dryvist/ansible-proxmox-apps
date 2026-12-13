@@ -2,7 +2,15 @@
 
 import re
 
-from app_agent_helpers import ROOT, _render, _task_tree, _vikunja_defaults, _yaml
+from app_agent_helpers import (
+    ROOT,
+    _render,
+    _task_tree,
+    _uri_tasks,
+    _vikunja_defaults,
+    _when_text,
+    _yaml,
+)
 
 LABEL_TITLES = ["epic", "needs-split", "needs-info", "from-untrusted", "operator-step"]
 BUCKET_TITLES = ["Backlog", "Ready", "In progress", "Blocked", "Done"]
@@ -11,17 +19,7 @@ TASK_FILES = [
     ROOT / "roles/vikunja/tasks/tracker_board.yml",
     ROOT / "roles/vikunja/tasks/tracker_board_one.yml",
 ]
-
-
-def _uri_tasks(path):
-    return [t for t in _task_tree(_yaml(str(path))) if "ansible.builtin.uri" in t]
-
-
-def _when_text(task):
-    when = task.get("when", "")
-    if isinstance(when, list):
-        return " ".join(str(clause) for clause in when)
-    return str(when)
+PROJECT_VIEWS_TASK = ROOT / "roles/vikunja/tasks/read_project_views.yml"
 
 
 # --- 1: the declared labels ---------------------------------------------------
@@ -162,3 +160,29 @@ def test_board_project_uses_the_owner_session_that_holds_admin_on_it():
         assert render(vikunja_board_owner_reads={"results": reads}) == expected
     assert stop["when"] == "vikunja_tracker_board_login | length == 0"
     assert "ansible.builtin.fail" in stop
+
+
+def test_tracker_board_uses_the_shared_project_views_read():
+    path = TASK_FILES[2]
+    tasks = _yaml(str(path))
+    include = next(
+        task
+        for task in tasks
+        if task.get("ansible.builtin.include_tasks") == "read_project_views.yml"
+    )
+    assert include["vars"]["vikunja_project_views_project_id"] == "{{ vikunja_tracker_board_project }}"
+    assert include["vars"]["vikunja_project_views_login"] == "{{ vikunja_tracker_board_login }}"
+
+    read = _uri_tasks(PROJECT_VIEWS_TASK)[0]
+    assert read["register"] == "vikunja_project_views_read"
+    assert read["changed_when"] is False
+    assert read["check_mode"] is False
+    assert read["no_log"] is True
+
+    views = next(
+        task
+        for task in tasks
+        if isinstance(task.get("ansible.builtin.set_fact"), dict)
+        and "vikunja_board_views" in task["ansible.builtin.set_fact"]
+    )
+    assert views["ansible.builtin.set_fact"]["vikunja_board_views"] == "{{ vikunja_project_views_read }}"

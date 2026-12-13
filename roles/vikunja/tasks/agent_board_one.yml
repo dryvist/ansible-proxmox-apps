@@ -1,0 +1,108 @@
+---
+# One roster entry's board (the loop in agent_boards.yml, loop_var:
+# vikunja_agent_board): resolve the top-level project titled with the roster
+# name among the owner's own projects, create it when absent, ensure a kanban
+# view on it, share it with admin right to the Vikunja clerk, and register
+# its project id in vikunja_agent_board_ids. Every step runs in the board
+# owner's catalog session (vikunja_catalog_login) and is additive: an
+# existing project is never renamed, moved or deleted.
+
+- name: "Resolve the board project by title for agent {{ vikunja_agent_board.role }}"
+  ansible.builtin.set_fact:
+    vikunja_agent_board_project: >-
+      {{ (vikunja_agent_boards_owner_projects
+          | selectattr('title', 'defined')
+          | selectattr('title', 'equalto', vikunja_agent_board.role)
+          | list | first | default({}, true)) }}
+
+- name: "Create the top-level board project for agent {{ vikunja_agent_board.role }}"
+  ansible.builtin.uri:
+    url: "http://localhost:{{ vikunja_port }}/api/v1/projects"
+    method: PUT
+    headers:
+      Authorization: "Bearer {{ vikunja_catalog_login.json.token }}"
+    body_format: json
+    body:
+      title: "{{ vikunja_agent_board.role }}"
+    status_code: [200, 201]
+    timeout: "{{ vikunja_api_timeout }}"
+  register: vikunja_agent_board_created
+  when: vikunja_agent_board_project | length == 0
+  changed_when: true
+  no_log: true
+
+- name: "Register the board project id for agent {{ vikunja_agent_board.role }}"
+  ansible.builtin.set_fact:
+    vikunja_agent_board_project_id: >-
+      {{ vikunja_agent_board_created.json.id
+         | default(vikunja_agent_board_project.id) | int }}
+
+- name: "Add the board id to the agent board id map for agent {{ vikunja_agent_board.role }}"
+  ansible.builtin.set_fact:
+    vikunja_agent_board_ids: >-
+      {{ (vikunja_agent_board_ids | default({}))
+         | combine({vikunja_agent_board.role: vikunja_agent_board_project_id}) }}
+
+- name: Read the views of the agent board
+  ansible.builtin.include_tasks:
+    file: read_project_views.yml
+    apply:
+      tags: [vikunja_agent_boards]
+  vars:
+    vikunja_project_views_task_name: >-
+      Read the views of the board of agent {{ vikunja_agent_board.role }}
+    vikunja_project_views_project_id: "{{ vikunja_agent_board_project_id }}"
+    vikunja_project_views_login: "{{ vikunja_catalog_login }}"
+  no_log: true
+
+- name: "Register the views of the board for agent {{ vikunja_agent_board.role }}"
+  ansible.builtin.set_fact:
+    vikunja_agent_board_views: "{{ vikunja_project_views_read }}"
+  changed_when: false
+  no_log: true
+
+# Runs only when the live read above shows the board without a kanban view.
+- name: "Create the kanban view when the board has none for agent {{ vikunja_agent_board.role }}"
+  ansible.builtin.uri:
+    url: >-
+      http://localhost:{{ vikunja_port }}/api/v1/projects/{{ vikunja_agent_board_project_id }}/views
+    method: PUT
+    headers:
+      Authorization: "Bearer {{ vikunja_catalog_login.json.token }}"
+    body_format: json
+    body:
+      title: "{{ vikunja_agent_boards_kanban_title }}"
+      view_kind: kanban
+    status_code: [200, 201]
+    timeout: "{{ vikunja_api_timeout }}"
+  when: >-
+    (vikunja_agent_board_views.json | default([], true)
+     | selectattr('view_kind', 'equalto', 'kanban') | list | length) == 0
+  changed_when: true
+  no_log: true
+
+# The board owner's session reconciles the share: create-if-absent,
+# correct-if-drifted, never a revoke (operator_access_project.yml). Only the
+# Vikunja app agent — the clerk, the role's vikunja-clerk tier — touches
+# Vikunja, so the share names the clerk's account and never the roster
+# agent's own. It is gated on the clerk's credential resolving, the same gate
+# the tier user-creation loop uses, so a share is never attempted for an
+# account the role has not created.
+- name: "Share the board with admin right to the Vikunja clerk for agent {{ vikunja_agent_board.role }}"
+  ansible.builtin.include_tasks:
+    file: operator_access_project.yml
+    apply:
+      tags: [vikunja_agent_boards]
+  vars:
+    vikunja_share_project:
+      id: "{{ vikunja_agent_board_project_id }}"
+      title: "{{ vikunja_agent_board.role }}"
+    vikunja_share_login: "{{ vikunja_catalog_login }}"
+    vikunja_share_grantee_username: "{{ vikunja_agent_boards_clerk.username }}"
+    vikunja_share_permission: "{{ vikunja_agent_boards_permission }}"
+  when:
+    - vikunja_agent_boards_clerk | length > 0
+    - >-
+      vikunja_agent_passwords.get(vikunja_agent_boards_clerk.get('password_field', ''), '')
+      | default('', true) | length > 0
+  no_log: true
