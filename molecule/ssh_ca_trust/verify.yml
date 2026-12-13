@@ -14,6 +14,11 @@
 #    exercised only through this derived var: this scenario does not stand up
 #    a live/mocked OpenBao endpoint to exercise the real fetch/write path. See
 #    PR description for what is/isn't covered.
+# 4. Pins the KEX preference default order (order IS the sshd preference) and
+#    asserts from the role's task file that the sshd drop-in still carries the
+#    CA directives — the drop-in is never WRITTEN under this scenario (the
+#    live tasks skip under docker and the gate stays closed), so that part is
+#    a controller-side contract read, not a file check.
 
 - name: Verify
   hosts: all
@@ -79,3 +84,39 @@
       vars:
         ssh_ca_trust_ca_fingerprint: ""
         ssh_ca_trust_rollout_enabled: true
+
+    - name: Assert the KEX preference default order is unchanged
+      ansible.builtin.assert:
+        that:
+          - ssh_ca_trust_kex_preferred == ssh_ca_trust_kex_expected_order
+          - ssh_ca_trust_kex_enabled | bool
+        fail_msg: >-
+          ssh_ca_trust_kex_preferred drifted from the PQ-hybrid-first order
+          (or ssh_ca_trust_kex_enabled was disabled). Order IS the preference
+          sshd offers to clients, so any reordering changes negotiation.
+      vars:
+        ssh_ca_trust_kex_expected_order:
+          - mlkem768x25519-sha256
+          - sntrup761x25519-sha512
+          - sntrup761x25519-sha512@openssh.com
+          - curve25519-sha256
+          - curve25519-sha256@libssh.org
+
+    # The drop-in is never WRITTEN under this scenario (the gate stays
+    # closed), so its CA directives are asserted from the role's task file
+    # instead -- a controller-side read, the same pattern the nautobot
+    # scenario's contract checks use.
+    - name: Read the sshd drop-in task from the role's tasks file
+      ansible.builtin.set_fact:
+        ssh_ca_trust_dropin_content: >-
+          {{ (lookup('ansible.builtin.file', playbook_dir ~ '/../../roles/ssh_ca_trust/tasks/main.yml')
+              | from_yaml
+              | selectattr('name', 'equalto', 'Install the sshd CA drop-in')
+              | list | first)['ansible.builtin.copy']['content'] }}
+
+    - name: Assert the drop-in still carries the CA trust directives
+      ansible.builtin.assert:
+        that:
+          - "'TrustedUserCAKeys' in ssh_ca_trust_dropin_content"
+          - "'AuthorizedPrincipalsFile' in ssh_ca_trust_dropin_content"
+        fail_msg: "the sshd drop-in no longer carries the CA trust directives"
