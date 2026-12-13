@@ -1,5 +1,17 @@
 # Changelog
 
+## [5.135.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.134.0...v5.135.0) (2026-12-13)
+
+
+### Features
+
+* **agent:** opencode-qwen run j-d57aef63366f1b30 ([796f068](https://github.com/dryvist/ansible-proxmox-apps/commit/796f0686f1dae015d62ac800a76238879dbab130))
+
+
+### Bug Fixes
+
+* **tests:** check Donna's rendered OpenBao policy instead of its template text ([#4529](https://github.com/dryvist/ansible-proxmox-apps/issues/4529)) ([796f068](https://github.com/dryvist/ansible-proxmox-apps/commit/796f0686f1dae015d62ac800a76238879dbab130))
+
 ## [5.134.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.133.1...v5.134.0) (2026-12-13)
 
 
