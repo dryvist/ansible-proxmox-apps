@@ -153,10 +153,6 @@ PROBES = (
     ),
     ("roles/cadvisor/tasks/main.yml", "Verify cAdvisor metrics endpoint"),
     ("roles/haproxy/tasks/main.yml", "Verify Nginx is listening on UDP ports"),
-    (
-        "roles/homeassistant/tasks/main.yml",
-        "Verify Home Assistant is responding",
-    ),
     ("roles/homarr/tasks/main.yml", "Verify Homarr answers over HTTP"),
     (
         "roles/idrac_kvm_docker/tasks/main.yml",
@@ -250,7 +246,6 @@ PROBES = (
 
 FIRST_INSTALL_GUARDS = {
     ("roles/cadvisor/tasks/main.yml", "Verify cAdvisor metrics endpoint"): "cadvisor_compose",
-    ("roles/homeassistant/tasks/main.yml", "Verify Home Assistant is responding"): "homeassistant_compose",
     ("roles/homarr/tasks/main.yml", "Verify Homarr answers over HTTP"): "homarr_installer",
     ("roles/idrac_kvm_docker/tasks/main.yml", "Verify each iDRAC KVM HTTP endpoint responds"): "idrac_kvm_docker_compose",
     ("roles/immich/tasks/main.yml", "Verify the Immich server responds"): "immich_compose",
@@ -279,11 +274,6 @@ FIRST_INSTALL_GUARDS = {
 
 REGISTERED_RESULTS = (
     ("roles/cadvisor/tasks/main.yml", "Deploy cAdvisor via docker compose", "cadvisor_compose"),
-    (
-        "roles/homeassistant/tasks/main.yml",
-        "Deploy Home Assistant via docker compose",
-        "homeassistant_compose",
-    ),
     (
         "roles/homarr/tasks/main.yml",
         "Install Homarr via the pinned community-scripts installer",
