@@ -46,9 +46,12 @@
       register: homeassistant_configuration_slurp
       changed_when: false
 
-    # The legacy managed http block was removed above; any remaining
-    # top-level http: key is one the operator owns, and the collection's
-    # http package (packages/http.yaml) would give HA a second http section.
+    # In normal mode the removal above already took the legacy managed block
+    # off disk before the slurp; in check mode it only predicts the removal,
+    # so the slurped text can still carry it. Strip the managed block here so
+    # only an http: key outside it counts as unmanaged and both modes reach
+    # the same verdict: such a key would give HA a second http section next
+    # to the collection's packages/http.yaml.
     - name: Refuse an unmanaged top-level http section
       ansible.builtin.assert:
         that:
@@ -56,6 +59,10 @@
             (
               homeassistant_configuration_slurp.content
               | b64decode
+              | regex_replace(
+                  '(?ms)^# BEGIN ansible homeassistant http\r?\n.*?^# END ansible homeassistant http(?:\r?\n|$)',
+                  ''
+                )
               | regex_search('(?m)^http:')
             ) is none
         fail_msg: >-
