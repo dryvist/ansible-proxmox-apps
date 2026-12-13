@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.138.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.137.0...v5.138.0) (2026-12-13)
+
+
+### Features
+
+* **homeassistant:** pass the API token and check URL to the collection role ([#4537](https://github.com/dryvist/ansible-proxmox-apps/issues/4537)) ([1a7392c](https://github.com/dryvist/ansible-proxmox-apps/commit/1a7392c4ea8879c4e3abb9fa430ee1a67ee0e78f))
+
 ## [5.137.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.136.0...v5.137.0) (2026-12-13)
 
 
