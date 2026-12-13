@@ -17,7 +17,8 @@ nautobot_group: nautobot
 # inventory/group_vars/nautobot_group.yml.
 nautobot_server_via_collection: false
 
-# System packages: python build chain, libpq for psycopg, redis, git.
+# System packages: Python and XML security build dependencies, libpq for
+# psycopg, Redis, and git.
 nautobot_system_packages:
   - python3
   - python3-venv
@@ -25,6 +26,9 @@ nautobot_system_packages:
   - python3-packaging
   - build-essential
   - libpq-dev
+  - libxmlsec1-dev
+  - libxmlsec1-openssl
+  - pkg-config
   - redis-server
   - git
   - openssl
@@ -56,11 +60,25 @@ nautobot_device_onboarding_version: "5.6.1"
 # version-insensitive work (an S3 PUT, a schema validation), neither gates a
 # migration, and pip resolves them against whatever Nautobot itself requires.
 nautobot_pip_packages:
-  - "nautobot=={{ nautobot_version }}"
+  - "nautobot[sso]=={{ nautobot_version }}"
   - "nautobot-ssot[bootstrap]=={{ nautobot_ssot_version }}"
   - "nautobot-device-onboarding=={{ nautobot_device_onboarding_version }}"
   - boto3
   - jsonschema
+
+# OIDC stays disabled by default; the Nautobot group opts into the backend.
+nautobot_oidc_enabled: false
+nautobot_oidc_client_id: nautobot
+nautobot_oidc_issuer_url: >-
+  https://{{ authelia_hostname }}.{{ ingress_domain }}
+nautobot_oidc_scope:
+  - openid
+  - profile
+  - email
+  - groups
+nautobot_oidc_superuser_groups: []
+nautobot_oidc_staff_groups: []
+
 nautobot_plugins:
   - nautobot_ssot
   - nautobot_device_onboarding
@@ -192,6 +210,8 @@ nautobot_env: >-
 # resolves and adds the SECRET_KEY itself, so it takes this dict as server_env.
 nautobot_env_without_secret_key: >-
   {{ nautobot_env_base
+     | combine({'NAUTOBOT_OIDC_CLIENT_SECRET': nautobot_oidc_client_secret}
+               if nautobot_oidc_enabled | bool else {})
      | combine({'AWS_ENDPOINT_URL_S3': nautobot_export_s3_endpoint}
                if nautobot_export_s3_endpoint | length > 0 else {})
      | combine({'AWS_ACCESS_KEY_ID': nautobot_export_s3_access_key,
