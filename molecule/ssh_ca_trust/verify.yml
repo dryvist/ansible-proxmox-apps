@@ -14,6 +14,11 @@
 #    exercised only through this derived var: this scenario does not stand up
 #    a live/mocked OpenBao endpoint to exercise the real fetch/write path. See
 #    PR description for what is/isn't covered.
+# 4. Guards the post-quantum KEX preference: the defaults list order IS the
+#    KEX preference (strongest first) and must not drift, and the sshd drop-in
+#    must still carry the CA trust directives. The live drop-in tasks skip
+#    under docker, so the drop-in is inspected at its single source of truth
+#    (the role's task file) rather than as a written file.
 
 - name: Verify
   hosts: all
@@ -52,6 +57,34 @@
           - "ssh_ca_trust_principals == {'debian': ['ansible', 'semaphore']}"
           - "'ai-agent' not in (ssh_ca_trust_principals.debian | default([]))"
         fail_msg: "ssh_ca_trust_principals default drifted from the deny-by-default map"
+
+    - name: Assert the post-quantum KEX preference order is unchanged
+      ansible.builtin.assert:
+        that:
+          - >-
+            ssh_ca_trust_kex_preferred ==
+            ['mlkem768x25519-sha256', 'sntrup761x25519-sha512',
+             'sntrup761x25519-sha512@openssh.com', 'curve25519-sha256',
+             'curve25519-sha256@libssh.org']
+          - ssh_ca_trust_kex_enabled | bool
+        fail_msg: >-
+          ssh_ca_trust_kex_preferred order drifted (order IS the KEX
+          preference — PQ hybrids strongest first, classical curve25519 last)
+          or ssh_ca_trust_kex_enabled was turned off
+
+    - name: Inspect the sshd drop-in source (live tasks skip under docker)
+      ansible.builtin.set_fact:
+        ssh_ca_trust_dropin_src: >-
+          {{ lookup('file', playbook_dir ~ '/../../roles/ssh_ca_trust/tasks/main.yml')
+             .split('- name: Install the sshd CA drop-in')[1]
+             .split('- name: Read the effective')[0] }}
+
+    - name: Assert the sshd drop-in still carries the CA trust directives
+      ansible.builtin.assert:
+        that:
+          - "'TrustedUserCAKeys' in ssh_ca_trust_dropin_src"
+          - "'AuthorizedPrincipalsFile' in ssh_ca_trust_dropin_src"
+        fail_msg: "the sshd drop-in lost a CA trust directive (TrustedUserCAKeys / AuthorizedPrincipalsFile)"
 
     - name: Assert the role's own gate opens when both conditions hold
       ansible.builtin.assert:
