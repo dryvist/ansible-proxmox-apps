@@ -60,6 +60,8 @@ api_token, ai_api_token, splunk_api_token, ntfy_api_token, cribl_api_token, agen
 agent = { 'permission' => %w[ticket.agent knowledge_base.editor] }
 Token.seed(name: 'hermes', user_id: 1, token: api_token, preferences: agent)
 Token.seed(name: 'ai', user_id: 2, token: agent_write_api_token, preferences: agent)
+Token.seed(name: 'splunk', user_id: 3, token: splunk_api_token, preferences: { 'permission' => %w[ticket.agent] })
+Token.seed(name: 'ntfy', user_id: 4, token: ntfy_api_token, preferences: { 'permission' => %w[ticket.agent] })
 Token.seed(name: 'agent-write', user_id: 6, token: ai_api_token, preferences: { 'permission' => %w[ticket.agent] })
 Token.seed(name: 'old triage token', user_id: 1, token: splunk_api_token)
 Token.seed(name: 'cribl', user_id: 5, token: 'fixture-secret-old-cribl', preferences: { 'permission' => %w[ticket.agent] })
