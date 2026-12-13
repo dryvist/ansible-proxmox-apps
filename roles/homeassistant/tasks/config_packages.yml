@@ -79,13 +79,19 @@
 
     # A top-level homeassistant: key the operator owns is theirs to extend;
     # adding a second one would give HA two top-level keys and break its YAML.
+    # The include must sit uncommented under that section — a commented-out
+    # line does not make HA load the packages directory.
     - name: Require the packages include under the unmanaged homeassistant section
       ansible.builtin.assert:
         that:
           - >-
-            homeassistant_configuration_slurp.content
-            | b64decode
-            is search('!include_dir_named packages')
+            (
+              homeassistant_configuration_slurp.content
+              | b64decode
+              | regex_search(
+                  '(?m)^\s+packages:\s*!include_dir_named\s+packages\s*$'
+                )
+            ) is not none
         fail_msg: >-
           Home Assistant configuration
           {{ homeassistant_data_dir }}/config/configuration.yaml contains a
