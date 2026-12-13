@@ -2,14 +2,32 @@
 
 from pathlib import Path
 
-import jinja2
 import yaml
+
+from metric_scale_support import (
+    _render as _render_template,
+    expected_mark,
+    metric_scale,
+    no_value_mark,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 PLAYBOOK = ROOT / "playbooks/pr-status-post.yml"
 TEMPLATE = ROOT / "playbooks/templates/pr-status-message.j2"
 
-GREEN, YELLOW, BLACK = "\U0001f7e2\U0001f7e2", "\U0001f7e1\U0001f7e2", "⚫⚫"
+
+def _render(template_path_or_context, context=None, *, trim_blocks=True, extensions=()):
+    """Keep the PR message helper's context-only call working for shared tests."""
+    if context is None:
+        template_path, context = TEMPLATE, template_path_or_context
+    else:
+        template_path = template_path_or_context
+    return _render_template(
+        template_path, context, trim_blocks=trim_blocks, extensions=extensions
+    )
+
+
+OPEN_ROW = {"component": "open", "label": "pull requests:", "green": 30, "higher_is_better": False}
 
 TOKEN_MARKERS = (
     "pr_status_bao_token",
@@ -186,68 +204,67 @@ def test_no_estate_specific_values_are_baked_in():
     for path in (PLAYBOOK, TEMPLATE):
         text = path.read_text(encoding="utf-8")
         hosts = set(__import__("re").findall(r"https://([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)", text))
-        assert hosts <= {"api.github.com"}, path
+        assert hosts <= {"api.github.com", "raw.githubusercontent.com"}, path
 
 
-def _render(context):
-    # ansible's template lookup environment: trim_blocks on, the jinja defaults
-    # for everything else this template uses.
-    environment = jinja2.Environment(trim_blocks=True, loader=jinja2.FileSystemLoader(str(TEMPLATE.parent)))
-    return environment.from_string(TEMPLATE.read_text(encoding="utf-8")).render(context)
-
-
-def test_the_message_is_all_green_when_every_figure_is_on_target():
-    text = _render({
+def test_the_message_marks_on_target_and_targetless_figures(metric_scale):
+    informational = no_value_mark(metric_scale, "informational")
+    text = _render(TEMPLATE, {
         "pr_status_generated_utc": "2026-01-01 12:00 UTC",
         "pr_status_open_total": 12,
         "pr_status_merged_total": 3,
         "pr_status_jobs_measured": True,
         "pr_status_jobs_text": "5",
+        "status_metric_scale": metric_scale,
     })
     assert text == (
         "2026-01-01 12:00 UTC pull-request status\n"
-        f"{GREEN} open pull requests: 12\n"
-        f"{GREEN} merged in the last 24 h: 3\n"
-        f"{GREEN} Hermes cron runs, last hour: 5"
+        f"{metric_scale['scale'][-1]} open pull requests: 12\n"
+        f"{informational} merged in the last 24 h: 3\n"
+        f"{informational} Hermes cron runs, last hour: 5"
     )
 
 
-def test_the_message_grades_thirty_five_open_pull_requests_yellow_green():
-    text = _render({
+def test_the_message_grades_thirty_five_open_pull_requests_under_target(metric_scale):
+    text = _render(TEMPLATE, {
         "pr_status_generated_utc": "2026-01-01 13:00 UTC",
         "pr_status_open_total": 35,
         "pr_status_merged_total": 1,
         "pr_status_jobs_measured": True,
         "pr_status_jobs_text": "7",
+        "status_metric_scale": metric_scale,
     })
     assert text == (
         "2026-01-01 13:00 UTC pull-request status\n"
-        f"{YELLOW} open pull requests: 35\n"
-        f"{GREEN} merged in the last 24 h: 1\n"
-        f"{GREEN} Hermes cron runs, last hour: 7"
+        f"{expected_mark(metric_scale, OPEN_ROW, 35)} open pull requests: 35\n"
+        f"{no_value_mark(metric_scale, 'informational')} merged in the last 24 h: 1\n"
+        f"{no_value_mark(metric_scale, 'informational')} Hermes cron runs, last hour: 7"
     )
 
 
-def test_the_message_reports_unmeasured_when_the_jobs_query_fails():
-    text = _render({
+def test_the_message_reports_unmeasured_when_the_jobs_query_fails(metric_scale):
+    text = _render(TEMPLATE, {
         "pr_status_generated_utc": "2026-01-01 14:00 UTC",
         "pr_status_open_total": 12,
         "pr_status_merged_total": 0,
         "pr_status_jobs_measured": False,
         "pr_status_jobs_text": "unmeasured",
+        "status_metric_scale": metric_scale,
     })
     assert text == (
         "2026-01-01 14:00 UTC pull-request status\n"
-        f"{GREEN} open pull requests: 12\n"
-        f"{GREEN} merged in the last 24 h: 0\n"
-        f"{BLACK} Hermes cron runs, last hour: unmeasured"
+        f"{metric_scale['scale'][-1]} open pull requests: 12\n"
+        f"{no_value_mark(metric_scale, 'informational')} merged in the last 24 h: 0\n"
+        f"{no_value_mark(metric_scale, 'unmeasured')} Hermes cron runs, last hour: unmeasured"
     )
 
 
-def test_open_pull_requests_grade_down_from_the_target_of_30():
+def test_open_pull_requests_grade_down_from_the_target_of_30(metric_scale):
     def mark(total):
-        text = _render({"pr_status_generated_utc": "t", "pr_status_open_total": total, "pr_status_merged_total": 0,
-                        "pr_status_jobs_measured": False})
+        text = _render(TEMPLATE, {"pr_status_generated_utc": "t", "pr_status_open_total": total, "pr_status_merged_total": 0,
+                                 "pr_status_jobs_measured": False, "status_metric_scale": metric_scale},
+                       trim_blocks=True)
         return next(line for line in text.splitlines() if "open pull requests:" in line).split(" ", 1)[0]
 
-    assert [mark(total) for total in (30, 31, 40, 41)] == [GREEN, YELLOW, YELLOW, "\U0001f7e1\U0001f7e1"]
+    assert [mark(total) for total in (30, 31, 40, 41)] == [
+        expected_mark(metric_scale, OPEN_ROW, total) for total in (30, 31, 40, 41)]
