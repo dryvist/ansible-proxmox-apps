@@ -48,3 +48,26 @@ ssh_ca_trust_principals:
 ssh_ca_trust_ca_file: /etc/ssh/trusted-user-ca-keys.pem
 ssh_ca_trust_principals_dir: /etc/ssh/principals
 ssh_ca_trust_dropin: /etc/ssh/sshd_config.d/99-openbao-ca.conf
+
+# Post-quantum hybrid KEX preference, written as KexAlgorithms into the same
+# drop-in. ORDER IS PREFERENCE: sshd offers these to clients in order and uses
+# the first entry the client also supports, so the PQ hybrids lead and the
+# classical curve25519 names stay last as the fallback that keeps older clients
+# working (dropping classical KEX is out of scope -- lockout risk). The role
+# writes only the names THIS host's OpenSSH actually supports: it reads
+# `ssh -Q kex` live per host and keeps the supported subset in this order.
+# Debian 12 guests run OpenSSH 9.2 (no mlkem name); Debian 13 guests run
+# OpenSSH 10.0 (mlkem768x25519-sha256, its default). An unsupported name in
+# KexAlgorithms would fail `sshd -t` and the reload, so the list is never
+# assumed -- it is filtered against the live query, fail closed.
+ssh_ca_trust_kex_preferred:
+  - mlkem768x25519-sha256
+  - sntrup761x25519-sha512
+  - sntrup761x25519-sha512@openssh.com
+  - curve25519-sha256
+  - curve25519-sha256@libssh.org
+
+# Write the supported subset of ssh_ca_trust_kex_preferred as KexAlgorithms in
+# the shared drop-in. The role asserts the subset is non-empty and still keeps
+# at least one classical curve25519 name before writing anything.
+ssh_ca_trust_kex_enabled: true
