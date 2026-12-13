@@ -16,8 +16,8 @@ so hostnames are e.g. `plex.pve.<apex>`, and the cert covers `*.pve.<apex>`.
 - **Static config** (`templates/traefik.yml.j2`) — `web`(:80)→`websecure`(:443)
   redirect, the `letsencrypt` resolver (`dnsChallenge.provider: route53`), the
   file provider watching `dynamic/`, secured API (`insecure: false`). It carries
-  no `tls.options` block: Traefik's static config loader silently drops unknown
-  top-level keys, so a TLS option there never took effect.
+  no `tls.options` block: Traefik reads TLS options only from the dynamic
+  configuration, and the static config loader ignores unknown top-level keys.
 - **Dynamic config** (`templates/dynamic.yml.j2`) — one router + service per entry
   in the tofu-owned ingress table `tofu_data.ingress` (`{name, ip, port}`, plus an
   optional `health_check_port` for pooled routes — see below). It also renders the

@@ -229,9 +229,9 @@
 - name: Assert failover service rendering
   ansible.builtin.import_tasks: failover.yml
 
-# The default TLS option lives in the DYNAMIC config: Traefik's static config
-# loader silently drops unknown top-level keys, so the same block in
-# traefik.yml never took effect. The hybrid post-quantum group must be listed
+# The default TLS option lives in the DYNAMIC config: Traefik reads TLS
+# options only from the dynamic configuration, and the static config loader
+# ignores unknown top-level keys. The hybrid post-quantum group must be listed
 # so capable clients negotiate a quantum-resistant key exchange, with the
 # classical groups after it keeping older clients working.
 - name: Assert the default TLS option offers the hybrid PQ group first
@@ -248,9 +248,10 @@
       - _traefik_dynamic_yaml.tls.options.default.sniStrict == false
     fail_msg: >-
       dynamic.yml.j2 did not render the default TLS option with
-      X25519MLKEM768 first and the classical groups after it, lost
-      minVersion when the option moved out of the static config, or
-      rendered strict SNI on instead of the traefik_tls_sni_strict default.
+      X25519MLKEM768 first and the classical groups after it, dropped
+      minVersion although Traefik reads TLS options only from the dynamic
+      configuration, or rendered strict SNI on instead of the
+      traefik_tls_sni_strict default.
 
 - name: Render traefik dynamic config with an empty curve list
   ansible.builtin.template:
