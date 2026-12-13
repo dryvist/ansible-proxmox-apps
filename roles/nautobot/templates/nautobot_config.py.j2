@@ -74,4 +74,38 @@ PLUGINS_CONFIG = {
     "nautobot_device_onboarding": {},
 }
 
+{% if nautobot_oidc_enabled | bool -%}
+#
+# Single sign-on — Authelia via generic OpenID Connect.
+#
+AUTHENTICATION_BACKENDS = [
+    {{ "social_core.backends.open_id_connect.OpenIdConnectAuth" | to_json }},
+    {{ "nautobot.core.authentication.ObjectPermissionBackend" | to_json }},
+    {{ "django.contrib.auth.backends.ModelBackend" | to_json }},
+]
+
+SOCIAL_AUTH_OIDC_OIDC_ENDPOINT = {{ nautobot_oidc_issuer_url | to_json }}
+SOCIAL_AUTH_OIDC_KEY = {{ nautobot_oidc_client_id | to_json }}
+SOCIAL_AUTH_OIDC_SECRET = os.environ["NAUTOBOT_OIDC_CLIENT_SECRET"]
+SOCIAL_AUTH_OIDC_SCOPE = {{ nautobot_oidc_scope | to_json }}
+
+SOCIAL_AUTH_PIPELINE = (
+    {{ "social_core.pipeline.social_auth.social_details" | to_json }},
+    {{ "social_core.pipeline.social_auth.social_names" | to_json }},
+    {{ "social_core.pipeline.social_auth.social_uid" | to_json }},
+    {{ "social_core.pipeline.social_auth.auth_allowed" | to_json }},
+    {{ "social_core.pipeline.social_auth.social_user" | to_json }},
+    {{ "social_core.pipeline.user.get_username" | to_json }},
+    {{ "social_core.pipeline.user.create_user" | to_json }},
+    {{ "social_core.pipeline.social_auth.associate_user" | to_json }},
+    {{ "social_core.pipeline.social_auth.load_extra_data" | to_json }},
+    {{ "social_core.pipeline.user.user_details" | to_json }},
+    {{ "nautobot.extras.group_sync.group_sync" | to_json }},
+)
+
+SSO_CLAIMS_GROUP = {{ "groups" | to_json }}
+SSO_SUPERUSER_GROUPS = {{ nautobot_oidc_superuser_groups | to_json }}
+SSO_STAFF_GROUPS = {{ nautobot_oidc_staff_groups | to_json }}
+
+{% endif -%}
 INSTALLATION_METRICS_ENABLED = False

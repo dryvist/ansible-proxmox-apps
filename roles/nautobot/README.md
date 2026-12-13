@@ -166,6 +166,22 @@ Rebuilding without running leaves the fresh bundle unread.
 | `nautobot_run_export` | `false` | One-shot publish of the export during the converge. | Optional. |
 | `nautobot_run_discovery` | `false` | SSH-CLI device onboarding (netmiko). | Optional; out of scope. |
 
+### OpenID Connect login
+
+The Nautobot group enables generic OpenID Connect through Authelia. Group sync
+replaces a user's groups at each login and recalculates staff and superuser
+status from the configured group lists.
+
+| Variable | Default | Behavior |
+| --- | --- | --- |
+| `nautobot_oidc_enabled` | `false` | Enables the OIDC backend and pipeline when `true`. |
+| `nautobot_oidc_client_id` | `nautobot` | Client ID registered with Authelia. |
+| `nautobot_oidc_issuer_url` | Authelia issuer from `authelia_hostname` and `PROXMOX_SUBDOMAIN` | OIDC issuer endpoint. |
+| `nautobot_oidc_scope` | `openid`, `profile`, `email`, `groups` | Requested OIDC scopes; group claims require `groups`. |
+| `nautobot_oidc_client_secret` | Supplied by inventory from OpenBao | Added to the protected runtime environment only when OIDC is enabled. |
+| `nautobot_oidc_superuser_groups` | `[]` | IdP group names granted Nautobot superuser status; the Nautobot group uses `admins`. |
+| `nautobot_oidc_staff_groups` | `[]` | IdP group names granted Nautobot staff status; the Nautobot group uses `admins`. |
+
 Caveats:
 
 - **`manage_app`** — idempotent; Molecule pins it `false` to skip the multi-minute install and live DB.
