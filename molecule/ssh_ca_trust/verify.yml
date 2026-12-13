@@ -19,6 +19,13 @@
 #    CA directives — the drop-in is never WRITTEN under this scenario (the
 #    live tasks skip under docker and the gate stays closed), so that part is
 #    a controller-side contract read, not a file check.
+# 5. Exercises the KEX pipeline itself despite the closed gate: a fixture
+#    stands in for the host's `ssh -Q kex` answer (OpenSSH 9.2: no mlkem),
+#    the role's own filter computes the supported subset, the role's own
+#    drop-in template is rendered with that subset, and the rendered file is
+#    read back and asserted — a standalone KexAlgorithms line equal to the
+#    filtered subset, and a subset that keeps a classical curve25519
+#    fallback.
 
 - name: Verify
   hosts: all
@@ -120,3 +127,93 @@
           - "'TrustedUserCAKeys' in ssh_ca_trust_dropin_content"
           - "'AuthorizedPrincipalsFile' in ssh_ca_trust_dropin_content"
         fail_msg: "the sshd drop-in no longer carries the CA trust directives"
+
+    # The KEX pipeline, exercised end to end despite the closed gate: the
+    # fixture below stands in for the host's live `ssh -Q kex` answer (which
+    # skips under docker), the role's own filter expression recomputes the
+    # supported subset, and the role's own drop-in template is rendered with
+    # that subset and read back. The template module renders its src on the
+    # CONTROLLER, so the template is staged there (the postgres_patroni
+    # scenario's scratch-dir pattern). The rendered file itself lands on the
+    # instance under /tmp -- never at the real drop-in path, whose absence
+    # the assertions above pin.
+
+    - name: "Simulate the host's ssh -Q kex answer (OpenSSH 9.2: SNTRU hybrid, no mlkem)"
+      ansible.builtin.set_fact:
+        # Debian 12 (OpenSSH 9.2) offers the SNTRU hybrid under its shipped
+        # name and the classical names, but NOT mlkem768x25519-sha256 (that
+        # needs OpenSSH 10.0) -- so the role's filter must drop it.
+        ssh_ca_trust_sim_supported_kex:
+          - sntrup761x25519-sha512
+          - curve25519-sha256
+          - curve25519-sha256@libssh.org
+          - ecdh-sha2-nistp256
+          - ecdh-sha2-nistp384
+          - ecdh-sha2-nistp521
+          - diffie-hellman-group-exchange-sha256
+          - diffie-hellman-group16-sha512
+          - diffie-hellman-group18-sha512
+          - diffie-hellman-group14-sha256
+
+    - name: Compute the supported KEX subset with the role's own filter
+      ansible.builtin.set_fact:
+        # Same expression the role's "Compute the supported KEX subset in
+        # preferred order" task uses.
+        ssh_ca_trust_sim_subset: >-
+          {{ ssh_ca_trust_kex_preferred
+             | select('in', ssh_ca_trust_sim_supported_kex)
+             | list }}
+
+    - name: Create a scratch directory on the controller for the KEX render
+      ansible.builtin.tempfile:
+        state: directory
+        prefix: molecule-ssh-ca-trust-kex-
+      register: ssh_ca_trust_kex_scratch
+      delegate_to: localhost
+      become: false
+      run_once: true
+
+    - name: Stage the role's drop-in template verbatim on the controller
+      ansible.builtin.copy:
+        dest: "{{ ssh_ca_trust_kex_scratch.path }}/dropin.j2"
+        content: "{{ ssh_ca_trust_dropin_content }}"
+        mode: "0644"
+      delegate_to: localhost
+      become: false
+
+    - name: Render the drop-in with the simulated subset
+      ansible.builtin.template:
+        src: "{{ ssh_ca_trust_kex_scratch.path }}/dropin.j2"
+        dest: /tmp/ssh_ca_trust_dropin_rendered.conf
+        mode: "0644"
+      vars:
+        ssh_ca_trust_kex_enabled: true
+        ssh_ca_trust_kex_subset: "{{ ssh_ca_trust_sim_subset }}"
+        # Stand in for the live facts the template guards on, so the render
+        # shows what a real (non-docker) host gets.
+        ansible_facts:
+          virtualization_type: kvm
+
+    - name: Read the rendered drop-in back
+      ansible.builtin.slurp:
+        src: /tmp/ssh_ca_trust_dropin_rendered.conf
+      register: ssh_ca_trust_rendered_dropin
+
+    - name: Assert the rendered KexAlgorithms line equals the filtered subset
+      ansible.builtin.assert:
+        that:
+          - >-
+            ('KexAlgorithms ' ~ (ssh_ca_trust_sim_subset | join(',')))
+            in (ssh_ca_trust_rendered_dropin.content | b64decode).splitlines()
+          - >-
+            ('curve25519-sha256' in ssh_ca_trust_sim_subset)
+            or ('curve25519-sha256@libssh.org' in ssh_ca_trust_sim_subset)
+          - >-
+            'mlkem768x25519-sha256' not in ssh_ca_trust_sim_subset
+        fail_msg: >-
+          The rendered drop-in does not carry a standalone KexAlgorithms line
+          equal to the filtered subset
+          ({{ ssh_ca_trust_sim_subset | join(', ') }}), the subset lost its
+          classical curve25519 fallback, or an algorithm the simulated host
+          does not offer survived the filter. Rendered drop-in:
+          {{ ssh_ca_trust_rendered_dropin.content | b64decode }}

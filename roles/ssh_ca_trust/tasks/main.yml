@@ -201,6 +201,11 @@
     - ansible_facts['virtualization_type'] != 'docker'
   tags: [ssh_ca_trust]
 
+# NOTE on the drop-in's Jinja below: the {% if %}/{% endif %} tags carry NO
+# `-` whitespace control on purpose. Ansible's Jinja environment runs
+# trim_blocks=True, which already removes the newline after a block tag, so
+# `{%- if %}` would glue the KexAlgorithms line onto the
+# AuthorizedPrincipalsFile line above it -- a drop-in `sshd -t` rejects.
 - name: Install the sshd CA drop-in
   ansible.builtin.copy:
     dest: "{{ ssh_ca_trust_dropin }}"
@@ -209,9 +214,9 @@
       # trust (ssh-certificate-authority ADR). Late-numbered to win merges.
       TrustedUserCAKeys {{ ssh_ca_trust_ca_file }}
       AuthorizedPrincipalsFile {{ ssh_ca_trust_principals_dir }}/%u
-      {%- if ssh_ca_trust_kex_enabled | bool and ansible_facts['virtualization_type'] != 'docker' %}
+      {% if ssh_ca_trust_kex_enabled | bool and ansible_facts['virtualization_type'] != 'docker' %}
       KexAlgorithms {{ ssh_ca_trust_kex_subset | join(',') }}
-      {%- endif %}
+      {% endif %}
     owner: root
     group: root
     mode: "0644"
