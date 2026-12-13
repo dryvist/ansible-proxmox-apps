@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.140.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.139.0...v5.140.0) (2026-12-13)
+
+
+### Features
+
+* **nautobot:** sign in through Authelia OIDC ([#4543](https://github.com/dryvist/ansible-proxmox-apps/issues/4543)) ([6423904](https://github.com/dryvist/ansible-proxmox-apps/commit/64239045268280d8c3f84246e69d2b34868bb0dc))
+
 ## [5.139.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.138.0...v5.139.0) (2026-12-13)
 
 
