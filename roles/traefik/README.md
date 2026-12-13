@@ -21,7 +21,8 @@ so hostnames are e.g. `plex.pve.<apex>`, and the cert covers `*.pve.<apex>`.
 - **Dynamic config** (`templates/dynamic.yml.j2`) — one router + service per entry
   in the tofu-owned ingress table `tofu_data.ingress` (`{name, ip, port}`, plus an
   optional `health_check_port` for pooled routes — see below). It also renders the
-  **default TLS option** (`tls.options.default`: TLS ≥1.2 + `sniStrict`), applied to
+  **default TLS option** (`tls.options.default`: TLS ≥1.2; strict SNI is **off by
+  default**, controlled by `traefik_tls_sni_strict`), applied to
   every router that names no other TLS option, with `curvePreferences` offering the
   hybrid post-quantum `X25519MLKEM768` group first and keeping classical groups
   after it for older clients.
@@ -51,6 +52,9 @@ so hostnames are e.g. `plex.pve.<apex>`, and the cert covers `*.pve.<apex>`.
   first so capable clients negotiate a quantum-resistant key exchange while the
   classical groups after it keep older clients working. Set it to `[]` to render
   no `curvePreferences` key and use Traefik's own defaults.
+- `traefik_tls_sni_strict` (default `false`): strict SNI refuses every TLS client
+  that sends no server name — for example health probes or scripts connecting by
+  IP address. Leave it off until every client of the ingress is confirmed to send one.
 
 ## Prerequisites (Workstream 0 — one-time AWS + Doppler setup)
 

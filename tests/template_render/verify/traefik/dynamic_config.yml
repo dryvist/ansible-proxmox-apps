@@ -242,11 +242,15 @@
         _traefik_dynamic_yaml.tls.options.default.curvePreferences
         == ['X25519MLKEM768', 'X25519', 'CurveP256', 'CurveP384']
       - _traefik_dynamic_yaml.tls.options.default.curvePreferences[0] == 'X25519MLKEM768'
-      - _traefik_dynamic_yaml.tls.options.default.sniStrict | bool
+      # sniStrict defaults OFF: it would refuse clients that send no server
+      # name (health probes, scripts connecting by IP). Turning it on is a
+      # separate behavior change (traefik_tls_sni_strict).
+      - _traefik_dynamic_yaml.tls.options.default.sniStrict == false
     fail_msg: >-
       dynamic.yml.j2 did not render the default TLS option with
-      X25519MLKEM768 first and the classical groups after it, or lost
-      minVersion/sniStrict when the option moved out of the static config.
+      X25519MLKEM768 first and the classical groups after it, lost
+      minVersion when the option moved out of the static config, or
+      rendered strict SNI on instead of the traefik_tls_sni_strict default.
 
 - name: Render traefik dynamic config with an empty curve list
   ansible.builtin.template:
