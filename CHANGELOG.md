@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.139.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.138.0...v5.139.0) (2026-12-13)
+
+
+### Features
+
+* **grafana_stack:** add capacity and upgrade alerts ([#4540](https://github.com/dryvist/ansible-proxmox-apps/issues/4540)) ([669057e](https://github.com/dryvist/ansible-proxmox-apps/commit/669057ec9b24a25b89469d383e0164394a6cc991))
+
 ## [5.138.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.137.0...v5.138.0) (2026-12-13)
 
 
