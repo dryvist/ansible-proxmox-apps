@@ -15,14 +15,14 @@
 # deploys via docker_compose_v2, which uses the docker compose CLI (not the
 # docker SDK), so compose runs under the system interpreter.
 
-# Runs before the collection role: HA only loads the collection's http
-# package once configuration.yaml includes the packages directory, and a
-# fresh host has no configuration.yaml until HA's first start. The
-# collection role creates <base_dir>/config itself, so this role no longer
-# creates the data directory.
-- name: Manage the Home Assistant configuration packages include
-  ansible.builtin.include_tasks: config_packages.yml
-
+# The collection role deploys the container and renders its http package;
+# only afterwards does this role point configuration.yaml at the packages
+# directory, so <config>/packages/http.yaml exists before anything
+# references it and HA restarts once with the package already in place. A
+# fresh host has no configuration.yaml until HA's first start, so the
+# include lands on the next converge. The collection role creates
+# <base_dir>/config itself, so this role no longer creates the data
+# directory.
 - name: Deploy Home Assistant via the jacobpevans.home_assistant collection
   ansible.builtin.include_role:
     name: jacobpevans.home_assistant.home_assistant
@@ -32,3 +32,6 @@
     home_assistant_port: "{{ homeassistant_port }}"
     home_assistant_timezone: "{{ homeassistant_tz }}"
     home_assistant_trusted_proxies: "{{ homeassistant_trusted_proxies }}"
+
+- name: Manage the Home Assistant configuration packages include
+  ansible.builtin.include_tasks: config_packages.yml

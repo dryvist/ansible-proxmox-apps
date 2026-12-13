@@ -86,11 +86,10 @@
       when: not (homeassistant_unmanaged_homeassistant_key | bool)
       register: homeassistant_packages_block
 
-    # The collection's Restart home_assistant handler cannot be notified from
-    # tasks that run before the collection role is included (the handler is
-    # not registered yet), so a configuration change restarts the Compose
-    # project directly — but only when the container is already running; a
-    # fresh host is started by the collection role's deploy.
+    # This runs after the collection role deploys, so restart the Compose
+    # project directly after a configuration change — but only when the
+    # container is running; a fresh host has no configuration.yaml yet and
+    # picks the packages include up on the next converge.
     - name: Check whether the Home Assistant container is running
       community.docker.docker_container_info:
         name: "{{ homeassistant_container_name }}"
