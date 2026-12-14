@@ -1,6 +1,6 @@
 """Hatchet worker for the Vikunja-to-OpenHands work loop.
 
-Three workflows: intake, dispatch and audit. A workflow gathers data, asks
+Four workflows: intake, dispatch, audit and dev-job. A workflow gathers data, asks
 Pepper, the homelab work authority, one small judgment at a time, and applies
 each answer through a fixed Vikunja clerk request. Pepper and the clerk are
 agents on the LLM router.
@@ -16,11 +16,14 @@ from pathlib import Path
 
 from hatchet_sdk import ConcurrencyExpression, ConcurrencyLimitStrategy, Context, EmptyModel, Hatchet
 
-from github_audit import count_outcomes
+from github_audit import count_outcomes, pull_checks, pull_diff
 
 CLERK = "agent-vikunja-clerk"
 HERE = Path(__file__).resolve().parent
 PR_URL = re.compile(r"https://github\.com/([^/\s]+)/([^/\s]+)/pull/(\d+)")
+REPO_LINE = re.compile(r"repo:\s*([\w.-]+/[\w.-]+)")
+PROFILE_LINE = re.compile(r"profile:\s*([a-z0-9-]+)")
+PLAN_MARK = "dev-job plan:"
 SETTINGS = {
     "openhands_project": os.environ.get("WORK_LOOP_OPENHANDS_PROJECT", ""),
     "repo_allowlist": os.environ.get("WORK_LOOP_REPO_ALLOWLIST", ""),
@@ -128,9 +131,9 @@ def _next_number(run: str) -> int:
     return _requests[run]
 
 
-def judge(kind: str, data: dict, ctx: Context, run: str) -> dict:
+def judge(kind: str, data: dict, ctx: Context, run: str, tier: str = "fast") -> dict:
     """Ask Pepper one small judgment and return its result object."""
-    payload = {"decision": kind, "tier": "fast", "instruction": decision_text(kind), "data": data}
+    payload = {"decision": kind, "tier": tier, "instruction": decision_text(kind), "data": data}
     request_id = f"{run}-{kind}-{_next_number(run)}"
     envelope = answer_json(ask(os.environ["WORK_LOOP_PEPPER_MODEL"], caller(request_id) + json.dumps(payload)))
     _journal[run].append({"judgment": kind, "envelope": envelope})
@@ -205,6 +208,11 @@ def is_running(task: dict) -> bool:
     return bool(dispatched) and (not result or result < dispatched)
 
 
+def label_names(task: dict) -> set[str]:
+    """Label titles from a clerk item, whether it lists names or label objects."""
+    return {str(label.get("title", "")) if isinstance(label, dict) else str(label) for label in task.get("labels") or []}
+
+
 def run_workflow(workflow: str, ctx: Context, event: dict, steps) -> dict:
     """Recall memory, run the workflow's steps, then retain every judgment and clerk request."""
     run = f"{workflow}-{ctx.workflow_run_id}"
@@ -218,7 +226,7 @@ def run_workflow(workflow: str, ctx: Context, event: dict, steps) -> dict:
 
 def intake_tasks(event: dict, ctx: Context, run: str) -> list[dict]:
     task_id = (event.get("task") or {}).get("id") or event.get("id")
-    fields = "Return each as an item with exactly these fields: id, title, description, project_id, latest_comment."
+    fields = "Return each as an item with exactly these fields: id, title, description, labels, project_id, latest_comment."
     if task_id:
         request = f"Return Vikunja task {task_id}. {fields}"
     else:
@@ -233,7 +241,11 @@ def intake_steps(ctx: Context, run: str, memory: dict, event: dict) -> dict:
     if not gate.get("start"):
         emit(ctx, {"event": "halt", "workflow": "intake", "run": run, "step": "intake", "reason": "intake closed"})
         return {"intake": "closed"}
-    tasks = [task for task in intake_tasks(event, ctx, run) if not (task.get("latest_comment") or "").startswith("intake:")]
+    tasks = [
+        task
+        for task in intake_tasks(event, ctx, run)
+        if not (task.get("latest_comment") or "").startswith("intake:") and "dev-job" not in label_names(task)
+    ]
     candidates: dict = {}
     for task in tasks:
         project = task.get("project_id")
@@ -337,6 +349,103 @@ def audit_steps(ctx: Context, run: str, memory: dict, event: dict) -> dict:
     return {"limit": throughput.get("limit"), "intake": intake, "passed": passed, "reviewed": reviewed, "stale": stale}
 
 
+def dev_job_block(task_id: str, reason: str, ctx: Context, run: str) -> str:
+    clerk(
+        f"Update Vikunja task {task_id}: add the label dev-job:blocked, and comment 'dev-job: blocked, {reason}'.",
+        ctx,
+        run,
+    )
+    return "blocked"
+
+
+def dev_job_plan(job: dict, ctx: Context, run: str) -> str:
+    """Plan session: Pepper writes the plan into the task, which then queues for dispatch to OpenHands."""
+    task_id, description = str(job["id"]), job.get("description") or ""
+    repo = REPO_LINE.search(description)
+    allowed = [name.strip() for name in SETTINGS["repo_allowlist"].split(",") if name.strip()]
+    if not repo or repo.group(1) not in allowed:
+        return dev_job_block(task_id, "the repo line is missing or not on the allowlist", ctx, run)
+    profile = PROFILE_LINE.search(description)
+    profile_file = HERE / "profiles" / f"{profile.group(1)}.md" if profile else None
+    if profile_file is not None and not profile_file.is_file():
+        return dev_job_block(task_id, f"unknown profile {profile.group(1)}", ctx, run)
+    data = {
+        "id": task_id,
+        "title": job.get("title"),
+        "description": description,
+        "repo": repo.group(1),
+        "profile": profile_file.read_text(encoding="utf-8") if profile_file else "",
+    }
+    try:
+        plan = (judge("dev_plan", data, ctx, run, tier="standard").get("plan") or "").strip()
+    except RuntimeError as error:
+        return dev_job_block(task_id, f"the planner refused: {error}"[:200], ctx, run)
+    if not plan:
+        return dev_job_block(task_id, "the planner returned no plan", ctx, run)
+    clerk(
+        f"Update Vikunja task {task_id}: add the labels dev-job:planned and openhands-ready, and append this "
+        f"text to the end of its description:\n\n{PLAN_MARK}\n{plan[:4000]}",
+        ctx,
+        run,
+    )
+    return "planned"
+
+
+def dev_job_check(job: dict, ctx: Context, run: str) -> str:
+    """Test and validate sessions: wait for green checks on the OpenHands pull request, then ask Pepper for a verdict."""
+    task_id, result = str(job["id"]), job.get("result") or ""
+    if result.startswith("openhands:failed"):
+        return dev_job_block(task_id, "the implementation run failed", ctx, run)
+    pull = PR_URL.search(result)
+    if not pull:
+        return "implementing"
+    owner, repo, number = pull.groups()
+    checks = pull_checks(owner, repo, number)
+    if checks != "success":
+        return f"testing: {checks}"
+    data = {
+        "id": task_id,
+        "plan": (job.get("description") or "").split(PLAN_MARK, 1)[-1],
+        "pull_request": pull.group(0),
+        "checks": checks,
+        "diff": pull_diff(owner, repo, number)[:60000],
+    }
+    try:
+        verdict = judge("dev_validate", data, ctx, run, tier="standard")
+    except RuntimeError as error:
+        return dev_job_block(task_id, f"the validator refused: {error}"[:200], ctx, run)
+    passed = verdict.get("verdict") == "pass"
+    clerk(
+        f"Update Vikunja task {task_id}: add the label {'dev-job:validated' if passed else 'dev-job:blocked'}, "
+        f"and comment 'dev-job validate: {'pass' if passed else 'fail'} {pull.group(0)}: {verdict.get('reason', '')}'.",
+        ctx,
+        run,
+    )
+    return "validated" if passed else "blocked"
+
+
+def dev_job_steps(ctx: Context, run: str, memory: dict, event: dict) -> dict:
+    jobs = clerk(
+        "List open tasks labelled dev-job. Return each as an item with exactly these fields: id, title, description, "
+        "labels, result (the text of its latest comment starting 'openhands:done' or 'openhands:failed', or empty).",
+        ctx,
+        run,
+    ).get("items", [])
+    outcomes = {}
+    for job in jobs:
+        labels = label_names(job)
+        if labels & {"dev-job:validated", "dev-job:blocked"}:
+            continue
+        step = dev_job_check if "dev-job:planned" in labels else dev_job_plan
+        try:
+            outcomes[str(job["id"])] = step(job, ctx, run)
+        except Exception as error:  # one job's failure never stops the others
+            emit(ctx, {"event": "dev_job_error", "run": run, "task": str(job.get("id")), "error": type(error).__name__})
+            outcomes[str(job.get("id"))] = "error"
+    emit(ctx, {"event": "dev_job", "run": run, "outcomes": outcomes})
+    return {"jobs": outcomes}
+
+
 def single_flight(name: str) -> ConcurrencyExpression:
     # One run per workflow at a time; a trigger that finds one running is dropped.
     return ConcurrencyExpression(
@@ -371,8 +480,13 @@ def audit(input: EmptyModel, ctx: Context) -> dict:
     return run_workflow("audit", ctx, input.model_dump(), audit_steps)
 
 
+@workflow_task("dev-job", ["9-59/10 * * * *"], [])
+def dev_job(input: EmptyModel, ctx: Context) -> dict:
+    return run_workflow("dev-job", ctx, input.model_dump(), dev_job_steps)
+
+
 def main() -> None:
-    worker = hatchet.worker("work-loop-worker", workflows=[intake, dispatch, audit], slots=3)
+    worker = hatchet.worker("work-loop-worker", workflows=[intake, dispatch, audit, dev_job], slots=3)
     worker.start()
 
 
