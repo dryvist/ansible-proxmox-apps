@@ -1,0 +1,74 @@
+---
+# Validate cribl_packs_dispensary before anything is minted or synced, on the
+# controller and without network access. Runs before the cc-* discovery: the
+# short-lived GitHub token mint widens to every org a pinned release asset
+# points at, so a malformed source must fail here and not poison that mint.
+#
+# Entry contract (see playbooks/sync-cribl-packs.yml):
+#   id      — pack id: manifest key and object-store path segment
+#   source  — https URL; github.com release assets must be under the
+#             criblpacks org and their download tag must equal `version`
+#   version — pinned release tag; object-store path segment
+#   sha256  — pinned SHA-256 (64 lowercase hex); a mismatching download refuses
+#   support — "cribl" (published by Cribl) or "community"
+- name: Require every entry to carry the full field set
+  ansible.builtin.assert:
+    that:
+      - cribl_packs_dispensary | selectattr('id', 'defined') | list | length == cribl_packs_dispensary | length
+      - cribl_packs_dispensary | selectattr('source', 'defined') | list | length == cribl_packs_dispensary | length
+      - cribl_packs_dispensary | selectattr('version', 'defined') | list | length == cribl_packs_dispensary | length
+      - cribl_packs_dispensary | selectattr('sha256', 'defined') | list | length == cribl_packs_dispensary | length
+      - cribl_packs_dispensary | selectattr('support', 'defined') | list | length == cribl_packs_dispensary | length
+    fail_msg: >-
+      Every cribl_packs_dispensary entry needs id, source, version, sha256
+      and support.
+    quiet: true
+
+- name: Require unique Dispensary pack ids
+  ansible.builtin.assert:
+    that:
+      - >-
+        cribl_packs_dispensary | map(attribute='id') | list | unique | length
+        == cribl_packs_dispensary | length
+    fail_msg: >-
+      cribl_packs_dispensary contains duplicate pack ids; each entry needs its
+      own id because the id names both the object-store directory and the
+      manifest key.
+    quiet: true
+
+- name: Validate every pinned Dispensary pack entry
+  ansible.builtin.assert:
+    that:
+      - (item.id | string) is match('^[A-Za-z0-9][A-Za-z0-9._-]*$')
+      - (item.version | string) is match('^[A-Za-z0-9][A-Za-z0-9._-]*$')
+      - (item.source | string) is match('^https://')
+      - (item.sha256 | string) is match('^[0-9a-f]{64}$')
+      - item.support in ['cribl', 'community']
+      # GitHub-hosted sources must stay inside the public criblpacks org and
+      # name a release-download asset; anything else may use a direct URL.
+      # [.] instead of \. and split('/') instead of a backreference: assert
+      # conditions are templated a second time by the assert module, which
+      # mangles backslashes.
+      - >-
+        not ((item.source | string) is match('^https://github[.]com/'))
+        or (item.source | string)
+        is match('^https://github[.]com/criblpacks/[^/]+/releases/download/[^/]+/[^/]+[.]crbl$')
+      # A github.com source pins its release tag twice (URL and version); both
+      # must agree or the object key and manifest would describe a different
+      # release than the one downloaded. With the shape guaranteed above,
+      # <scheme>://<host>/<org>/<repo>/releases/download/<tag>/<asset>, the
+      # tag is the eighth path segment.
+      - >-
+        not ((item.source | string) is match('^https://github[.]com/'))
+        or (item.source | string | split('/'))[7] == (item.version | string)
+    fail_msg: >-
+      Invalid Dispensary pack entry {{ item.id | default('(no id)') }}: id and
+      version must be filename-safe (start alphanumeric, then alphanumerics,
+      dots, underscores or dashes), source must be https (github.com release
+      assets only under github.com/criblpacks, with the download tag equal to
+      version), sha256 must be 64 lowercase hex digits, and support must be
+      cribl or community.
+    quiet: true
+  loop: "{{ cribl_packs_dispensary }}"
+  loop_control:
+    label: "{{ item.id | default('(no id)') }}"
