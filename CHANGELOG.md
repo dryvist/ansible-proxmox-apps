@@ -1,5 +1,20 @@
 # Changelog
 
+## [5.146.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.146.0...v5.146.1) (2026-12-14)
+
+
+### Bug Fixes
+
+* **postgres:** pin the shared cluster's PostgreSQL major ([#4576](https://github.com/dryvist/ansible-proxmox-apps/issues/4576)) ([745bc1d](https://github.com/dryvist/ansible-proxmox-apps/commit/745bc1da919e6bad92ced0654cc5c83b93f49545))
+
+## [5.146.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.145.0...v5.146.0) (2026-12-14)
+
+
+### Features
+
+* **agent:** zcode run j-9aa3e5df83441ff7 ([01bea11](https://github.com/dryvist/ansible-proxmox-apps/commit/01bea11eec7430286b531b5cd9d1fc06d9b52e17))
+* **node-exporter:** scrape the Splunk virtual machines ([#4569](https://github.com/dryvist/ansible-proxmox-apps/issues/4569)) ([01bea11](https://github.com/dryvist/ansible-proxmox-apps/commit/01bea11eec7430286b531b5cd9d1fc06d9b52e17))
+
 ## [5.145.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.144.0...v5.145.0) (2026-12-14)
 
 
