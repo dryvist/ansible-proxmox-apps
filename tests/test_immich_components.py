@@ -32,6 +32,7 @@ BASE = {
     "immich_db_user": "immich",
     "immich_db_name": "immich",
     "immich_db_password": "db-pw",
+    "immich_db_vector_extension": "pgvector",
     "immich_valkey_host": "valkey.example.test",
     "immich_valkey_password": "valkey-pw",
 }
@@ -73,6 +74,13 @@ def test_server_env_points_at_external_database_and_valkey():
     assert "REDIS_PASSWORD=valkey-pw" in env
     assert "IMMICH_CONFIG_FILE=/config/immich-config.json" in env
     assert "DB_DATA_LOCATION" not in env
+
+
+def test_server_selects_the_vector_extension_the_shared_cluster_provides():
+    assert "DB_VECTOR_EXTENSION=pgvector" in _render("env.j2", immich_component="server")
+    assert _defaults()["immich_db_vector_extension"] == "vectorchord"
+    group = yaml.safe_load((ROOT / "inventory/group_vars/immich_group.yml").read_text(encoding="utf-8"))
+    assert group["immich_db_vector_extension"] == "pgvector"
 
 
 def test_ml_uses_the_cuda_image_and_reserves_a_gpu_only_when_asked():
