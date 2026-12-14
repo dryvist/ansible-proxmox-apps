@@ -1,0 +1,29 @@
+---
+# Immich server. Secrets come from OpenBao (secret/apps/immich and the Authelia
+# client secret in secret/apps/authelia); an absent value aborts the play.
+immich_component: server
+
+# Postgres has no ingress; reach the shared apps cluster by its declared
+# primary, the same way Nautobot does.
+immich_db_host: >-
+  {{ postgres_apps_primary_host }}.{{ hostvars['localhost']['tofu_data']['domain'] }}
+immich_db_password: >-
+  {{ bao_apps_secrets.immich_db_password
+     | default(undef(), true)
+     | mandatory('IMMICH_DB_PASSWORD missing: OpenBao fetch did not supply it') }}
+
+immich_valkey_host: "immich-valkey.{{ hostvars['localhost']['tofu_data']['domain'] }}"
+immich_valkey_password: >-
+  {{ bao_apps_secrets.immich_valkey_password
+     | default(undef(), true)
+     | mandatory('IMMICH_VALKEY_PASSWORD missing: OpenBao fetch did not supply it') }}
+
+immich_oauth_client_secret: >-
+  {{ bao_apps_secrets.authelia_oidc_immich_client_secret
+     | default(undef(), true)
+     | mandatory('IMMICH_OIDC_CLIENT_SECRET missing: OpenBao fetch did not supply it') }}
+
+# Immich tries these in order: the GPU guest first, the CPU guest when it fails.
+immich_ml_urls:
+  - "http://immich-ml-gpu.{{ hostvars['localhost']['tofu_data']['domain'] }}:{{ immich_ml_port }}"
+  - "http://immich-ml-cpu.{{ hostvars['localhost']['tofu_data']['domain'] }}:{{ immich_ml_port }}"

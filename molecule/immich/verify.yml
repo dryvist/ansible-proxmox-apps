@@ -8,37 +8,46 @@
     immich_data_dir: /opt/immich
 
   tasks:
-    - name: Read the rendered docker-compose.yml
+    - name: Read the rendered files
       ansible.builtin.slurp:
-        src: "{{ immich_data_dir }}/docker-compose.yml"
-      register: immich_compose
+        src: "{{ immich_data_dir }}/{{ item }}"
+      register: immich_files
+      loop:
+        - docker-compose.yml
+        - .env
+        - immich-config.json
+      no_log: true
 
-    - name: Assert all four Immich services render
+    - name: Assert the server runs alone, pinned, against external services
       ansible.builtin.assert:
         that:
-          - "'immich-server' in (immich_compose.content | b64decode)"
-          - "'immich-machine-learning' in (immich_compose.content | b64decode)"
-          - "'valkey/valkey' in (immich_compose.content | b64decode)"
-          - "'immich-app/postgres' in (immich_compose.content | b64decode)"
-        fail_msg: "docker-compose.yml is missing expected Immich services"
-
-    - name: Assert all four Immich images render with tag and digest pins
-      ansible.builtin.assert:
-        that:
+          - "'immich-server' in _compose"
+          - "'immich-machine-learning' not in _compose"
+          - "'postgres' not in _compose"
+          - "'valkey' not in _compose"
           - >-
-            (immich_compose.content | b64decode
-            | regex_findall('(?m)^\\s+image: [^\\s]+:[^\\s@]+@sha256:[a-f0-9]{64}$')
-            | length) == 4
-        fail_msg: "docker-compose.yml must pin all four images by tag and digest"
+            (_compose | regex_findall('(?m)^\\s+image: [^\\s]+:v3\\.4\\.2@sha256:[a-f0-9]{64}$') | length) == 1
+          - "'DB_HOSTNAME=db.example.test' in _env"
+          - "'REDIS_HOSTNAME=valkey.example.test' in _env"
+          - _config.passwordLogin.enabled == false
+          - _config.oauth.enabled == true
+          - _config.oauth.issuerUrl == 'https://auth.example.test'
+          - _config.storageTemplate.template is search('MM.*filename')
+          - _config.machineLearning.urls | length == 2
+          - _config.backup.database.enabled == false
+        fail_msg: The Immich server component did not render as expected
+      vars:
+        _compose: "{{ immich_files.results[0].content | b64decode }}"
+        _env: "{{ immich_files.results[1].content | b64decode }}"
+        _config: "{{ immich_files.results[2].content | b64decode | from_json }}"
+      no_log: true
 
-    - name: Read the rendered .env
-      ansible.builtin.slurp:
-        src: "{{ immich_data_dir }}/.env"
-      register: immich_env
+    - name: Check the server's cache directories exist
+      ansible.builtin.stat:
+        path: "/cache-data/{{ item }}"
+      register: immich_cache_dirs
+      loop: [thumbs, encoded-video]
 
-    - name: Assert .env carries the library + DB settings
+    - name: Assert the cache directories exist
       ansible.builtin.assert:
-        that:
-          - "'UPLOAD_LOCATION=/mnt/photos' in (immich_env.content | b64decode)"
-          - "'DB_PASSWORD=molecule-test-password' in (immich_env.content | b64decode)"
-        fail_msg: ".env did not render the expected Immich configuration"
+        that: immich_cache_dirs.results | map(attribute='stat.exists') | min
