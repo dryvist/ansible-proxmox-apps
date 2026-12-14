@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.141.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.140.1...v5.141.0) (2026-12-14)
+
+
+### Features
+
+* **traefik:** offer the X25519MLKEM768 hybrid TLS group first ([#4549](https://github.com/dryvist/ansible-proxmox-apps/issues/4549)) ([5d7e4d1](https://github.com/dryvist/ansible-proxmox-apps/commit/5d7e4d117d9ca866b10e5afd118960f0129923a1))
+
 ## [5.140.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.140.0...v5.140.1) (2026-12-13)
 
 
