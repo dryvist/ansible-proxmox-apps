@@ -19,8 +19,8 @@ BASE = {
     "immich_ml_port": 3003,
     "immich_valkey_port": 6379,
     "immich_data_dir": "/opt/immich",
-    "immich_library_dir": "/data",
-    "immich_cache_dir": "/cache-data",
+    "immich_library_dir": "/var/lib/immich",
+    "immich_cache_dir": "/var/cache/immich",
     "immich_tz": "UTC",
     "immich_server_image": "server@sha256:" + "a" * 64,
     "immich_machine_learning_image": "ml@sha256:" + "b" * 64,
@@ -59,9 +59,9 @@ def test_each_component_renders_only_its_own_service():
 
 def test_server_keeps_cache_on_its_own_mount_and_reads_the_config_file():
     volumes = _services("server")["immich-server"]["volumes"]
-    assert "/data:/data" in volumes
-    assert "/cache-data/thumbs:/data/thumbs" in volumes
-    assert "/cache-data/encoded-video:/data/encoded-video" in volumes
+    assert "/var/lib/immich:/data" in volumes
+    assert "/var/cache/immich/thumbs:/data/thumbs" in volumes
+    assert "/var/cache/immich/encoded-video:/data/encoded-video" in volumes
     assert "/opt/immich/immich-config.json:/config/immich-config.json:ro" in volumes
 
 

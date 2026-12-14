@@ -39,8 +39,8 @@ python3 scripts/install_galaxy_requirements.py
 | Variable | Default | Description |
 | --- | --- | --- |
 | `immich_component` | `server` | `server`, `ml` or `valkey` |
-| `immich_library_dir` | `/data` | Library dataset: originals, uploads, profiles, backups |
-| `immich_cache_dir` | `/cache-data` | Cache dataset: thumbnails and encoded video |
+| `immich_library_dir` | `/var/lib/immich` | Library dataset: originals, uploads, profiles, backups |
+| `immich_cache_dir` | `/var/cache/immich` | Cache dataset: thumbnails and encoded video |
 | `immich_ml_urls` | `[]` | Machine-learning URLs, tried in order |
 | `immich_ml_gpu` | `false` | Run the CUDA image and reserve a GPU |
 | `immich_config` | OIDC only, storage template, no DB dump | Rendered to `IMMICH_CONFIG_FILE` |
