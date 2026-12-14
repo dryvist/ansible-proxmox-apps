@@ -2,8 +2,8 @@
 # Verifies the repo-name filter and the needs_sync decision logic from
 # playbooks/tasks/sync-cribl-packs/discover-and-resolve.yml and
 # ../addon-mirror/sync-and-publish.yml, plus the pinned Cribl Packs Dispensary
-# entry contract (entry validation and manifest carry-forward), without
-# touching the network or object storage.
+# contract (entry validation, versioned object keys, manifest entries and the
+# checksum refusal), without touching the network or object storage.
 #
 # Run: ansible-playbook -i localhost, tests/sync_cribl_packs/verify_sync_decisions.yml
 #
@@ -76,6 +76,9 @@
 - name: Include GitHub token selection tests
   ansible.builtin.import_playbook: verify_sync_decisions_github_tokens.yml
 
+- name: Include GitHub request task protection tests
+  ansible.builtin.import_playbook: verify_sync_decisions_requests.yml
+
 - name: Test needs_sync decisions (object-storage tag vs resolved latest)
   hosts: localhost
   gather_facts: false
@@ -119,5 +122,11 @@
 - name: Include Dispensary tests
   ansible.builtin.import_playbook: verify_sync_decisions_dispensary.yml
 
+- name: Include Dispensary probe tests
+  ansible.builtin.import_playbook: verify_sync_decisions_dispensary_probe.yml
+
 - name: Include Dispensary entry validation tests
   ansible.builtin.import_playbook: verify_sync_decisions_dispensary_validation.yml
+
+- name: Include pinned checksum refusal tests
+  ansible.builtin.import_playbook: verify_sync_decisions_checksum.yml
