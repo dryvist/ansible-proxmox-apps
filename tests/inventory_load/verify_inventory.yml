@@ -151,29 +151,8 @@
           mssql_group should contain 'mssql' (database tag);
           got {{ groups['mssql_group'] | default([]) }}
 
-    # The tag-to-group mapping itself: tests/template_render renders the
-    # group vars from a hand-loaded copy, so only this run proves a published
-    # container carrying the hermes-agent tag lands in hermes_agent_group
-    # through inventory/load_tofu/lxc_groups.yml — and that the tagged guest,
-    # and no untagged one, then resolves node_exporter's systemd unit
-    # collector flags from the inventory group vars.
     - name: Verify the hermes-agent tag selects hermes_agent_group and its unit metrics vars
-      ansible.builtin.assert:
-        that:
-          - "'hermes-agent-01' in (groups['hermes_agent_group'] | default([]))"
-          - "'mssql' not in (groups['hermes_agent_group'] | default([]))"
-          - hostvars['hermes-agent-01'].node_exporter_extra_args is defined
-          - >-
-            '--collector.systemd'
-            in hostvars['hermes-agent-01'].node_exporter_extra_args
-          - >-
-            '--collector.systemd.unit-include=hermes-.*[.]service'
-            in hostvars['hermes-agent-01'].node_exporter_extra_args
-        fail_msg: >-
-          hermes_agent_group must contain the hermes-agent-tagged fixture
-          guest and no untagged guest, and only that guest may resolve the
-          node_exporter systemd unit collector flags from the inventory
-          group vars.
+      ansible.builtin.import_tasks: verify_hermes_agent_group.yml
 
     - name: Verify splunk is in splunk_group
       ansible.builtin.assert:
