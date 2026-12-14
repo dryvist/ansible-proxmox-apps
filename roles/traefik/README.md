@@ -15,11 +15,17 @@ so hostnames are e.g. `plex.pve.<apex>`, and the cert covers `*.pve.<apex>`.
 
 - **Static config** (`templates/traefik.yml.j2`) — `web`(:80)→`websecure`(:443)
   redirect, the `letsencrypt` resolver (`dnsChallenge.provider: route53`), the
-  file provider watching `dynamic/`, secured API (`insecure: false`), TLS ≥1.2 +
-  `sniStrict`.
+  file provider watching `dynamic/`, secured API (`insecure: false`). It carries
+  no `tls.options` block: Traefik reads TLS options only from the dynamic
+  configuration, and the static config loader ignores unknown top-level keys.
 - **Dynamic config** (`templates/dynamic.yml.j2`) — one router + service per entry
   in the tofu-owned ingress table `tofu_data.ingress` (`{name, ip, port}`, plus an
-  optional `health_check_port` for pooled routes — see below).
+  optional `health_check_port` for pooled routes — see below). It also renders the
+  **default TLS option** (`tls.options.default`: TLS ≥1.2; strict SNI is **off by
+  default**, controlled by `traefik_tls_sni_strict`), applied to
+  every router that names no other TLS option, with `curvePreferences` offering the
+  hybrid post-quantum `X25519MLKEM768` group first and keeping classical groups
+  after it for older clients.
   Every router requests the wildcard via `tls.domains`, so Traefik issues it once
   and serves it for all hosts.
 - A route may set `local_first: true` and map backend addresses to nodes with
@@ -40,6 +46,15 @@ so hostnames are e.g. `plex.pve.<apex>`, and the cert covers `*.pve.<apex>`.
 - `traefik_dashboard_password_resync_from_openbao` (default `false`): set `true`
   for one run to back up existing dashboard password files and rewrite them from
   OpenBao.
+- `traefik_tls_curve_preferences` (default
+  `["X25519MLKEM768", "X25519", "CurveP256", "CurveP384"]`): key-exchange groups
+  the default TLS option offers, in order — the hybrid post-quantum group comes
+  first so capable clients negotiate a quantum-resistant key exchange while the
+  classical groups after it keep older clients working. Set it to `[]` to render
+  no `curvePreferences` key and use Traefik's own defaults.
+- `traefik_tls_sni_strict` (default `false`): strict SNI refuses every TLS client
+  that sends no server name — for example health probes or scripts connecting by
+  IP address. Leave it off until every client of the ingress is confirmed to send one.
 
 ## Prerequisites (Workstream 0 — one-time AWS + Doppler setup)
 

@@ -117,8 +117,8 @@ traefik_openbao_oauth_callback_priority: 10000
 
 # --- Observability -------------------------------------------------------------
 # Every fronted request passes through this proxy, which makes it the single
-# most valuable telemetry source available. Neither metrics nor tracing were
-# previously configured, so none of it was emitted.
+# most valuable telemetry source available. These defaults enable both
+# metrics and tracing, so the proxy emits both for every request.
 #
 # Metrics: Prometheus format on a DEDICATED entryPoint, never on websecure. That
 # keeps /metrics off the public listener entirely, so it needs no auth middleware
@@ -170,6 +170,16 @@ traefik_wall_kiosk_networks: []
 
 # --- TLS hardening ------------------------------------------------------------
 traefik_tls_min_version: VersionTLS12
+# Hybrid post-quantum group first: capable clients negotiate a quantum-resistant
+# key exchange, while the classical groups after it keep older clients working.
+traefik_tls_curve_preferences:
+  - X25519MLKEM768
+  - X25519
+  - CurveP256
+  - CurveP384
+# Strict SNI refuses clients that send no server name; enable it only after
+# confirming every client of the ingress sends one.
+traefik_tls_sni_strict: false
 
 # --- Behaviour toggles --------------------------------------------------------
 # false in CI/molecule/template-render: render config but don't download the
@@ -199,8 +209,8 @@ traefik_public_ingress: "{{ tofu_data.public_ingress | default(none) }}"
 traefik_public_entrypoint: tunnel
 
 # --- Health-check cadence -----------------------------------------------------
-# Estate defaults, unchanged from the values previously hardcoded in the
-# template, so every route renders byte-identical unless it opts out.
+# Estate defaults the template renders into every route, so every route
+# carries the same cadence unless it opts out.
 traefik_health_check_interval: "10s"
 traefik_health_check_timeout: "5s"
 
