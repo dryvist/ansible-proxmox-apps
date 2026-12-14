@@ -1,0 +1,171 @@
+---
+# Dispensary entry validation tests moved atomically from
+# verify_sync_decisions_dispensary.yml so every play keeps its
+# existing behavior.
+- name: Test the Dispensary entry validation
+  hosts: localhost
+  gather_facts: false
+  vars:
+    validate_tasks_file: "{{ playbook_dir }}/../../playbooks/tasks/sync-cribl-packs/validate-dispensary.yml"
+    valid_list:
+      - id: cribl-okta-rest
+        source: https://github.com/criblpacks/cribl-okta-rest/releases/download/v1.2.3/cribl-okta-rest-v1.2.3.crbl
+        version: v1.2.3
+        sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+        support: cribl
+      - id: some-community-pack
+        source: https://packs.cribl.io/direct/some-community-pack-2.3.4.crbl
+        version: 2.3.4
+        sha256: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+        support: community
+  tasks:
+    - name: A well-formed list validates
+      block:
+        - name: Include the production validator with the valid list
+          ansible.builtin.include_tasks: "{{ validate_tasks_file }}"
+          vars:
+            cribl_packs_dispensary: "{{ valid_list }}"
+      rescue:
+        - name: A valid list must pass validation
+          ansible.builtin.fail:
+            msg: "the production validator refused a well-formed list"
+
+    - name: A malformed list is refused
+      block:
+        - name: Include the production validator with a non-criblpacks source
+          ansible.builtin.include_tasks: "{{ validate_tasks_file }}"
+          vars:
+            cribl_packs_dispensary:
+              - id: other-org-pack
+                source: >-
+                  https://github.com/someoneelse/community-pack/releases/download/v1.0.0/community-pack-v1.0.0.crbl
+                version: v1.0.0
+                sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+                support: cribl
+        - name: A validator that accepts the malformed list fails this test
+          ansible.builtin.fail:
+            msg: "the production validator accepted a non-criblpacks github source"
+      rescue:
+        - name: The refusal names the invalid entry
+          ansible.builtin.assert:
+            that:
+              - >-
+                'Invalid Dispensary pack entry'
+                in ((ansible_failed_result.results | default([])
+                     | map(attribute='msg') | list | join(' ')))
+            fail_msg: "unexpected refusal: {{ ansible_failed_result.msg | default('none') }}"
+            success_msg: "non-criblpacks github source refused"
+            quiet: true
+
+    - name: Load the production validator
+      ansible.builtin.set_fact:
+        validator_tasks: "{{ lookup('file', validate_tasks_file) | from_yaml }}"
+
+    - name: Find the per-entry predicate list
+      ansible.builtin.set_fact:
+        validator_assert_task: >-
+          {{ (validator_tasks
+             | selectattr('name', 'equalto', 'Validate every pinned Dispensary pack entry') | list) }}
+
+    - name: The validator pins the whole entry contract
+      vars:
+        validator_predicates: "{{ validator_assert_task[0]['ansible.builtin.assert']['that'] }}"
+        validator_text: "{{ validator_predicates | join(' ') }}"
+      ansible.builtin.assert:
+        that:
+          - validator_predicates | length == 7
+          - '"github[.]com/criblpacks" in validator_text'
+          - "\"split('/')\" in validator_text"
+          - "'0-9a-f' in validator_text"
+          - "\"['cribl', 'community']\" in validator_text"
+        fail_msg: "the production validator does not pin the documented entry contract"
+        success_msg: "validator predicates cover the entry contract"
+        quiet: true
+
+    - name: Evaluate the entry predicates case by case
+      vars:
+        e: "{{ item.entry }}"
+        pred_id: "{{ (e.id | string) is match('^[A-Za-z0-9][A-Za-z0-9._-]*$') }}"
+        pred_version: "{{ (e.version | string) is match('^[A-Za-z0-9][A-Za-z0-9._-]*$') }}"
+        pred_https: "{{ (e.source | string) is match('^https://') }}"
+        pred_sha: "{{ (e.sha256 | string) is match('^[0-9a-f]{64}$') }}"
+        pred_support: "{{ e.support in ['cribl', 'community'] }}"
+        pred_org: >-
+          {{ not ((e.source | string) is match('^https://github[.]com/'))
+          or (e.source | string)
+          is match('^https://github[.]com/criblpacks/[^/]+/releases/download/[^/]+/[^/]+[.]crbl$') }}
+        pred_tag: >-
+          {{ not ((e.source | string) is match('^https://github[.]com/'))
+          or ((e.source | string | split('/'))[7]) == (e.version | string) }}
+        all_preds: "{{ [pred_id, pred_version, pred_https, pred_sha, pred_support, pred_org, pred_tag] }}"
+      ansible.builtin.assert:
+        that:
+          - (all_preds | select('equalto', true) | list | length == all_preds | length) == item.expect
+        fail_msg: "case {{ item.name }}: predicates said {{ all_preds }}, expected pass={{ item.expect }}"
+        success_msg: "case {{ item.name }}: predicates agree (pass={{ item.expect }})"
+        quiet: true
+      loop:
+        - name: cribl-published-github-asset
+          expect: true
+          entry:
+            id: cribl-okta-rest
+            source: https://github.com/criblpacks/cribl-okta-rest/releases/download/v1.2.3/cribl-okta-rest-v1.2.3.crbl
+            version: v1.2.3
+            sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+            support: cribl
+        - name: community-direct-url
+          expect: true
+          entry:
+            id: some-community-pack
+            source: https://packs.cribl.io/direct/some-community-pack-2.3.4.crbl
+            version: 2.3.4
+            sha256: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+            support: community
+        - name: github-outside-criblpacks
+          expect: false
+          entry:
+            id: other-org-pack
+            source: https://github.com/someoneelse/community-pack/releases/download/v1.0.0/community-pack-v1.0.0.crbl
+            version: v1.0.0
+            sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+            support: community
+        - name: github-tag-version-mismatch
+          expect: false
+          entry:
+            id: tag-mismatch
+            source: https://github.com/criblpacks/tag-mismatch/releases/download/v9.9.9/tag-mismatch-v9.9.9.crbl
+            version: v1.0.0
+            sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+            support: cribl
+        - name: plain-http-source
+          expect: false
+          entry:
+            id: plain-http
+            source: http://packs.cribl.io/direct/plain-http.crbl
+            version: "1.0"
+            sha256: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+            support: community
+        - name: sha-not-64-lowercase-hex
+          expect: false
+          entry:
+            id: bad-sha
+            source: https://packs.cribl.io/direct/bad-sha.crbl
+            version: "1.0"
+            sha256: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+            support: community
+        - name: unknown-support-value
+          expect: false
+          entry:
+            id: bad-support
+            source: https://packs.cribl.io/direct/bad-support.crbl
+            version: "1.0"
+            sha256: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+            support: vendor
+        - name: version-not-filename-safe
+          expect: false
+          entry:
+            id: traversal-pack
+            source: https://packs.cribl.io/direct/traversal.crbl
+            version: "../escape"
+            sha256: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+            support: community
