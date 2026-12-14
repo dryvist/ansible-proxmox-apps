@@ -54,5 +54,6 @@ volumes:
       - "{{ immich_bind_address }}:{{ immich_valkey_port }}:6379"
     restart: always
     healthcheck:
-      test: valkey-cli -a "$$(sed -n 's/^requirepass //p' /usr/local/etc/valkey/valkey.conf)" ping || exit 1
+      # REDISCLI_AUTH keeps the password out of the process arguments.
+      test: REDISCLI_AUTH="$$(sed -n 's/^requirepass //p' /usr/local/etc/valkey/valkey.conf)" valkey-cli ping | grep -q PONG
 {% endif %}
