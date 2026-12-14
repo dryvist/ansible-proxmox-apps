@@ -16,23 +16,22 @@ the job file.
 from __future__ import annotations
 
 import re
+import sys
+import types
 
 import pytest
-
 from nautobot_smart_home_seed_support import (
-    FakeDeviceManager,
-    FakeLogger,
     FIXTURE_PAYLOADS,
     JOB_PATH,
-    Record,
     STUB_MODULES,
+    FakeDeviceManager,
+    FakeLogger,
+    Record,
+    _emit,
     _install_websocket_stub,
     _smart_home_record,
-    _emit,
     load_job,
 )
-
-import sys
 
 
 @pytest.fixture(autouse=True)
@@ -142,6 +141,35 @@ def test_new_device_avoids_a_name_held_by_another_role() -> None:
     assert other.name == "Desk Lamp"
 
 
+def test_unique_name_escalates_after_short_suffix_collision() -> None:
+    """Taken base and suffix names advance to the full id and counter."""
+    load_job([])
+    models = sys.modules["ssot_smart_home_models"]
+    device_id = "lamp000123456"
+    base = "Desk Lamp"
+
+    class CollisionNames(set):
+        """Guard the regression test against an infinite collision loop."""
+
+        def __init__(self, values):
+            super().__init__(values)
+            self.checks = {}
+
+        def __contains__(self, name):
+            self.checks[name] = self.checks.get(name, 0) + 1
+            assert self.checks[name] == 1, (
+                f"name was retried without escalation: {name}"
+            )
+            return set.__contains__(self, name)
+
+    used_names = CollisionNames(
+        {base, f"{base} ({device_id[:8]})", f"{base} ({device_id})"}
+    )
+
+    expected = f"{base} ({device_id} 2)"
+    assert models._unique_name(base, device_id, used_names) == expected
+
+
 def test_unnamed_device_gets_an_id_derived_name() -> None:
     """A device with neither name nor name_by_user still lands, id-named."""
     emitted, _logger, _adapter = _emit([], FIXTURE_PAYLOADS)
@@ -200,6 +228,69 @@ def test_custom_fields_are_stamped_and_untracked_devices_flip_offline() -> None:
     assert "no longer active in Home Assistant" in messages, messages
 
 
+def test_new_device_is_stamped_and_second_sync_does_not_create_duplicate() -> None:
+    """A DiffSync-created row gets identity before the next source load."""
+    # Keep this empty store truthy through load_job's test-stub setup so the
+    # fake ORM manager retains the same list that the simulated sync updates.
+    store = [None]
+    module = load_job(store)
+    store.clear()
+    logger = FakeLogger()
+    payloads = {
+        "areas": FIXTURE_PAYLOADS["areas"],
+        "devices": [FIXTURE_PAYLOADS["devices"][0]],
+        "entities": FIXTURE_PAYLOADS["entities"][:1],
+        "states": FIXTURE_PAYLOADS["states"][:1],
+    }
+
+    def sync_creates(adapter) -> None:
+        """Apply DiffSync creates with initially empty custom fields."""
+        for model in adapter.added:
+            if any(device.name == model.name for device in store):
+                continue
+            store.append(
+                _smart_home_record(
+                    name=model.name,
+                    role=Record(name=model.role__name),
+                    device_type=Record(model=model.device_type__model),
+                    location=Record(name=model.location__name),
+                    status=Record(name=model.status__name),
+                    custom_field_data={},
+                )
+            )
+
+    adapter = module.SmartHomeSourceAdapter(
+        job=types.SimpleNamespace(logger=logger), payloads=payloads
+    )
+    adapter.load()
+    sync_creates(adapter)
+    created = store[0]
+    job = types.SimpleNamespace(
+        logger=logger,
+        dryrun=False,
+        source_adapter=adapter,
+        _active_ha_device_ids=set(adapter.active_device_ids),
+    )
+
+    module.SyncSmartHomeDevices._stamp_custom_fields_and_flip_offline(job)
+
+    assert created.custom_field_data == {
+        "ha_device_id": "lamp0001",
+        "ha_area": "Living Room",
+        "mac_address": "02:00:00:00:00:01",
+    }
+    assert created.saves, "the new Device's custom fields must be written"
+
+    second_adapter = module.SmartHomeSourceAdapter(
+        job=types.SimpleNamespace(logger=logger), payloads=payloads
+    )
+    second_adapter.load()
+    sync_creates(second_adapter)
+
+    assert len(store) == 1, "a second sync must match the stamped Device"
+    assert second_adapter.added[0].name == created.name
+
+
 def test_dry_run_writes_nothing_in_the_orm_phase() -> None:
     """A dry run reports the phase but never stamps or flips."""
     active = _smart_home_record()
@@ -220,38 +311,6 @@ def test_dry_run_writes_nothing_in_the_orm_phase() -> None:
 
     assert active.custom_field_data == {"ha_device_id": "lamp0001"}
     assert not active.saves
-
-
-class FakeWebSocketConnection:
-    """A scripted WebSocket connection replaying Home Assistant messages."""
-
-    def __init__(self, script: list[dict]) -> None:
-        self.script = list(script)
-        self.sent: list[dict] = []
-        self.closed = False
-
-    def send(self, message: str) -> None:
-        self.sent.append(json.loads(message))
-
-    def recv(self) -> str:
-        return json.dumps(self.script.pop(0))
-
-    def close(self) -> None:
-        self.closed = True
-
-
-def _install_websocket_stub(script: list[dict], connections: list[dict]) -> None:
-    """Install a websocket module whose create_connection replays ``script``."""
-    connection = FakeWebSocketConnection(script)
-
-    def create_connection(url, timeout=None, sslopt=None):
-        connections.append({"url": url, "timeout": timeout, "sslopt": sslopt})
-        return connection
-
-    module = types.ModuleType("websocket")
-    module.create_connection = create_connection
-    sys.modules["websocket"] = module
-    return connection
 
 
 def test_websocket_fetch_handshake_and_commands() -> None:

@@ -22,17 +22,14 @@ from ssot_common import (
     STATUS_ACTIVE,
     AdditiveNautobotModel,
     ensure_device_type,
+    ensure_location,
+    ensure_role,
 )
-
-# Re-export these so the main job file can import from one place
-from ssot_common import ensure_location, ensure_role
-
-# Import constants from fetch module to avoid circular dependency
-from ssot_smart_home_fetch import WEBSOCKET_PATH, HA_COMMANDS
 
 # Entity states that mean "this entity is not reporting".
 DEAD_STATES = ("unavailable", "unknown")
 SERVICE_ENTRY_TYPE = "service"
+OFFLINE_STATUS = "Offline"
 # Custom fields this job owns on Device.
 AREA_FIELD = "ha_area"
 DEVICE_ID_FIELD = "ha_device_id"
@@ -119,13 +116,30 @@ def _unique_name(label: str, device_id: str, used_names: set) -> str:
     device id stands in so an unnamed device still lands in the inventory.
     A collision — two Home Assistant devices with the same label, or a name
     a Device of ANOTHER role already holds, which Nautobot would reject — is
-    resolved deterministically with the device id as suffix.
+    resolved deterministically with the short id, full id, then a counter.
     """
     base = label or f"ha-device-{device_id[:NAME_SUFFIX_LENGTH]}"
-    candidate = base
-    while candidate in used_names or Device.objects.filter(name=candidate).exists():
-        candidate = f"{base} ({device_id[:NAME_SUFFIX_LENGTH]})"
-    return candidate
+
+    def is_taken(name: str) -> bool:
+        return name in used_names or Device.objects.filter(name=name).exists()
+
+    if not is_taken(base):
+        return base
+
+    candidate = f"{base} ({device_id[:NAME_SUFFIX_LENGTH]})"
+    if not is_taken(candidate):
+        return candidate
+
+    candidate = f"{base} ({device_id})"
+    if not is_taken(candidate):
+        return candidate
+
+    counter = 2
+    while True:
+        candidate = f"{base} ({device_id} {counter})"
+        if not is_taken(candidate):
+            return candidate
+        counter += 1
 
 
 class SmartHomeDeviceModel(AdditiveNautobotModel):
@@ -178,6 +192,7 @@ class SmartHomeSourceAdapter(Adapter):
         self.job = job
         self.payloads = payloads or {}
         self.active_device_ids: set = set()
+        self.emitted_device_ids_by_name: dict = {}
 
     def load(self) -> None:
         """Populate Device models from the Home Assistant payloads (active only).
@@ -194,6 +209,8 @@ class SmartHomeSourceAdapter(Adapter):
         ensure_location()
         ensure_role(SMART_HOME_ROLE, Device)
         ensure_smart_home_fields()
+        self.active_device_ids.clear()
+        self.emitted_device_ids_by_name.clear()
         devices = self.payloads.get("devices") or []
         entities = self.payloads.get("entities") or []
         areas = self.payloads.get("areas") or []
@@ -290,3 +307,4 @@ class SmartHomeSourceAdapter(Adapter):
                     status__name=STATUS_ACTIVE,
                 )
             )
+            self.emitted_device_ids_by_name[name] = device_id

@@ -55,16 +55,20 @@ from nautobot.apps.jobs import ObjectVar, register_jobs
 from nautobot.dcim.models import Device
 from nautobot.extras.models import ExternalIntegration
 from nautobot_ssot.jobs.base import DataMapping, DataSource
-from ssot_smart_home_fetch import fetch_ha_payloads
+from ssot_smart_home_fetch import _ha_websocket_url, fetch_ha_payloads
 from ssot_smart_home_models import (
-    DEVICE_ID_FIELD,
     AREA_FIELD,
+    DEVICE_ID_FIELD,
     MAC_FIELD,
     OFFLINE_STATUS,
+    SMART_HOME_ROLE,
+    SmartHomeDeviceModel,
     SmartHomeNautobotAdapter,
     SmartHomeSourceAdapter,
     _primary_mac,
 )
+
+__all__ = ["SmartHomeDeviceModel", "_ha_websocket_url"]
 
 
 class SyncSmartHomeDevices(DataSource):
@@ -158,8 +162,9 @@ class SyncSmartHomeDevices(DataSource):
         leave alone, not a diff to apply. Flipping instead of deleting keeps
         the ``ha_device_id`` mapping intact for the day the device returns.
 
-        A smart-home Device with no ``ha_device_id`` was created by hand or
-        by another job; it is not this job's to touch.
+        A smart-home Device with no ``ha_device_id`` is stamped only when its
+        name was emitted by this run's source adapter. Other Devices are not
+        this job's to touch.
         """
         if getattr(self, "dryrun", False):
             self.logger.info(
@@ -171,6 +176,9 @@ class SyncSmartHomeDevices(DataSource):
 
         devices = self.source_adapter.payloads.get("devices") or []
         area_names = getattr(self.source_adapter, "area_names", {})
+        emitted_device_ids_by_name = getattr(
+            self.source_adapter, "emitted_device_ids_by_name", {}
+        )
         # Per device: the area NAME comes from the device's area_id key into
         # the area registry, not from the device id itself.
         areas_by_device: dict = {}
@@ -189,7 +197,11 @@ class SyncSmartHomeDevices(DataSource):
         offline_status.content_types.add(ContentType.objects.get_for_model(Device))
 
         for device in Device.objects.filter(role__name=SMART_HOME_ROLE):
-            device_id = str(device.custom_field_data.get(DEVICE_ID_FIELD) or "")
+            device_id = str(
+                device.custom_field_data.get(DEVICE_ID_FIELD)
+                or emitted_device_ids_by_name.get(device.name)
+                or ""
+            )
             if not device_id:
                 continue
             if device_id not in active_ids:

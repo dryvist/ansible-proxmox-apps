@@ -20,9 +20,8 @@ ROOT = Path(__file__).resolve().parents[1]
 JOBS = ROOT / "roles/nautobot/files/jobs"
 JOB_PATH = JOBS / "ssot_smart_home.py"
 
-# Everything load_stub() installs; torn down after every test so the repo-wide
-# pytest suite (which runs many self-stubbing files in one process) never sees
-# this file's fakes.
+# Stub and job modules installed by load_job(); torn down after every test so
+# the repo-wide pytest suite never reuses these fakes or their stale model refs.
 STUB_MODULES = (
     "diffsync",
     "nautobot",
@@ -38,6 +37,8 @@ STUB_MODULES = (
     "nautobot_ssot.jobs",
     "nautobot_ssot.jobs.base",
     "ssot_common",
+    "ssot_smart_home_fetch",
+    "ssot_smart_home_models",
     "websocket",
     "django",
     "django.contrib",
@@ -405,6 +406,8 @@ def load_job(store: list[Record] | None = None):
     """Install stubs, import ssot_smart_home fresh, and return the module."""
     _install_stub_modules(store or [])
     sys.modules.pop("ssot_smart_home", None)
+    if str(JOBS) not in sys.path:
+        sys.path.insert(0, str(JOBS))
     spec = importlib.util.spec_from_file_location(
         "ssot_smart_home", JOBS / "ssot_smart_home.py"
     )
