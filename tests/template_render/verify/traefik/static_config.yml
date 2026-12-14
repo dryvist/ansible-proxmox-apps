@@ -18,23 +18,31 @@
       {{ (_traefik_static_raw.content | b64decode | from_yaml)
          .certificatesResolvers.letsencrypt.acme.dnsChallenge.propagation }}
 
-- name: Assert static config uses Route53 DNS-01 + secured API + TLS hardening
+- name: Assert static config uses Route53 DNS-01 + secured API + no dead TLS block
   ansible.builtin.assert:
     that:
       - "'provider: route53' in _traefik_static"
       - "'acme-v02.api.letsencrypt.org' in _traefik_static"
       - "'/etc/traefik/acme/acme.json' in _traefik_static"
       - "'insecure: false' in _traefik_static"
-      - "'minVersion: VersionTLS12' in _traefik_static"
       - "'defaultMode: drop' in _traefik_static"
       - _traefik_static_yaml.log.noColor
       # Empty ACME email -> the email line is omitted entirely.
       - "'email:' not in _traefik_static"
       # Credentials must NOT appear in the (group-readable) static config.
       - "'AKIATESTACCESSKEYID00' not in _traefik_static"
+      # Traefik reads TLS options only from the dynamic configuration; the
+      # static config loader ignores unknown top-level keys, so a tls block
+      # here would be dead config. The default TLS option must live in the
+      # dynamic config.
+      - _traefik_static_yaml.tls is not defined
+      - "'minVersion' not in _traefik_static"
+      - "'sniStrict' not in _traefik_static"
     fail_msg: >-
-      traefik.yml.j2 is missing the route53 resolver / secured API / TLS floor
-      / no-color logging, emitted an email when none was set, or leaked AWS creds.
+      traefik.yml.j2 is missing the route53 resolver / secured API / no-color
+      logging, emitted an email when none was set, leaked AWS creds, or
+      carries a tls.options block that Traefik's static loader would silently
+      drop.
 
 # Both of these shipped OFF, silently: the proxy every request passes through
 # emitted no metrics and no traces. A rendered config that merely parses does
