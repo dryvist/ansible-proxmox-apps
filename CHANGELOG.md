@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.145.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.144.0...v5.145.0) (2026-12-14)
+
+
+### Features
+
+* **immich:** run server, machine learning and Valkey as separate guests ([#4567](https://github.com/dryvist/ansible-proxmox-apps/issues/4567)) ([f7a9e94](https://github.com/dryvist/ansible-proxmox-apps/commit/f7a9e94731a1950013e6a19ed71400f537f5e911))
+
 ## [5.144.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.143.0...v5.144.0) (2026-12-14)
 
 
