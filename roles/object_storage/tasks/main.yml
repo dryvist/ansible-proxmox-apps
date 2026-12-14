@@ -1,46 +1,19 @@
 ---
-# RustFS object storage installation and configuration.
-# S3-compatible store. Bucket administration uses the `aws`
-# CLI (s3api) against the loopback endpoint — RustFS speaks standard S3, so no
-# vendor client is needed.
+# RustFS server management is delegated to the maintained devopsgroupeu.rustfs
+# role. This role owns the S3 buckets, IAM, lifecycle, offsite copies and
+# infrastructure mirrors built on top of that service.
 
-# Phase 1: Install prerequisites
-- name: Install required packages
+# Phase 1: Install object-storage administration prerequisites.
+- name: Install object-storage administration packages
   ansible.builtin.apt:
     name:
       - curl
       - ca-certificates
-      - unzip
       - awscli
     state: present
     update_cache: true
 
-# Phase 2: Create system user
-- name: Create object-storage system group
-  ansible.builtin.group:
-    name: "{{ object_storage_group }}"
-    system: true
-    state: present
-
-- name: Create object-storage system user
-  ansible.builtin.user:
-    name: "{{ object_storage_user }}"
-    group: "{{ object_storage_group }}"
-    system: true
-    shell: /usr/sbin/nologin
-    home: /srv/object-storage
-    create_home: true
-    state: present
-
-# Phase 3: Create directories
-- name: Create object-storage data directory
-  ansible.builtin.file:
-    path: "{{ object_storage_data_dir }}"
-    state: directory
-    owner: "{{ object_storage_user }}"
-    group: "{{ object_storage_group }}"
-    mode: "0750"
-
+# This directory holds the IAM admin netrc, not RustFS data or server config.
 - name: Create object-storage config directory
   ansible.builtin.file:
     path: "{{ object_storage_config_dir }}"
@@ -49,120 +22,42 @@
     group: root
     mode: "0750"
 
-# Phase 4: Download + verify + install the RustFS binary.
-# Staged on the controller (unrestricted egress) then copied to the target,
-# which may sit in the outbound-internal firewall group and cannot reach
-# github.com. The pinned URL + SHA256 guarantee a fixed beta build.
-- name: Stage RustFS release archive on controller
-  ansible.builtin.get_url:
-    url: "{{ object_storage_binary_base }}/{{ object_storage_rustfs_version }}/{{ object_storage_binary_asset }}"
-    dest: "/tmp/{{ object_storage_binary_asset }}"
-    checksum: "sha256:{{ object_storage_checksums_url }}"
-    mode: "0644"
-    timeout: "{{ object_storage_download_timeout }}"
-  delegate_to: localhost
-  connection: local
-  become: false
-  vars:
-    ansible_become: false
-  run_once: true
-  check_mode: false
-
-- name: Ensure controller extraction directory exists
-  ansible.builtin.file:
-    path: "/tmp/rustfs-{{ object_storage_rustfs_version }}"
-    state: directory
-    mode: "0755"
-  delegate_to: localhost
-  connection: local
-  become: false
-  vars:
-    ansible_become: false
-  run_once: true
-  check_mode: false
-
-- name: Extract RustFS binary on controller
-  ansible.builtin.unarchive:
-    src: "/tmp/{{ object_storage_binary_asset }}"
-    dest: "/tmp/rustfs-{{ object_storage_rustfs_version }}"
-    remote_src: true
-  delegate_to: localhost
-  connection: local
-  become: false
-  vars:
-    ansible_become: false
-  run_once: true
-  check_mode: false
-
-- name: Locate extracted rustfs binary on controller
-  ansible.builtin.find:
-    paths: "/tmp/rustfs-{{ object_storage_rustfs_version }}"
-    patterns: rustfs
-    file_type: file
-    recurse: true
-  delegate_to: localhost
-  connection: local
-  become: false
-  vars:
-    ansible_become: false
-  run_once: true
-  register: object_storage_binary_find
-
-- name: Assert the rustfs binary was found in the archive
-  ansible.builtin.assert:
-    that: object_storage_binary_find.matched | int > 0
-    fail_msg: "No 'rustfs' binary found in the downloaded release archive — the asset layout may have changed."
-  run_once: true
-
-- name: Copy rustfs binary to target
-  ansible.builtin.copy:
-    src: "{{ hostvars[ansible_play_hosts[0]].object_storage_binary_find.files[0].path }}"
-    dest: "{{ object_storage_install_dir }}/rustfs"
-    owner: root
-    group: root
-    mode: "0755"
-  notify: Restart object-storage
-
-# Phase 5: Deploy configuration
-- name: Deploy object-storage environment file
-  ansible.builtin.template:
-    src: object-storage.env.j2
-    dest: "{{ object_storage_env_file }}"
-    owner: root
-    group: "{{ object_storage_group }}"
-    mode: "0640"
-  no_log: true
-  notify: Restart object-storage
-
-# Under --check a first install only previews, so the service steps below skip.
-- name: Check for the object-storage systemd unit
+- name: Check for the legacy object-storage systemd unit
   ansible.builtin.stat:
     path: /etc/systemd/system/object-storage.service
-  register: object_storage_unit_file
-  when: ansible_check_mode
+  register: object_storage_legacy_unit_file
 
-- name: Deploy object-storage systemd unit file
-  ansible.builtin.template:
-    src: object-storage.service.j2
-    dest: /etc/systemd/system/object-storage.service
-    owner: root
-    group: root
-    mode: "0644"
-  notify: Restart object-storage
-
-# Phase 6: Enable and start service
-- name: Enable and start object-storage service
+- name: Stop and disable the legacy object-storage service
   ansible.builtin.systemd:
     name: object-storage
-    state: started
-    enabled: true
+    state: stopped
+    enabled: false
+  when: object_storage_legacy_unit_file.stat.exists
+
+- name: Remove the legacy object-storage systemd unit
+  ansible.builtin.file:
+    path: /etc/systemd/system/object-storage.service
+    state: absent
+
+- name: Remove the legacy object-storage environment file
+  ansible.builtin.file:
+    path: /etc/default/object-storage
+    state: absent
+
+- name: Reload systemd after removing the legacy object-storage unit
+  ansible.builtin.systemd:
     daemon_reload: true
-  when: not ansible_check_mode or object_storage_unit_file.stat.exists
+
+# The maintained role downloads on the target, verifies the pinned release,
+# writes its secret and non-secret environment files, and owns rustfs.service.
+- name: Install and manage RustFS with the maintained role
+  ansible.builtin.include_role:
+    name: devopsgroupeu.rustfs
 
 - name: Flush handlers so the service restarts before bucket setup
   ansible.builtin.meta: flush_handlers
 
-# Phase 7: Health check — RustFS S3 API answers on its port once ready
+# Phase 2: Health check — RustFS S3 API answers on its port once ready
 # (an unauthenticated request returns 403, which still proves it is listening).
 # 120s, not 60: RustFS's own reference docker-compose healthcheck grants a 40s
 # start_period plus 3 retries at a 30s interval (up to ~130s) before declaring
@@ -179,37 +74,37 @@
   rescue:
     - name: Capture the object-storage service journal for diagnosis
       ansible.builtin.command:
-        cmd: journalctl -u object-storage --no-pager -n 200
+        cmd: journalctl -u rustfs.service --no-pager -n 200
       register: object_storage_startup_journal
       changed_when: false
 
     - name: Fail loud with the real startup error, not a bare timeout
       ansible.builtin.fail:
         msg: |
-          object-storage (RustFS) never opened {{ object_storage_s3_port }} within 120s.
-          journalctl -u object-storage --no-pager -n 200:
+          rustfs (RustFS) never opened {{ object_storage_s3_port }} within 120s.
+          journalctl -u rustfs.service --no-pager -n 200:
           {{ object_storage_startup_journal.stdout }}
 
-# Phase 8: create and configure buckets. Split into its own file to keep
+# Phase 3: Create and configure buckets. Split into its own file to keep
 # main.yml under the per-file token budget. See tasks/buckets.yml.
 - name: Create and configure default buckets
   ansible.builtin.include_tasks: buckets.yml
 
-# Phase 9a: Per-bucket RustFS IAM. Each bucket gets its configured roles
+# Phase 4: Per-bucket RustFS IAM. Each bucket gets its configured roles
 # (ro/rw by default), replacing the shared root credential consumers use
 # today. See tasks/iam.yml for why this needs OpenBao and skips cleanly when
 # it is not configured.
 - name: Generate and provision per-bucket RustFS IAM credentials
   ansible.builtin.include_tasks: iam.yml
 
-# Phase 9b: Offsite copies. Everything above leaves this guest holding the only
+# Phase 5: Offsite copies. Everything above leaves this guest holding the only
 # copy of every object in the store; losing it loses all of them at once.
 - name: Configure offsite bucket copies
   ansible.builtin.include_tasks: offsite.yml
   when: object_storage_offsite_enabled | bool
 
 
-# Phase 10: mirror external infrastructure artifacts into the local bucket.
+# Phase 6: Mirror external infrastructure artifacts into the local bucket.
 # Split into its own file: with pointer_url/sidecar support this section
 # alone exceeded the per-file token budget. See tasks/infra_mirrors.yml.
 - name: Mirror external infrastructure artifacts

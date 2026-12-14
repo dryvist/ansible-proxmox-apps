@@ -1,0 +1,37 @@
+---
+# RustFS server installation and runtime are owned by devopsgroupeu.rustfs.
+rustfs_version: "{{ object_storage_rustfs_version }}"
+rustfs_volumes:
+  - "{{ object_storage_data_dir }}"
+rustfs_address: ":{{ object_storage_s3_port }}"
+rustfs_console_address: ":{{ object_storage_console_port }}"
+rustfs_tls_enabled: false
+rustfs_libc: gnu
+rustfs_require_mounted_drives: true
+rustfs_access_key: "{{ object_storage_root_user }}"
+rustfs_secret_key: "{{ object_storage_root_password }}"
+
+# These are the RUSTFS_* settings not managed directly by the upstream role.
+# Keep their values single-sourced in 06-drive-timeout.yml and the region
+# default above; an empty profile remains absent as it was in the old env file.
+rustfs_extra_env: >-
+  {{
+    {
+      'RUSTFS_REGION': object_storage_region,
+      'RUSTFS_DRIVE_TIMEOUT_HEALTH_ACTION': object_storage_rustfs_drive_timeout_health_action,
+      'RUSTFS_DRIVE_SUSPECT_FAILURE_THRESHOLD': object_storage_rustfs_drive_suspect_failure_threshold | string,
+      'RUSTFS_DRIVE_MAX_TIMEOUT_DURATION': object_storage_rustfs_drive_max_timeout_duration | string,
+      'RUSTFS_DRIVE_METADATA_TIMEOUT_SECS': object_storage_rustfs_drive_metadata_timeout_secs | string,
+      'RUSTFS_DRIVE_DISK_INFO_TIMEOUT_SECS': object_storage_rustfs_drive_disk_info_timeout_secs | string,
+      'RUSTFS_DRIVE_LIST_DIR_TIMEOUT_SECS': object_storage_rustfs_drive_list_dir_timeout_secs | string,
+      'RUSTFS_DRIVE_WALKDIR_TIMEOUT_SECS': object_storage_rustfs_drive_walkdir_timeout_secs | string,
+      'RUSTFS_DRIVE_WALKDIR_STALL_TIMEOUT_SECS': object_storage_rustfs_drive_walkdir_stall_timeout_secs | string,
+      'RUSTFS_DRIVE_WALKDIR_PEEK_TIMEOUT_SECS': object_storage_rustfs_drive_walkdir_peek_timeout_secs | string,
+      'RUSTFS_DRIVE_ACTIVE_CHECK_TIMEOUT_SECS': object_storage_rustfs_drive_active_check_timeout_secs | string,
+      'RUSTFS_SCANNER_SPEED': object_storage_rustfs_scanner_speed,
+      'RUSTFS_HEAL_MAX_CONCURRENT_HEALS': object_storage_rustfs_heal_max_concurrent_heals | string
+    } | combine(
+      {'RUSTFS_DRIVE_TIMEOUT_PROFILE': object_storage_drive_timeout_profile}
+      if object_storage_drive_timeout_profile | length > 0 else {}
+    )
+  }}
