@@ -18,6 +18,10 @@
 # produced two primaries.
 postgres_primary_host: "{{ postgres_apps_primary_host }}"
 
+# The major both members run. A major upgrade is a planned migration, so the
+# package never follows PGDG's newest major on its own.
+postgres_version: "18"
+
 # Immich accepts pgvector >=0.5 <1, and PGDG also ships 1.x.
 postgres_extension_package_versions:
   vector: "0.8*"
@@ -56,7 +60,8 @@ postgres_managed_databases:
          | default(undef(), true)
          | mandatory('ZAMMAD_DB_PASSWORD missing: OpenBao fetch did not supply it') }}
     client_cidr: "{{ lookup('env', 'NETWORK_CIDR_APPS') | default('', true) }}"
-  # Immich: vchord preloads (see postgres_extension_debs); earthdistance needs cube.
+  # Immich uses pgvector: this cluster's PostgreSQL major has no VectorChord
+  # release, and pgvector needs no preload library. earthdistance needs cube.
   - name: immich
     user: immich
     password: >-
@@ -64,7 +69,7 @@ postgres_managed_databases:
          | default(undef(), true)
          | mandatory('IMMICH_DB_PASSWORD missing: OpenBao fetch did not supply it') }}
     client_cidr: "{{ lookup('env', 'NETWORK_CIDR_APPS') | default('', true) }}"
-    extensions: [vector, vchord, cube, earthdistance]
+    extensions: [vector, cube, earthdistance]
   - name: n8n
     user: n8n
     password: >-

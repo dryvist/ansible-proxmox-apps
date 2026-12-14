@@ -123,6 +123,12 @@ def test_immich_database_is_declared_on_the_shared_cluster():
     group_vars = _load("inventory/group_vars/postgres_group.yml")
     (immich,) = [d for d in group_vars["postgres_managed_databases"] if d["name"] == "immich"]
     assert immich["user"] == "immich"
-    assert immich["extensions"] == ["vector", "vchord", "cube", "earthdistance"]
+    assert immich["extensions"] == ["vector", "cube", "earthdistance"]
     assert "bao_apps_secrets.immich_db_password" in immich["password"]
     assert "mandatory(" in immich["password"]
+
+
+def test_shared_cluster_pins_its_running_major():
+    # The unversioned package follows PGDG's newest major and would create a second, empty cluster.
+    group_vars = _load("inventory/group_vars/postgres_group.yml")
+    assert group_vars.get("postgres_version") == "18"

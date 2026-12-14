@@ -1,5 +1,39 @@
 # Changelog
 
+## [5.146.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.146.0...v5.146.1) (2026-12-14)
+
+
+### Bug Fixes
+
+* **postgres:** pin the shared cluster's PostgreSQL major ([#4576](https://github.com/dryvist/ansible-proxmox-apps/issues/4576)) ([745bc1d](https://github.com/dryvist/ansible-proxmox-apps/commit/745bc1da919e6bad92ced0654cc5c83b93f49545))
+
+## [5.146.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.145.0...v5.146.0) (2026-12-14)
+
+
+### Features
+
+* **agent:** zcode run j-9aa3e5df83441ff7 ([01bea11](https://github.com/dryvist/ansible-proxmox-apps/commit/01bea11eec7430286b531b5cd9d1fc06d9b52e17))
+* **node-exporter:** scrape the Splunk virtual machines ([#4569](https://github.com/dryvist/ansible-proxmox-apps/issues/4569)) ([01bea11](https://github.com/dryvist/ansible-proxmox-apps/commit/01bea11eec7430286b531b5cd9d1fc06d9b52e17))
+
+## [5.145.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.144.0...v5.145.0) (2026-12-14)
+
+
+### Features
+
+* **immich:** run server, machine learning and Valkey as separate guests ([#4567](https://github.com/dryvist/ansible-proxmox-apps/issues/4567)) ([f7a9e94](https://github.com/dryvist/ansible-proxmox-apps/commit/f7a9e94731a1950013e6a19ed71400f537f5e911))
+
+## [5.144.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.143.0...v5.144.0) (2026-12-14)
+
+
+### Features
+
+* **hatchet_docker:** add the dev-job workflow to the work loop ([#4561](https://github.com/dryvist/ansible-proxmox-apps/issues/4561)) ([e348542](https://github.com/dryvist/ansible-proxmox-apps/commit/e3485427b7dd7f3d1483b9ffafc5427bb95dfd2a))
+
+
+### Bug Fixes
+
+* **postgres:** give the immich database pgvector instead of VectorChord ([#4564](https://github.com/dryvist/ansible-proxmox-apps/issues/4564)) ([b38f396](https://github.com/dryvist/ansible-proxmox-apps/commit/b38f3963a90a66edaa363cf0e25e4db86e092c84))
+
 ## [5.143.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.142.0...v5.143.0) (2026-12-14)
 
 

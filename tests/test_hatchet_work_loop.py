@@ -2,101 +2,14 @@
 
 from __future__ import annotations
 
-import importlib.util
 import json
 import sys
-import types
-from pathlib import Path
 
 import pytest
 
-WORK_LOOP = Path(__file__).resolve().parent.parent / "roles/hatchet_docker/files/work_loop"
-KINDS = ["classify", "dedupe", "estimate", "start_or_halt", "pick_next", "throughput", "stale"]
+KINDS = ["classify", "dedupe", "estimate", "start_or_halt", "pick_next", "throughput", "stale", "dev_plan", "dev_validate"]
 SETTING_PLACEHOLDERS = ["{openhands_project}", "{repo_allowlist}", "{audit_task}", "{max_runs}"]
-PEPPER = "pepper-model"
-
-
-def _stub_hatchet_sdk() -> types.ModuleType:
-    sdk = types.ModuleType("hatchet_sdk")
-
-    class Hatchet:
-        def task(self, **_kwargs):
-            return lambda function: function
-
-        def worker(self, *_args, **_kwargs):
-            return types.SimpleNamespace(start=lambda: None)
-
-    class ConcurrencyExpression:
-        def __init__(self, **kwargs):
-            self.kwargs = kwargs
-
-    class ConcurrencyLimitStrategy:
-        CANCEL_NEWEST = "CANCEL_NEWEST"
-
-    class Context:
-        pass
-
-    class EmptyModel:
-        pass
-
-    sdk.Hatchet = Hatchet
-    sdk.ConcurrencyExpression = ConcurrencyExpression
-    sdk.ConcurrencyLimitStrategy = ConcurrencyLimitStrategy
-    sdk.Context = Context
-    sdk.EmptyModel = EmptyModel
-    return sdk
-
-
-class FakeContext:
-    workflow_run_id = "run-1"
-
-    def __init__(self):
-        self.lines = []
-
-    def log(self, line):
-        self.lines.append(line)
-
-
-class FakeRouter:
-    """Answers Pepper by decision name and the clerk by a substring of its request text. Clerk ids are strings."""
-
-    def __init__(self, judgments, clerk_replies=None):
-        self.judgments = judgments
-        self.clerk_replies = clerk_replies or {}
-        self.calls = []
-
-    def __call__(self, model, content):
-        self.calls.append((model, content))
-        body = content.split("\n", 1)[1]
-        if model == PEPPER:
-            kind = json.loads(body)["decision"]
-            return json.dumps({"status": "ok", "decision": kind, "result": self.judgments.get(kind, {}), "reason": "ok"})
-        for text, reply in self.clerk_replies.items():
-            if text in body:
-                return json.dumps(reply)
-        return json.dumps({"status": "ok", "outcome": "done", "items": []})
-
-    def requests(self, model):
-        return [content.split("\n", 1)[1] for sent, content in self.calls if sent == model]
-
-    def judged(self):
-        return [json.loads(text)["decision"] for text in self.requests(PEPPER)]
-
-    def judgment_data(self, kind):
-        return [json.loads(text)["data"] for text in self.requests(PEPPER) if json.loads(text)["decision"] == kind]
-
-
-@pytest.fixture
-def work_loop(monkeypatch):
-    monkeypatch.setitem(sys.modules, "hatchet_sdk", _stub_hatchet_sdk())
-    monkeypatch.delenv("WORK_LOOP_HINDSIGHT_URL", raising=False)
-    monkeypatch.setenv("WORK_LOOP_PEPPER_MODEL", PEPPER)
-    monkeypatch.syspath_prepend(str(WORK_LOOP))
-    monkeypatch.delitem(sys.modules, "github_audit", raising=False)
-    spec = importlib.util.spec_from_file_location("work_loop_worker", WORK_LOOP / "worker.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+from hatchet_work_loop_support import PEPPER, FakeContext, FakeRouter, work_loop  # noqa: F401
 
 
 def test_answer_json_reads_fenced_object_and_rejects_reply_without_one(work_loop):
@@ -293,7 +206,7 @@ def test_memory_recalls_both_banks_before_first_judgment_and_retains_after_last_
         events.append(("ask", model))
         return router(model, content)
 
-    monkeypatch.setattr(work_loop, "memory_post", fake_memory_post)
+    monkeypatch.setattr(sys.modules["hindsight"], "memory_post", fake_memory_post)
     monkeypatch.setattr(work_loop, "ask", recording_ask)
 
     work_loop.run_workflow("intake", FakeContext(), {}, work_loop.intake_steps)
