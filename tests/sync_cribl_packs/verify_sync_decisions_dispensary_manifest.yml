@@ -1,0 +1,128 @@
+---
+- name: Test the stored-checksum skip decision for existing objects
+  hosts: localhost
+  gather_facts: false
+  vars:
+    cribl_packs_pin: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  tasks:
+    # Replica of dispensary.yml's "Build the list of Dispensary packs that
+    # need downloading" when-clause (the playbook's copy to this logic by
+    # marker), evaluated against synthetic head-object outcomes. An existing
+    # object only skips when its stored sha256 metadata equals the pin.
+    - name: Each head-object outcome decides skip or re-sync
+      ansible.builtin.assert:
+        that: >-
+          (
+            item.rc != 0
+            or ((item.stdout | default('{}', true) | from_json).Metadata.sha256
+                | default('')) != item.item.sha256
+          ) == item.expect_needs_sync
+        fail_msg: "case {{ item.name }}: wrong re-sync decision"
+        success_msg: "case {{ item.name }}: OK"
+        quiet: true
+      loop:
+        - name: missing-object
+          rc: 1
+          stdout: ""
+          item: {sha256: "{{ cribl_packs_pin }}"}
+          expect_needs_sync: true
+        - name: stored-checksum-matches-pin
+          rc: 0
+          stdout: '{"Metadata": {"sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}'
+          item: {sha256: "{{ cribl_packs_pin }}"}
+          expect_needs_sync: false
+        - name: stored-checksum-mismatch
+          rc: 0
+          stdout: '{"Metadata": {"sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}}'
+          item: {sha256: "{{ cribl_packs_pin }}"}
+          expect_needs_sync: true
+        - name: no-stored-checksum
+          rc: 0
+          stdout: '{"ETag": "0123456789abcdef0123456789abcdef"}'
+          item: {sha256: "{{ cribl_packs_pin }}"}
+          expect_needs_sync: true
+
+- name: Test the manifest carry-forward of Dispensary entries
+  hosts: localhost
+  gather_facts: false
+  vars:
+    addon_mirror_existing_manifest:
+      rc: 0
+      stdout: >-
+        {"cc-stream-pack": {"version": "v2.0.0", "key": "cribl-packs/cc-stream-pack.crbl",
+        "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"},
+        "cribl-okta-rest": {"version": "v1.2.3",
+        "key": "cribl-packs/dispensary/cribl-okta-rest/v1.2.3.crbl",
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "source": "https://github.com/criblpacks/cribl-okta-rest/releases/download/v1.2.3/cribl-okta-rest-v1.2.3.crbl",
+        "support": "cribl"}}
+  tasks:
+    # Replica of sync-and-publish.yml's carry-forward base in "Build manifest"
+    # (the playbook's copy to this logic by marker): entries with a `support`
+    # field survive the shared publish so a failed Dispensary step cannot drop
+    # them from the published manifest.
+    - name: Carry forward only the entries carrying a support field
+      ansible.builtin.set_fact:
+        carried_manifest: >-
+          {{ ((addon_mirror_existing_manifest.stdout | from_json)
+              if addon_mirror_existing_manifest.rc == 0 else {})
+             | dict2items | selectattr('value.support', 'defined') | items2dict }}
+
+    - name: The Dispensary entry survives and the cc-* entry does not
+      ansible.builtin.assert:
+        that:
+          - carried_manifest.keys() | list == ['cribl-okta-rest']
+          - carried_manifest['cribl-okta-rest'].version == 'v1.2.3'
+          - carried_manifest['cribl-okta-rest'].support == 'cribl'
+        fail_msg: "carry-forward base is wrong: {{ carried_manifest | to_json }}"
+        success_msg: "support-bearing entries carry forward, cc-* entries do not"
+        quiet: true
+
+    - name: An unreadable published manifest carries nothing forward
+      ansible.builtin.set_fact:
+        addon_mirror_existing_manifest_unreadable:
+          rc: 1
+          stdout: ""
+
+    - name: The unreadable base yields an empty carry-forward
+      ansible.builtin.assert:
+        that: >-
+          (((addon_mirror_existing_manifest_unreadable.stdout | from_json)
+            if addon_mirror_existing_manifest_unreadable.rc == 0 else {})
+           | dict2items | selectattr('value.support', 'defined') | items2dict) == {}
+        fail_msg: "an unreadable base must not carry entries forward"
+        success_msg: "unreadable base carries nothing forward"
+        quiet: true
+
+- name: Test the manifest publish skip decision
+  hosts: localhost
+  gather_facts: false
+  vars:
+    # Replica of dispensary.yml's publish gate (the playbook's copy to this
+    # logic by marker): the upload runs only when the merged manifest differs
+    # from the published one, so changed reflects a real upload.
+    cribl_packs_published_stdout: >-
+      {"cc-stream-pack": {"version": "v2.0.0",
+      "key": "cribl-packs/cc-stream-pack.crbl",
+      "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"}}
+  tasks:
+    - name: An unchanged merge skips the publish
+      ansible.builtin.assert:
+        that: >-
+          ({'cc-stream-pack': {'version': 'v2.0.0',
+          'key': 'cribl-packs/cc-stream-pack.crbl',
+          'sha256': 'cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc'}}
+           != (cribl_packs_published_stdout | from_json)) == false
+        fail_msg: "an identical manifest must skip the upload"
+        success_msg: "identical manifest skips the publish"
+        quiet: true
+
+    - name: A changed merge uploads
+      ansible.builtin.assert:
+        that: >-
+          ((cribl_packs_published_stdout | from_json)
+           | combine({'cribl-okta-rest': {'version': 'v1.2.3'}})
+           != (cribl_packs_published_stdout | from_json)) == true
+        fail_msg: "a differing manifest must upload"
+        success_msg: "differing manifest triggers the publish"
+        quiet: true
