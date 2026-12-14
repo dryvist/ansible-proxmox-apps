@@ -3,10 +3,18 @@
   hosts: all
   become: true
   gather_facts: false
-  # Molecule runs cleanup before create too, when no instance exists yet.
-  ignore_unreachable: true
 
   tasks:
+    # Molecule also runs cleanup before create, when no instance exists yet.
+    - name: Check whether the instance exists
+      ansible.builtin.ping:
+      ignore_unreachable: true
+      register: pbs_molecule_instance
+
+    - name: Skip cleanup when there is no instance
+      ansible.builtin.meta: end_host
+      when: pbs_molecule_instance.unreachable | default(false)
+
     - name: Check whether this run created its datastore backing file
       ansible.builtin.stat:
         path: /var/tmp/molecule-datastore.img
@@ -20,7 +28,7 @@
           - /var/tmp/molecule-datastore.img
       register: pbs_molecule_loop_devices
       changed_when: false
-      when: pbs_molecule_datastore_file.stat.exists | default(false)
+      when: pbs_molecule_datastore_file.stat.exists
 
     - name: Detach this run's datastore loop devices
       ansible.builtin.command:
