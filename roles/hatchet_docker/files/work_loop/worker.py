@@ -94,6 +94,17 @@ def clerk(request: str, ctx: Context, run: str) -> dict:
 dev_job_steps = DevJobs(clerk, judge, SETTINGS).steps
 
 
+def run_workflow(workflow: str, ctx: Context, event: dict, steps) -> dict:
+    """Recall memory, run the workflow's steps, then retain every judgment and clerk request."""
+    run = f"{workflow}-{ctx.workflow_run_id}"
+    memory = recall(workflow, ctx)
+    try:
+        return steps(ctx, run, memory, event)
+    finally:
+        retain(workflow, ctx, {"run": run, "journal": _journal.pop(run, [])})
+        _requests.pop(run, None)
+
+
 def audit_record(ctx: Context, run: str) -> str:
     reply = clerk(
         f"Return the text of the latest comment starting 'work-loop audit:' on Vikunja task {SETTINGS['audit_task']}. "
@@ -126,17 +137,6 @@ def is_running(task: dict) -> bool:
     dispatched = task.get("dispatched_at") or ""
     result = task.get("result_at") or ""
     return bool(dispatched) and (not result or result < dispatched)
-
-
-def run_workflow(workflow: str, ctx: Context, event: dict, steps) -> dict:
-    """Recall memory, run the workflow's steps, then retain every judgment and clerk request."""
-    run = f"{workflow}-{ctx.workflow_run_id}"
-    memory = recall(workflow, ctx)
-    try:
-        return steps(ctx, run, memory, event)
-    finally:
-        retain(workflow, ctx, {"run": run, "journal": _journal.pop(run, [])})
-        _requests.pop(run, None)
 
 
 def intake_tasks(event: dict, ctx: Context, run: str) -> list[dict]:
