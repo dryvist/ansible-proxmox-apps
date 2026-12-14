@@ -77,6 +77,7 @@ def test_youtrack_agent_token_publisher_is_gated_and_uses_the_collection_contrac
     minted = {"agent-tier-youtrack-write": "fixture-token"}
     condition = "{{ " + token_publish["when"] + " }}"
     account = {"token_name": "agent-tier-youtrack-write"}
+
     assert _render(
         condition,
         {"youtrack_agent_account": account, "service_tokens_minted": minted},

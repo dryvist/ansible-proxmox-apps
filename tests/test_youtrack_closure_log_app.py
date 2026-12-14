@@ -54,10 +54,9 @@ def test_youtrack_closure_log_paths_are_scoped_to_the_apps_domain():
 
     task = _task(
         _yaml("playbooks/tasks/scope_youtrack_closure_log_secrets.yml"),
-        "Add YouTrack closure-log paths to the apps domain when enabled",
+        "Add YouTrack closure-log paths to the apps domain when in scope",
     )
     assert task["when"] == [
-        "youtrack_closure_log_enabled | default(false) | bool",
         "hostvars['localhost'].openbao_secrets_youtrack_in_scope | default(false) | bool",
     ]
     assert task["vars"]["_youtrack_closure_log_secret_paths"] == [
