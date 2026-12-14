@@ -12,7 +12,7 @@ immich_db_password: >-
      | default(undef(), true)
      | mandatory('IMMICH_DB_PASSWORD missing: OpenBao fetch did not supply it') }}
 
-immich_valkey_host: "immich-valkey.{{ hostvars['localhost']['tofu_data']['domain'] }}"
+immich_valkey_host: "immich-valkey.{{ ingress_domain }}"
 immich_valkey_password: >-
   {{ bao_apps_secrets.immich_valkey_password
      | default(undef(), true)
@@ -23,7 +23,13 @@ immich_oauth_client_secret: >-
      | default(undef(), true)
      | mandatory('IMMICH_OIDC_CLIENT_SECRET missing: OpenBao fetch did not supply it') }}
 
-# Immich tries these in order: the GPU guest first, the CPU guest when it fails.
-immich_ml_urls:
-  - "http://immich-ml-gpu.{{ hostvars['localhost']['tofu_data']['domain'] }}:{{ immich_ml_port }}"
-  - "http://immich-ml-cpu.{{ hostvars['localhost']['tofu_data']['domain'] }}:{{ immich_ml_port }}"
+# Immich tries these in order: machine-learning guests on a GPU first, then
+# the CPU guests, so a CPU guest takes over when the GPU one fails.
+immich_ml_urls: >-
+  {{
+    [groups.get('immich_ml_group', []) | select('in', groups.get('nvidia_gpu_group', [])) | list,
+     groups.get('immich_ml_group', []) | reject('in', groups.get('nvidia_gpu_group', [])) | list]
+    | flatten
+    | map('regex_replace', '^(.+)$', 'http://\\1.' ~ ingress_domain ~ ':' ~ immich_ml_port)
+    | list
+  }}
