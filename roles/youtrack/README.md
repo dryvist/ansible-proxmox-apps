@@ -37,6 +37,10 @@ ansible-playbook -i inventory/hosts.yml playbooks/site.yml --tags youtrack
   minted value to its agent-tier leaf. KV siblings are preserved. If the token already
   exists but its tier field is empty, the task fails and names the re-mint
   switch needed to recover.
+- Set `youtrack_clerk_token_publish_openbao: true` and provide a non-empty
+  `youtrack_clerk_hub_roles` inventory list to create the separate YouTrack
+  clerk service user and publish its token. Each Hub role entry has a `role`
+  and may include `project`.
 
 The Hub owner account and the OAuth module's client secret are created and
 maintained outside this role. The module must already exist; the role does not

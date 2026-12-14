@@ -15,7 +15,9 @@ immich_db_password: >-
      | default(undef(), true)
      | mandatory('IMMICH_DB_PASSWORD missing: OpenBao fetch did not supply it') }}
 
-immich_valkey_host: "immich-valkey.{{ ingress_domain }}"
+# Valkey and machine learning have no ingress route; reach them by guest name,
+# the same way as the database.
+immich_valkey_host: "immich-valkey.{{ hostvars['localhost']['tofu_data']['domain'] }}"
 immich_valkey_password: >-
   {{ bao_apps_secrets.immich_valkey_password
      | default(undef(), true)
@@ -33,6 +35,7 @@ immich_ml_urls: >-
     [groups.get('immich_ml_group', []) | select('in', groups.get('nvidia_gpu_group', [])) | list,
      groups.get('immich_ml_group', []) | reject('in', groups.get('nvidia_gpu_group', [])) | list]
     | flatten
-    | map('regex_replace', '^(.+)$', 'http://\\1.' ~ ingress_domain ~ ':' ~ immich_ml_port)
+    | map('regex_replace', '$', '.' ~ hostvars['localhost']['tofu_data']['domain'] ~ ':' ~ immich_ml_port)
+    | map('regex_replace', '^', 'http://')
     | list
   }}
