@@ -1,0 +1,38 @@
+---
+# Immich server. Secrets come from OpenBao (secret/apps/immich and the Authelia
+# client secret in secret/apps/authelia); an absent value aborts the play.
+immich_component: server
+
+# Postgres has no ingress; reach the shared apps cluster by its declared
+# primary, the same way Nautobot does.
+immich_db_host: >-
+  {{ postgres_apps_primary_host }}.{{ hostvars['localhost']['tofu_data']['domain'] }}
+# The shared cluster's PostgreSQL major has no VectorChord release, so the
+# immich database carries pgvector (postgres_group.yml).
+immich_db_vector_extension: pgvector
+immich_db_password: >-
+  {{ bao_apps_secrets.immich_db_password
+     | default(undef(), true)
+     | mandatory('IMMICH_DB_PASSWORD missing: OpenBao fetch did not supply it') }}
+
+immich_valkey_host: "immich-valkey.{{ ingress_domain }}"
+immich_valkey_password: >-
+  {{ bao_apps_secrets.immich_valkey_password
+     | default(undef(), true)
+     | mandatory('IMMICH_VALKEY_PASSWORD missing: OpenBao fetch did not supply it') }}
+
+immich_oauth_client_secret: >-
+  {{ bao_apps_secrets.authelia_oidc_immich_client_secret
+     | default(undef(), true)
+     | mandatory('IMMICH_OIDC_CLIENT_SECRET missing: OpenBao fetch did not supply it') }}
+
+# Immich tries these in order: machine-learning guests on a GPU first, then
+# the CPU guests, so a CPU guest takes over when the GPU one fails.
+immich_ml_urls: >-
+  {{
+    [groups.get('immich_ml_group', []) | select('in', groups.get('nvidia_gpu_group', [])) | list,
+     groups.get('immich_ml_group', []) | reject('in', groups.get('nvidia_gpu_group', [])) | list]
+    | flatten
+    | map('regex_replace', '^(.+)$', 'http://\\1.' ~ ingress_domain ~ ':' ~ immich_ml_port)
+    | list
+  }}
