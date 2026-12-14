@@ -1,0 +1,30 @@
+---
+# Split out of verify_inventory.yml to stay under the repo's per-file token
+# budget (.token-limits.yaml): the hermes-agent tag-to-group mapping and the
+# node_exporter unit-metrics group vars it selects, asserted against the
+# resolved fixture inventory.
+
+# The tag-to-group mapping itself: tests/template_render renders the
+# group vars from a hand-loaded copy, so only this run proves a published
+# container carrying the hermes-agent tag lands in hermes_agent_group
+# through inventory/load_tofu/lxc_groups.yml — and that the tagged guest,
+# and no untagged one, then resolves node_exporter's systemd unit
+# collector flags from the inventory group vars.
+- name: Verify the hermes-agent tag selects hermes_agent_group and its unit metrics vars
+  ansible.builtin.assert:
+    that:
+      - "'hermes-agent-01' in (groups['hermes_agent_group'] | default([]))"
+      - "'mssql' not in (groups['hermes_agent_group'] | default([]))"
+      - hostvars['hermes-agent-01'].node_exporter_extra_args is defined
+      - >-
+        '--collector.systemd'
+        in hostvars['hermes-agent-01'].node_exporter_extra_args
+      - >-
+        '--collector.systemd.unit-include=hermes-.*[.]service'
+        in hostvars['hermes-agent-01'].node_exporter_extra_args
+      - hostvars['mssql'].node_exporter_extra_args is not defined
+    fail_msg: >-
+      hermes_agent_group must contain the hermes-agent-tagged fixture
+      guest and no untagged guest; the tagged guest must resolve the
+      node_exporter systemd unit collector flags from the inventory
+      group vars, and the untagged guest must resolve none.

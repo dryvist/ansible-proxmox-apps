@@ -14,6 +14,8 @@
 #   - cribl_stream_group assigned for 'cribl'+'stream' tagged containers
 #   - mssql_group assigned for 'database' tagged containers              (PR #72)
 #   - apt_cacher_group assigned for 'apt-cache' tagged containers
+#   - hermes_agent_group assigned for 'hermes-agent' tagged containers, and
+#     only those guests resolve the node_exporter unit metrics group vars
 #   - lxc_containers populated for all tofu containers
 #   - splunk_group / cribl_docker_group populated from their sections
 #
@@ -148,6 +150,9 @@
         fail_msg: >-
           mssql_group should contain 'mssql' (database tag);
           got {{ groups['mssql_group'] | default([]) }}
+
+    - name: Verify the hermes-agent tag selects hermes_agent_group and its unit metrics vars
+      ansible.builtin.import_tasks: verify_hermes_unit_metrics.yml
 
     - name: Verify splunk is in splunk_group
       ansible.builtin.assert:
