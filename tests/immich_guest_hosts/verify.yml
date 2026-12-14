@@ -1,0 +1,29 @@
+---
+- name: Verify the Immich server reaches its peer guests by guest name
+  hosts: localhost
+  gather_facts: false
+  vars_files:
+    - ../../inventory/group_vars/all.yml
+    - ../../inventory/group_vars/immich_group.yml
+  vars:
+    ingress_domain: ingress.example.test
+    immich_ml_port: 3003
+  tasks:
+    - name: Set the published inventory domain fixture
+      ansible.builtin.set_fact:
+        tofu_data:
+          domain: example.test
+
+    - name: Add one CPU and one GPU machine-learning guest
+      ansible.builtin.add_host:
+        name: "{{ item.name }}"
+        groups: "{{ item.groups }}"
+      loop:
+        - {name: immich-ml-cpu, groups: [immich_ml_group]}
+        - {name: immich-ml-gpu, groups: [immich_ml_group, nvidia_gpu_group]}
+
+    - name: Assert Valkey and machine learning use guest names, GPU first
+      ansible.builtin.assert:
+        that:
+          - immich_valkey_host == 'immich-valkey.example.test'
+          - immich_ml_urls == ['http://immich-ml-gpu.example.test:3003', 'http://immich-ml-cpu.example.test:3003']
