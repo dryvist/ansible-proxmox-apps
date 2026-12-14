@@ -6,7 +6,7 @@
 # data survives.
 
 # PGDG package. The unversioned metapackage tracks PGDG's current stable major;
-# set postgres_version only for tests or emergency pinning.
+# A group that runs a cluster pins postgres_version to its running major.
 postgres_version: ""
 postgres_package: >-
   {{ ('postgresql-' ~ postgres_version)
@@ -100,6 +100,25 @@ postgres_readonly_logins: []
 postgres_extension_packages:
   vector: pgvector
 
+# Apt version pin per extension (key as above), e.g. {vector: "0.8*"}. Set it in
+# the cluster's group_vars when an app needs a version range.
+postgres_extension_package_versions: {}
+
+# Extensions that ship as an upstream release .deb, not a PGDG package. The
+# controller downloads and checks each file, because the guest has no internet
+# egress. preload is the library the extension needs in shared_preload_libraries.
+postgres_extension_debs:
+  vchord:
+    pg_major: "18"
+    url: https://github.com/supervc-stack/VectorChord/releases/download/1.1.1/postgresql-18-vchord_1.1.1-1_amd64.deb
+    sha256: 7637a18a97157db8d904bb7093e5ce33b6a395c0acac9ae6b660032f3d57a33e
+    preload: vchord
+
+# A shared_preload_libraries change takes effect only after a full restart of
+# the cluster. The role always writes the setting and restarts only when this is
+# true, which is set for one run inside a maintenance window.
+postgres_allow_restart: false
+
 # pg_dump backups via a systemd timer, written to the persistent mount.
 postgres_backup_enabled: true
 postgres_backup_dir: "{{ postgres_data_root }}/backups"
@@ -147,3 +166,8 @@ postgres_dr_restore_checksum_tables: []
 # Read-only report of the client addresses connected to this database
 # (`--tags db_connection_report`; tagged `never`, runs only when this is set).
 postgres_connection_report_db: ""
+
+# Release-.deb extensions some managed database asks for. Derived; do not set.
+postgres_release_deb_extensions: >-
+  {{ postgres_managed_databases | map(attribute='extensions', default=[])
+     | flatten | unique | select('in', postgres_extension_debs) | list }}

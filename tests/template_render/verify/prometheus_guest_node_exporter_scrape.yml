@@ -11,6 +11,9 @@
 #   2. A guest named in the published inventory but absent from that group —
 #      a container the cluster reports as not running, an OCI-image application
 #      container, a VM published as stopped — renders no target.
+#   3. The Splunk VM, published in its own tofu_data.splunk_vm map, joins the
+#      same scrape set once the loader puts it in the exporter group, exactly
+#      like a guest from containers or vms.
 #
 # tofu_data is set as a FACT for the same reason as prometheus_cadvisor_scrape.yml
 # (the group_vars expressions read hostvars['localhost']['tofu_data']), so this
@@ -50,6 +53,10 @@
           ip: drift-under-test.test.example
           node: node-alpha
       vms: {}
+      splunk_vm:
+        splunk-under-test:
+          ip: splunk-under-test.test.example
+          node: node-alpha
 
   vars_files:
     - "{{ playbook_dir }}/../../../roles/prometheus_stack/defaults/main/00-core.yml"
@@ -84,6 +91,14 @@
       ansible.builtin.add_host:
         name: drift-under-test
 
+    - name: Put the Splunk guest in the exporter group
+      # The loader adds the Splunk VM to managed_linux_guests like every other
+      # SSH-reached Linux guest, so the node_exporter baseline play installs
+      # the exporter on it and the scrape job targets it.
+      ansible.builtin.add_host:
+        name: splunk-under-test
+        groups: managed_linux_guests
+
     - name: Render prometheus.yml
       ansible.builtin.set_fact:
         _rendered: "{{ lookup('template', _pst_tpl) | from_yaml }}"
@@ -95,22 +110,34 @@
              | selectattr('job_name', 'equalto', 'guest_node_exporter')
              | list }}
 
-    - name: Assert only the exporter-group guest renders a target
+    - name: Isolate the Splunk guest's static_config
+      ansible.builtin.set_fact:
+        _splunk_configs: >-
+          {{ _jobs[0].static_configs
+             | selectattr('labels.guest', 'equalto', 'splunk-under-test') | list }}
+
+    - name: Assert only the exporter-group guests render a target
       ansible.builtin.assert:
         quiet: true
         that:
           - _jobs | length == 1
-          - _jobs[0].static_configs | length == 1
+          - _jobs[0].static_configs | length == 2
           - _jobs[0].static_configs[0].targets == ['exporter-under-test.test.example:9100']
           - _jobs[0].static_configs[0].labels.guest == 'exporter-under-test'
           - _jobs[0].static_configs[0].labels.pve_node == 'node-alpha'
+          - _splunk_configs | length == 1
+          - _splunk_configs[0].targets == ['splunk-under-test.test.example:9100']
+          - _splunk_configs[0].labels.guest == 'splunk-under-test'
+          - _splunk_configs[0].labels.pve_node == 'node-alpha'
           - >-
             _jobs[0].static_configs
             | selectattr('labels.guest', 'equalto', 'drift-under-test')
             | list | length == 0
         fail_msg: >-
-          The guest_node_exporter job must target only the guest in
-          managed_linux_guests, carrying its published address and inventory
-          labels. Rendered: {{ _jobs }}
+          The guest_node_exporter job must target exactly the guests in
+          managed_linux_guests — from containers, vms and splunk_vm alike —
+          carrying their published addresses and inventory labels. Rendered:
+          {{ _jobs }}
         success_msg: >-
-          Only the exporter-group guest renders a guest_node_exporter target.
+          Only the exporter-group guests render guest_node_exporter targets,
+          including the Splunk guest from its own published map.

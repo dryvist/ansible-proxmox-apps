@@ -1,42 +1,89 @@
 ---
-# immich role tasks — Docker-in-LXC (mirrors the seerr pattern): install Docker,
-# render the Immich compose stack + .env, deploy via docker_compose_v2, health
-# check. The compose up + health check run only when immich_manage_services is
-# true (false under molecule, which still renders all config).
+# immich role tasks: render and run one Immich component per guest (see
+# immich_component in defaults). The compose up and health check run only when
+# immich_manage_services is true (false under molecule, which still renders
+# all config).
 
 # =============================================================================
 # Preflight
 # =============================================================================
 
-- name: Assert the Immich database password is set
+- name: Assert the Immich component is known
   ansible.builtin.assert:
-    that:
-      - immich_db_password | length > 0
-    fail_msg: >-
-      IMMICH_DB_PASSWORD is not set. Generate one (openssl rand -base64 24) and
-      make it available in the environment before converging.
+    that: immich_component in ['server', 'ml', 'valkey']
+    fail_msg: "immich_component must be server, ml or valkey (got {{ immich_component }})"
     quiet: true
 
+- name: Assert the server has its external services and secrets
+  ansible.builtin.assert:
+    that:
+      - immich_db_host | length > 0
+      - immich_db_password | length > 0
+      - immich_valkey_host | length > 0
+      - immich_valkey_password | length > 0
+      - immich_oauth_client_secret | length > 0
+      - immich_ml_urls | length > 0
+    fail_msg: >-
+      The Immich server needs its database, Valkey, OIDC client secret and
+      machine-learning URLs. Set each secret in the environment that runs this
+      play.
+    quiet: true
+  no_log: true
+  when: immich_component == 'server'
+
+- name: Assert Valkey has its password
+  ansible.builtin.assert:
+    that: immich_valkey_password | length > 0
+    fail_msg: immich_valkey_password is empty; it comes from OpenBao secret/apps/immich.
+    quiet: true
+  no_log: true
+  when: immich_component == 'valkey'
+
+- name: Check for the NVIDIA container toolkit on a GPU machine-learning guest
+  ansible.builtin.stat:
+    path: /usr/bin/nvidia-ctk
+  register: immich_nvidia_ctk
+  when:
+    - immich_component == 'ml'
+    - immich_ml_gpu | bool
+
+- name: Assert the NVIDIA container toolkit is installed
+  ansible.builtin.assert:
+    that: immich_nvidia_ctk.stat.exists
+    fail_msg: >-
+      immich_ml_gpu is true but nvidia-ctk is missing, so Docker cannot reserve
+      the GPU. Install the NVIDIA container toolkit on this guest first.
+    quiet: true
+  when:
+    - immich_component == 'ml'
+    - immich_ml_gpu | bool
+
 # Docker itself is installed by the docker_engine meta dependency (see
-# meta/main.yml). No daemon.json and no venv: immich deploys via
-# docker_compose_v2, which uses the docker compose CLI (not the docker SDK).
+# meta/main.yml).
 
 # =============================================================================
 # Data directories + config
 # =============================================================================
 
-# immich_library_dir (the photo/video library) is a host ZFS dataset bind-mounted
-# into the LXC by Proxmox and is intentionally NOT created here.
-- name: Create Immich data directories
+- name: Create the Immich data directory
   ansible.builtin.file:
-    path: "{{ item }}"
+    path: "{{ immich_data_dir }}"
     state: directory
     owner: root
     group: root
     mode: "0755"
+
+# immich_library_dir and immich_cache_dir are host datasets bind-mounted by
+# Proxmox; only the cache subdirectories the server mounts are created here.
+- name: Create the server's cache directories
+  ansible.builtin.file:
+    path: "{{ immich_cache_dir }}/{{ item }}"
+    state: directory
+    mode: "0755"
   loop:
-    - "{{ immich_data_dir }}"
-    - "{{ immich_postgres_data_dir }}"
+    - thumbs
+    - encoded-video
+  when: immich_component == 'server'
 
 - name: Deploy Immich environment file
   ansible.builtin.template:
@@ -47,6 +94,29 @@
     mode: "0600"
   no_log: true
   notify: Restart immich
+
+- name: Deploy the Immich config file
+  ansible.builtin.template:
+    src: immich-config.json.j2
+    dest: "{{ immich_data_dir }}/immich-config.json"
+    owner: root
+    group: root
+    mode: "0600"
+  no_log: true
+  notify: Restart immich
+  when: immich_component == 'server'
+
+# The Valkey image runs as uid 999, so that user owns its config.
+- name: Deploy the Valkey config
+  ansible.builtin.template:
+    src: valkey.conf.j2
+    dest: "{{ immich_data_dir }}/valkey.conf"
+    owner: "999"
+    group: "999"
+    mode: "0600"
+  no_log: true
+  notify: Restart immich
+  when: immich_component == 'valkey'
 
 - name: Deploy docker-compose.yml
   ansible.builtin.template:
@@ -61,11 +131,12 @@
 # Deploy via Docker Compose (live only)
 # =============================================================================
 
-- name: Deploy the Immich stack via docker compose
+- name: Deploy the Immich component via docker compose
   community.docker.docker_compose_v2:
     project_src: "{{ immich_data_dir }}"
     state: present
     pull: always
+    remove_orphans: true
   register: immich_compose
   when: immich_manage_services | bool
 
@@ -73,16 +144,20 @@
 # Health check (live only)
 # =============================================================================
 
-- name: Wait for the Immich web port to be ready
+- name: Wait for the component's port to be ready
   ansible.builtin.wait_for:
     host: 127.0.0.1
-    port: "{{ immich_web_port }}"
+    port: >-
+      {{ {'server': immich_web_port, 'ml': immich_ml_port, 'valkey': immich_valkey_port}[immich_component] }}
     timeout: 180
   when: immich_manage_services | bool
 
-- name: Verify the Immich server responds
+- name: Verify the Immich component responds
   ansible.builtin.uri:
-    url: "http://127.0.0.1:{{ immich_web_port }}/api/server/ping"
+    url: >-
+      {{ 'http://127.0.0.1:' ~ immich_web_port ~ '/api/server/ping'
+         if immich_component == 'server'
+         else 'http://127.0.0.1:' ~ immich_ml_port ~ '/ping' }}
     method: GET
     status_code: 200
   register: immich_ping
@@ -93,6 +168,27 @@
   check_mode: false
   when:
     - immich_manage_services | bool
+    - immich_component in ['server', 'ml']
+    - >-
+      not ansible_check_mode or
+      (
+        not (immich_compose.skipped | default(false)) and
+        (immich_compose.actions | default([]) | length == 0)
+      )
+
+- name: Verify Valkey reports healthy
+  community.docker.docker_container_info:
+    name: immich_valkey
+  register: immich_valkey_info
+  retries: 20
+  delay: 10
+  until: >-
+    (immich_valkey_info.container.State.Health.Status | default('')) == 'healthy'
+  changed_when: false
+  check_mode: false
+  when:
+    - immich_manage_services | bool
+    - immich_component == 'valkey'
     - >-
       not ansible_check_mode or
       (
