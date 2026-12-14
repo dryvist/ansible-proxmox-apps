@@ -1,0 +1,40 @@
+---
+- name: Detach this PBS scenario's datastore loop device
+  hosts: all
+  become: true
+  gather_facts: false
+
+  tasks:
+    - name: Check whether this run created its datastore backing file
+      ansible.builtin.stat:
+        path: /var/tmp/molecule-datastore.img
+      register: pbs_molecule_datastore_file
+
+    - name: Find loop devices attached to this run's datastore backing file
+      ansible.builtin.command:
+        argv:
+          - losetup
+          - --associated
+          - /var/tmp/molecule-datastore.img
+      register: pbs_molecule_loop_devices
+      changed_when: false
+      when: pbs_molecule_datastore_file.stat.exists
+
+    - name: Detach this run's datastore loop devices
+      ansible.builtin.command:
+        argv:
+          - losetup
+          - --detach
+          - "{{ item.split(':', 1) | first }}"
+      loop: "{{ pbs_molecule_loop_devices.stdout_lines | default([]) }}"
+      changed_when: true
+
+    - name: Remove the datastore by-id link
+      ansible.builtin.file:
+        path: /dev/disk/by-id/molecule-datastore
+        state: absent
+
+    - name: Remove this run's datastore backing file
+      ansible.builtin.file:
+        path: /var/tmp/molecule-datastore.img
+        state: absent
