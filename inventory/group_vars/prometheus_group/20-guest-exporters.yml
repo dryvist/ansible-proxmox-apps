@@ -1,10 +1,13 @@
 ---
 # Shared guest scrape metadata: addresses stay as declared in the inventory.
 # Labels carry `guest` plus `pve_node` when the guest declares a Proxmox node.
+# The Splunk VM is published in its own map (tofu_data.splunk_vm), the same
+# shape as a vms entry, so it joins here like every other guest.
 prometheus_guest_scrape_meta: >-
   {%- set out = {} -%}
   {%- set guests = (tofu_data['containers'] | default({}))
-                   | combine(tofu_data['vms'] | default({})) -%}
+                   | combine(tofu_data['vms'] | default({}))
+                   | combine(tofu_data['splunk_vm'] | default({})) -%}
   {%- for name, g in guests | dictsort -%}
   {%- set _ip = g.ip | default('') -%}
   {%- set _has_ip = _ip | length > 0 -%}

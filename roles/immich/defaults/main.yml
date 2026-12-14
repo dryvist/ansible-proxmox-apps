@@ -1,48 +1,88 @@
 ---
-# immich role defaults — Immich photo/video backup (Docker-in-LXC).
+# immich role defaults: one Immich component per guest (Docker-in-LXC).
 #
-# Mirrors the seerr Docker-in-LXC pattern: install Docker, run the official
-# Immich compose stack (server + machine-learning + valkey + postgres) via
-# community.docker.docker_compose_v2, persist data to host dirs. The photo
-# library lives on a host ZFS dataset bind-mounted into the LXC at
-# immich_library_dir. Image pins come from Immich's upstream compose.
+# immich_component picks what this guest runs:
+#   server - immich-server. It uses the shared Postgres cluster, the Valkey
+#            guest and the remote machine-learning URLs.
+#   ml     - immich-machine-learning; the CUDA image when immich_ml_gpu is true.
+#   valkey - Valkey for the server's job queue, with no persistence.
+immich_component: server
 
 # Images follow the release-specific official compose and use immutable digests.
 # renovate: datasource=docker depName=ghcr.io/immich-app/immich-server
 immich_server_image: >-
-  ghcr.io/immich-app/immich-server:v3.3.3@sha256:bae7664ff3aa4c2c1fcbdcdd86b40b105643c5f861f3e6a770fc760089f25862
+  ghcr.io/immich-app/immich-server:v3.4.2@sha256:fc880c1bf665b4aab1e74c15e56ab871225989cd546536e6b77e771869af06bd
 # renovate: datasource=docker depName=ghcr.io/immich-app/immich-machine-learning
 immich_machine_learning_image: >-
-  ghcr.io/immich-app/immich-machine-learning:v3.3.3@sha256:73915f07e1f4289ba45b174c58443db74cef47ddf502613f475fc5e52458ea42
+  ghcr.io/immich-app/immich-machine-learning:v3.4.2@sha256:739405742a79bd7447227c553bb62ed5491aa36acf00bc667af7f9c93b6fae91
+# renovate: datasource=docker depName=ghcr.io/immich-app/immich-machine-learning
+immich_machine_learning_cuda_image: >-
+  ghcr.io/immich-app/immich-machine-learning:v3.4.2-cuda@sha256:0a8aeaeb6771da78c4f54bc00b429b113267db50aa121aa6e30f78ef86a31e33
 # renovate: datasource=docker depName=valkey/valkey
-immich_redis_image: >-
+immich_valkey_image: >-
   docker.io/valkey/valkey:9@sha256:1789cb9924bde095461d6d1f4543deefa5929aaff7808a86f4b8f0f275a60b91
-# renovate: datasource=docker depName=ghcr.io/immich-app/postgres
-immich_postgres_image: >-
-  ghcr.io/immich-app/postgres:14-vectorchord0.4.3-pgvectors0.2.0@sha256:bcf63357191b76a916ae5eb93464d65c07511da41e3bf7a8416db519b40b1c23
-
-immich_container_name: immich_server
-immich_ml_container_name: immich_machine_learning
-immich_redis_container_name: immich_redis
-immich_postgres_container_name: immich_postgres
 
 immich_data_dir: /opt/immich
-immich_postgres_data_dir: "{{ immich_data_dir }}/postgres"
-# Photo/video library — a host ZFS dataset bind-mounted into the LXC by Proxmox
-# (e.g. <pool>/photos -> /mnt/photos). The role does NOT create this mount; it
-# must exist before the stack starts (same model as the media stack /data).
-immich_library_dir: /mnt/photos
+# Host ZFS datasets that Proxmox bind-mounts into the server LXC. The library
+# holds originals, uploads, profiles and backups; the cache holds thumbnails and
+# encoded video, which Immich can regenerate. The role does not create them.
+immich_library_dir: /var/lib/immich
+immich_cache_dir: /var/cache/immich
 
 immich_bind_address: "0.0.0.0"
-immich_web_port: 2283
+immich_web_port: "{{ tofu_data.constants.service_ports.immich_web }}"
+immich_ml_port: "{{ tofu_data.constants.service_ports.immich_ml }}"
+immich_valkey_port: "{{ tofu_data.constants.service_ports.immich_valkey }}"
 immich_tz: "UTC"
 
-# Database identity. Password MUST come from env (SOPS/Doppler) — never
-# committed. Empty => the role asserts and fails with guidance.
+# Server: external services and secrets, set in inventory/group_vars.
+immich_db_host: ""
+immich_db_port: 5432
 immich_db_user: immich
 immich_db_name: immich
-immich_db_password: "{{ lookup('env', 'IMMICH_DB_PASSWORD') | default('', true) }}"
+immich_db_password: ""
+# Immich's vector extension in the database: vectorchord or pgvector.
+immich_db_vector_extension: vectorchord
+immich_valkey_host: ""
+immich_valkey_password: ""
+immich_ml_urls: []
+immich_ml_gpu: false
+immich_external_url: "https://immich.{{ ingress_domain }}"
+immich_oauth_issuer_url: "https://{{ authelia_hostname }}.{{ ingress_domain }}"
+immich_oauth_client_id: immich
+immich_oauth_client_secret: ""
+immich_storage_template: "{% raw %}{{ y }}/{{ y }}-{{ MM }}-{{ dd }}/{{ filename }}{% endraw %}"
+
+# Rendered to IMMICH_CONFIG_FILE. Settings in this file are read-only in the web UI.
+immich_config:
+  server:
+    externalDomain: "{{ immich_external_url }}"
+  passwordLogin:
+    enabled: false
+  oauth:
+    enabled: true
+    issuerUrl: "{{ immich_oauth_issuer_url }}"
+    clientId: "{{ immich_oauth_client_id }}"
+    clientSecret: "{{ immich_oauth_client_secret }}"
+    tokenEndpointAuthMethod: client_secret_post
+    scope: openid email profile
+    storageLabelClaim: preferred_username
+    autoRegister: true
+    buttonText: Sign in with SSO
+    mobileOverrideEnabled: true
+    mobileRedirectUri: "{{ immich_external_url }}/api/oauth/mobile-redirect"
+  storageTemplate:
+    enabled: true
+    template: "{{ immich_storage_template }}"
+  machineLearning:
+    enabled: true
+    urls: "{{ immich_ml_urls }}"
+  # The shared Postgres cluster backs up this database; the built-in dump
+  # needs a superuser login, which Immich does not have.
+  backup:
+    database:
+      enabled: false
 
 # Test/orchestration toggle. When false (molecule) the role renders all config
-# (compose + .env) but skips the live `docker compose up` + health check.
+# but skips the live `docker compose up` and health check.
 immich_manage_services: true

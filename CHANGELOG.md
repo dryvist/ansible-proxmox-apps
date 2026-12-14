@@ -1,5 +1,24 @@
 # Changelog
 
+## [5.145.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.144.0...v5.145.0) (2026-12-14)
+
+
+### Features
+
+* **immich:** run server, machine learning and Valkey as separate guests ([#4567](https://github.com/dryvist/ansible-proxmox-apps/issues/4567)) ([f7a9e94](https://github.com/dryvist/ansible-proxmox-apps/commit/f7a9e94731a1950013e6a19ed71400f537f5e911))
+
+## [5.144.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.143.0...v5.144.0) (2026-12-14)
+
+
+### Features
+
+* **hatchet_docker:** add the dev-job workflow to the work loop ([#4561](https://github.com/dryvist/ansible-proxmox-apps/issues/4561)) ([e348542](https://github.com/dryvist/ansible-proxmox-apps/commit/e3485427b7dd7f3d1483b9ffafc5427bb95dfd2a))
+
+
+### Bug Fixes
+
+* **postgres:** give the immich database pgvector instead of VectorChord ([#4564](https://github.com/dryvist/ansible-proxmox-apps/issues/4564)) ([b38f396](https://github.com/dryvist/ansible-proxmox-apps/commit/b38f3963a90a66edaa363cf0e25e4db86e092c84))
+
 ## [5.143.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.142.0...v5.143.0) (2026-12-14)
 
 
