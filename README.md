@@ -129,6 +129,31 @@ doppler run -- ansible-playbook \
 doppler run -- ansible-playbook playbooks/sync-cribl-packs.yml
 ```
 
+### Pinned Cribl Packs Dispensary packs
+
+Alongside the derived cc-* list, `playbooks/sync-cribl-packs.yml` mirrors
+hand-picked packs from the public Cribl Packs Dispensary through the
+declarative `cribl_packs_dispensary` list (default `[]`, so runs without it
+behave exactly as before). Each entry pins the pack id, the download URL, the
+release version, the SHA-256 and who publishes it:
+
+```yaml
+cribl_packs_dispensary:
+  - id: cribl-windows-events        # manifest key; directory under dispensary/
+    source: >-                      # github.com/criblpacks release asset, or a
+      https://github.com/criblpacks/cribl-windows-events/releases/download/v1.0.1/cribl-windows-events-1a2b3c4d-v1.0.1.crbl
+    version: v1.0.1                 # must equal the GitHub download tag
+    sha256: 0123abcd...             # 64 hex; a mismatching download refuses the run
+    support: cribl                  # "cribl" (published by Cribl) or "community"
+```
+
+GitHub-hosted sources download under the same short-lived OpenBao-minted read
+token as the cc-* API calls (the broker App must have the `criblpacks` org
+installed once a source points there); other entries may use a direct download
+URL. Packs are stored at versioned keys, `cribl-packs/dispensary/<pack-id>/<version>.crbl`,
+and their manifest entries add `source` and `support` on top of the usual
+`version`/`key`/`sha256`.
+
 ## CI checks
 
 Pull requests into `develop` run shared Ansible lint and contract checks plus
