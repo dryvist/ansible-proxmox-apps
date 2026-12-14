@@ -57,13 +57,50 @@
 - name: Install PGDG extension packages required by managed databases
   ansible.builtin.apt:
     name: >-
-      postgresql-{{ postgres_cluster_version }}-{{ postgres_extension_packages[item] }}
+      postgresql-{{ postgres_cluster_version }}-{{ postgres_extension_packages[item] }}{{
+      ('=' ~ postgres_extension_package_versions[item]) if item in postgres_extension_package_versions else '' }}
     state: present
   loop: >-
     {{ postgres_managed_databases | map(attribute='extensions', default=[])
        | flatten | unique | select('in', postgres_extension_packages) | list }}
   # Contrib extensions map to an empty suffix — nothing to apt-install.
   when: postgres_extension_packages[item] | length > 0
+
+- name: Assert each release .deb matches the cluster's major version
+  ansible.builtin.assert:
+    that: postgres_extension_debs[item].pg_major | string == postgres_cluster_version | string
+    fail_msg: "{{ item }} .deb is built for PostgreSQL {{ postgres_extension_debs[item].pg_major }}"
+  loop: "{{ postgres_release_deb_extensions }}"
+
+# Staged on the controller like the PGDG key: the guest has no internet egress.
+- name: Stage release .deb extension packages on the controller
+  ansible.builtin.get_url:
+    url: "{{ postgres_extension_debs[item].url }}"
+    dest: "/tmp/{{ postgres_extension_debs[item].url | basename }}"
+    checksum: "sha256:{{ postgres_extension_debs[item].sha256 }}"
+    mode: "0644"
+    timeout: 60
+  loop: "{{ postgres_release_deb_extensions }}"
+  delegate_to: localhost
+  connection: local
+  become: false
+  vars:
+    ansible_become: false
+  run_once: true
+  check_mode: false
+
+- name: Copy release .deb extension packages to the guest
+  ansible.builtin.copy:
+    src: "/tmp/{{ postgres_extension_debs[item].url | basename }}"
+    dest: "/var/cache/apt/archives/{{ postgres_extension_debs[item].url | basename }}"
+    mode: "0644"
+  loop: "{{ postgres_release_deb_extensions }}"
+
+- name: Install release .deb extension packages
+  ansible.builtin.apt:
+    deb: "/var/cache/apt/archives/{{ postgres_extension_debs[item].url | basename }}"
+    state: present
+  loop: "{{ postgres_release_deb_extensions }}"
 
 - name: Check whether the PostgreSQL cluster config exists
   ansible.builtin.stat:

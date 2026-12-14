@@ -19,6 +19,16 @@
     not (ansible_check_mode and
     (postgres_package_install | default({}) is changed))
 
+# A shared_preload_libraries change restarts every database on the cluster, so
+# it runs only when the converge sets postgres_allow_restart inside a window.
+- name: Restart postgresql for preload libraries
+  ansible.builtin.systemd:
+    name: "postgresql@{{ postgres_cluster_version }}-{{ postgres_cluster_name }}"
+    state: restarted
+  when:
+    - postgres_allow_restart | bool
+    - not ansible_check_mode
+
 # Needed after a unit FILE is added or removed on disk, which systemd does not
 # notice on its own. Unrelated to the postgresql service handlers above.
 - name: Reload systemd daemon
