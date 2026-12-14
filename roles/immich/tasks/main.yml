@@ -175,3 +175,23 @@
         not (immich_compose.skipped | default(false)) and
         (immich_compose.actions | default([]) | length == 0)
       )
+
+- name: Verify Valkey reports healthy
+  community.docker.docker_container_info:
+    name: immich_valkey
+  register: immich_valkey_info
+  retries: 20
+  delay: 10
+  until: >-
+    (immich_valkey_info.container.State.Health.Status | default('')) == 'healthy'
+  changed_when: false
+  check_mode: false
+  when:
+    - immich_manage_services | bool
+    - immich_component == 'valkey'
+    - >-
+      not ansible_check_mode or
+      (
+        not (immich_compose.skipped | default(false)) and
+        (immich_compose.actions | default([]) | length == 0)
+      )
