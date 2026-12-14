@@ -18,6 +18,10 @@
 # produced two primaries.
 postgres_primary_host: "{{ postgres_apps_primary_host }}"
 
+# Immich accepts pgvector >=0.5 <1, and PGDG also ships 1.x.
+postgres_extension_package_versions:
+  vector: "0.8*"
+
 # Databases on this shared cluster. Each password comes from OpenBao
 # (secret/apps/<app>) and is mandatory; each client_cidr is the app LXC's
 # subnet sourced from the runtime secret store (NETWORK_CIDR_APPS) — the only
@@ -52,6 +56,15 @@ postgres_managed_databases:
          | default(undef(), true)
          | mandatory('ZAMMAD_DB_PASSWORD missing: OpenBao fetch did not supply it') }}
     client_cidr: "{{ lookup('env', 'NETWORK_CIDR_APPS') | default('', true) }}"
+  # Immich: vchord preloads (see postgres_extension_debs); earthdistance needs cube.
+  - name: immich
+    user: immich
+    password: >-
+      {{ bao_apps_secrets.immich_db_password
+         | default(undef(), true)
+         | mandatory('IMMICH_DB_PASSWORD missing: OpenBao fetch did not supply it') }}
+    client_cidr: "{{ lookup('env', 'NETWORK_CIDR_APPS') | default('', true) }}"
+    extensions: [vector, vchord, cube, earthdistance]
   - name: n8n
     user: n8n
     password: >-
