@@ -110,6 +110,53 @@ def test_youtrack_existing_token_leaf_requires_remint_only_when_empty():
     assert requirement["no_log"] is True
 
 
+def test_youtrack_clerk_account_has_explicit_identity_and_storage_defaults():
+    defaults = _yaml("roles/youtrack/defaults/main.yml")
+    assert defaults["youtrack_agent_clerk_roles"] == []
+    assert defaults["youtrack_agent_clerk_token_remint"] is False
+    assert defaults["youtrack_validate_certs"] is True
+
+    clerk = defaults["youtrack_agent_accounts"][1]
+    assert _render(clerk["login"], {"youtrack_agent_write_login": "svc-ai"}) == "svc-ai-youtrack-clerk"
+    assert clerk["full_name"] == "YouTrack clerk"
+    assert clerk["roles"] == "{{ youtrack_agent_clerk_roles }}"
+    assert clerk["ensure_user"] is True
+    assert clerk["token_name"] == "youtrack-clerk"
+    assert clerk["token_remint"] == "{{ youtrack_agent_clerk_token_remint }}"
+    assert clerk["openbao_mount"] == "agent-tier"
+    assert clerk["openbao_path"] == "youtrack-clerk"
+    assert clerk["openbao_field"] == "YOUTRACK_AGENT_CLERK_TOKEN"
+
+
+def test_youtrack_users_are_validated_and_created_before_token_minting():
+    tasks = _yaml("roles/youtrack/tasks/publish_agent_token.yml")
+    account_roles = _task(tasks, "Require Hub roles for each YouTrack account marked for creation")
+    role_condition = "{{ " + account_roles["ansible.builtin.assert"]["that"][0] + " }}"
+    assert not _render(role_condition, {"youtrack_agent_account": {"roles": []}})
+    assert _render(role_condition, {"youtrack_agent_account": {"roles": [{}]}})
+    assert "youtrack_agent_clerk_roles" in account_roles["ansible.builtin.assert"]["fail_msg"]
+    assert account_roles.get("no_log") is not True
+
+    ensure_users = _task(tasks, "Ensure Hub users for YouTrack agent accounts marked for creation")
+    assert ensure_users["ansible.builtin.include_role"]["name"] == "jpe_ansible.youtrack.service_users"
+    assert ensure_users["vars"]["youtrack_url"] == "{{ youtrack_hub_base_url }}"
+    assert ensure_users["vars"]["youtrack_api_key"] == "{{ youtrack_hub_admin_token }}"
+    assert ensure_users["vars"]["service_users_declared"] == [
+        {
+            "login": "{{ youtrack_agent_account.login }}",
+            "full_name": "{{ youtrack_agent_account.full_name }}",
+            "roles": "{{ youtrack_agent_account.roles }}",
+        }
+    ]
+    assert ensure_users["when"] == "youtrack_agent_account.ensure_user | default(false) | bool"
+    assert ensure_users["no_log"] is True
+    assert ensure_users["ansible.builtin.include_role"]["apply"]["no_log"] is True
+
+    names = [task["name"] for task in tasks]
+    assert names.index(account_roles["name"]) < names.index(ensure_users["name"])
+    assert names.index(ensure_users["name"]) < names.index("Publish each YouTrack agent account token")
+
+
 def test_youtrack_publisher_writes_only_the_tier_leaf_and_hides_tokens():
     defaults = _yaml("roles/youtrack/defaults/main.yml")
     assert defaults["youtrack_agent_write_openbao_mount"] == "agent-tier"

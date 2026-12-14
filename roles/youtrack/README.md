@@ -32,11 +32,19 @@ ansible-playbook -i inventory/hosts.yml playbooks/site.yml --tags youtrack
   state. The desired scope is `openid profile email`; it does not include
   `groups`.
 - Adds the configured Authelia identity link to existing Hub users when absent.
-- When `youtrack_agent_token_publish_openbao` is enabled, ensures the named
-  permanent token exists for the existing service user and publishes a newly
-  minted value to its agent-tier leaf. KV siblings are preserved. If the token already
-  exists but its tier field is empty, the task fails and names the re-mint
-  switch needed to recover.
+- When `youtrack_agent_token_publish_openbao` is enabled, ensures each account
+  in `youtrack_agent_accounts` has its named permanent token and publishes newly
+  minted values to the declared OpenBao leaf. KV siblings are preserved. If a
+  token already exists but its field is empty, the task fails and names the
+  account's `token_remint` switch.
+- The clerk account is created through
+  `jpe_ansible.youtrack.service_users` before token minting. Its Hub roles come
+  from `youtrack_agent_clerk_roles`, which must be configured before enabling
+  account publication; this role does not guess role names or remove roles.
+- The clerk's explicit OpenBao defaults (`agent-tier/youtrack-clerk`, field
+  `YOUTRACK_AGENT_CLERK_TOKEN`) must match the secrets repository's internal
+  zone declaration for service `youtrack`, instance `youtrack-clerk`, access
+  `rw`. This repository has no helper that resolves that descriptor.
 
 The Hub owner account and the OAuth module's client secret are created and
 maintained outside this role. The module must already exist; the role does not
@@ -60,13 +68,16 @@ create it or manage its client secret.
 | `youtrack_agent_write_openbao_mount` | `agent-tier` | KV mount for the agent token |
 | `youtrack_agent_write_openbao_path` | `youtrack-write` | Agent-token KV leaf path |
 | `youtrack_agent_write_openbao_field` | `YOUTRACK_AGENT_WRITE_TOKEN` | Agent-token KV field |
+| `youtrack_agent_accounts` | Existing write account plus clerk | Accounts whose named tokens are ensured and published |
+| `youtrack_agent_clerk_roles` | `[]` | Hub roles assigned to the clerk; must be nonempty when its account is ensured |
+| `youtrack_agent_clerk_token_remint` | `false` | Deletes and re-creates the clerk's named token when explicitly enabled |
 | `youtrack_openbao_addr` | `BAO_ADDR` controller environment variable | OpenBao API address for publication |
 | `youtrack_openbao_token` | `BAO_TOKEN` controller environment variable | Converge identity token for publication |
 
 With the repository inventory, the publication task runs under `--tags youtrack`
 without an extra flag. To recover a token that exists in Hub while its
-agent-tier field is empty, run once with
-`-e youtrack_agent_write_token_remint=true`.
+OpenBao field is empty, enable `token_remint` for that account (`youtrack_agent_write_token_remint`
+for the existing account or `youtrack_agent_clerk_token_remint` for the clerk).
 
 An empty `DEFAULT_USERNAME` skips the default identity link. Supply an explicit
 `youtrack_hub_identity_links` list to manage other Hub users.
