@@ -123,6 +123,6 @@ def test_immich_database_is_declared_on_the_shared_cluster():
     group_vars = _load("inventory/group_vars/postgres_group.yml")
     (immich,) = [d for d in group_vars["postgres_managed_databases"] if d["name"] == "immich"]
     assert immich["user"] == "immich"
-    assert immich["extensions"] == ["vector", "vchord", "cube", "earthdistance"]
+    assert immich["extensions"] == ["vector", "cube", "earthdistance"]
     assert "bao_apps_secrets.immich_db_password" in immich["password"]
     assert "mandatory(" in immich["password"]

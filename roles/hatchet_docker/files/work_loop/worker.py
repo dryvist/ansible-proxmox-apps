@@ -1,6 +1,6 @@
 """Hatchet worker for the Vikunja-to-OpenHands work loop.
 
-Three workflows: intake, dispatch and audit. A workflow gathers data, asks
+Four workflows: intake, dispatch, audit and dev-job. A workflow gathers data, asks
 Pepper, the homelab work authority, one small judgment at a time, and applies
 each answer through a fixed Vikunja clerk request. Pepper and the clerk are
 agents on the LLM router.
@@ -8,19 +8,19 @@ agents on the LLM router.
 
 import json
 import os
-import re
-import urllib.request
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from hatchet_sdk import ConcurrencyExpression, ConcurrencyLimitStrategy, Context, EmptyModel, Hatchet
 
-from github_audit import count_outcomes
+from dev_job import DevJobs, label_names
+from github_audit import PR_URL, count_outcomes
+from hindsight import recall, retain
+from router_io import answer_json, ask, caller, emit
 
 CLERK = "agent-vikunja-clerk"
 HERE = Path(__file__).resolve().parent
-PR_URL = re.compile(r"https://github\.com/([^/\s]+)/([^/\s]+)/pull/(\d+)")
 SETTINGS = {
     "openhands_project": os.environ.get("WORK_LOOP_OPENHANDS_PROJECT", ""),
     "repo_allowlist": os.environ.get("WORK_LOOP_REPO_ALLOWLIST", ""),
@@ -36,41 +36,6 @@ _requests: dict[str, int] = defaultdict(int)
 _journal: dict[str, list[dict]] = defaultdict(list)
 
 
-def caller(request_id: str) -> str:
-    return f"[caller: hatchet-work-loop; request: {request_id}]\n"
-
-
-def emit(ctx: Context, event: dict) -> None:
-    """Log one work-loop event to Hatchet and as one JSON line on stdout."""
-    line = json.dumps({"source": "hatchet-work-loop", **event}, default=str)
-    ctx.log(line[:2000])
-    print(line, flush=True)
-
-
-def ask(model: str, content: str) -> str:
-    """Send one user message to a router agent and return its reply text."""
-    body = json.dumps({"model": model, "messages": [{"role": "user", "content": content}]}).encode()
-    request = urllib.request.Request(
-        os.environ["LLM_ROUTER_BASE_URL"].rstrip("/") + "/chat/completions",
-        data=body,
-        headers={
-            "Authorization": "Bearer " + os.environ["WORK_LOOP_ROUTER_KEY"],
-            "Content-Type": "application/json",
-        },
-    )
-    timeout = int(os.environ.get("WORK_LOOP_AGENT_TIMEOUT_S", "900"))
-    with urllib.request.urlopen(request, timeout=timeout) as reply:
-        return json.load(reply)["choices"][0]["message"]["content"]
-
-
-def answer_json(reply: str) -> dict:
-    """Return the one JSON object an agent answered with, fenced or not."""
-    start, end = reply.find("{"), reply.rfind("}")
-    if start < 0 or end < start:
-        raise ValueError("the agent's answer holds no JSON object")
-    return json.loads(reply[start : end + 1])
-
-
 def decision_text(kind: str) -> str:
     text = (HERE / "decisions" / f"{kind}.md").read_text(encoding="utf-8")
     for key, value in SETTINGS.items():
@@ -78,59 +43,14 @@ def decision_text(kind: str) -> str:
     return text
 
 
-def memory_post(path: str, body: dict) -> dict:
-    """POST one JSON body to the Hindsight memory API and return its parsed reply."""
-    request = urllib.request.Request(
-        os.environ["WORK_LOOP_HINDSIGHT_URL"].rstrip("/") + "/v1/default/banks/" + path,
-        data=json.dumps(body).encode(),
-        headers={
-            "Authorization": "Bearer " + os.environ["WORK_LOOP_HINDSIGHT_KEY"],
-            "Content-Type": "application/json",
-        },
-    )
-    with urllib.request.urlopen(request, timeout=30) as reply:
-        return json.load(reply)
-
-
-def memory_banks(workflow: str) -> list[str]:
-    return [f"work-loop-{workflow}", os.environ.get("WORK_LOOP_HINDSIGHT_SHARED_BANK", "homelab-shared")]
-
-
-def recall(workflow: str, ctx: Context) -> dict:
-    """Read each memory bank before Pepper decides. Memory is advisory, so a failed call is logged and skipped."""
-    memory = {}
-    if not os.environ.get("WORK_LOOP_HINDSIGHT_URL"):
-        return memory
-    for bank in memory_banks(workflow):
-        try:
-            memory[bank] = memory_post(
-                f"{bank}/memories/recall", {"query": f"work-loop {workflow} recent decisions and outcomes"}
-            )
-        except Exception as error:  # a memory failure never blocks or changes a decision
-            emit(ctx, {"event": "memory_warning", "workflow": workflow, "run": f"{workflow}-{ctx.workflow_run_id}", "bank": bank, "operation": "recall", "error": type(error).__name__})
-    return memory
-
-
-def retain(workflow: str, ctx: Context, summary: dict) -> None:
-    """Write the run summary to each memory bank after the run's last request."""
-    if not os.environ.get("WORK_LOOP_HINDSIGHT_URL"):
-        return
-    body = {"items": [{"content": json.dumps(summary)}]}
-    for bank in memory_banks(workflow):
-        try:
-            memory_post(f"{bank}/memories", body)
-        except Exception as error:  # a memory failure never blocks or changes a decision
-            emit(ctx, {"event": "memory_warning", "workflow": workflow, "run": f"{workflow}-{ctx.workflow_run_id}", "bank": bank, "operation": "retain", "error": type(error).__name__})
-
-
 def _next_number(run: str) -> int:
     _requests[run] += 1
     return _requests[run]
 
 
-def judge(kind: str, data: dict, ctx: Context, run: str) -> dict:
+def judge(kind: str, data: dict, ctx: Context, run: str, tier: str = "fast") -> dict:
     """Ask Pepper one small judgment and return its result object."""
-    payload = {"decision": kind, "tier": "fast", "instruction": decision_text(kind), "data": data}
+    payload = {"decision": kind, "tier": tier, "instruction": decision_text(kind), "data": data}
     request_id = f"{run}-{kind}-{_next_number(run)}"
     envelope = answer_json(ask(os.environ["WORK_LOOP_PEPPER_MODEL"], caller(request_id) + json.dumps(payload)))
     _journal[run].append({"judgment": kind, "envelope": envelope})
@@ -171,6 +91,20 @@ def clerk(request: str, ctx: Context, run: str) -> dict:
     return reply
 
 
+dev_job_steps = DevJobs(clerk, judge, SETTINGS).steps
+
+
+def run_workflow(workflow: str, ctx: Context, event: dict, steps) -> dict:
+    """Recall memory, run the workflow's steps, then retain every judgment and clerk request."""
+    run = f"{workflow}-{ctx.workflow_run_id}"
+    memory = recall(workflow, ctx)
+    try:
+        return steps(ctx, run, memory, event)
+    finally:
+        retain(workflow, ctx, {"run": run, "journal": _journal.pop(run, [])})
+        _requests.pop(run, None)
+
+
 def audit_record(ctx: Context, run: str) -> str:
     reply = clerk(
         f"Return the text of the latest comment starting 'work-loop audit:' on Vikunja task {SETTINGS['audit_task']}. "
@@ -205,20 +139,9 @@ def is_running(task: dict) -> bool:
     return bool(dispatched) and (not result or result < dispatched)
 
 
-def run_workflow(workflow: str, ctx: Context, event: dict, steps) -> dict:
-    """Recall memory, run the workflow's steps, then retain every judgment and clerk request."""
-    run = f"{workflow}-{ctx.workflow_run_id}"
-    memory = recall(workflow, ctx)
-    try:
-        return steps(ctx, run, memory, event)
-    finally:
-        retain(workflow, ctx, {"run": run, "journal": _journal.pop(run, [])})
-        _requests.pop(run, None)
-
-
 def intake_tasks(event: dict, ctx: Context, run: str) -> list[dict]:
     task_id = (event.get("task") or {}).get("id") or event.get("id")
-    fields = "Return each as an item with exactly these fields: id, title, description, project_id, latest_comment."
+    fields = "Return each as an item with exactly these fields: id, title, description, labels, project_id, latest_comment."
     if task_id:
         request = f"Return Vikunja task {task_id}. {fields}"
     else:
@@ -233,7 +156,11 @@ def intake_steps(ctx: Context, run: str, memory: dict, event: dict) -> dict:
     if not gate.get("start"):
         emit(ctx, {"event": "halt", "workflow": "intake", "run": run, "step": "intake", "reason": "intake closed"})
         return {"intake": "closed"}
-    tasks = [task for task in intake_tasks(event, ctx, run) if not (task.get("latest_comment") or "").startswith("intake:")]
+    tasks = [
+        task
+        for task in intake_tasks(event, ctx, run)
+        if not (task.get("latest_comment") or "").startswith("intake:") and "dev-job" not in label_names(task)
+    ]
     candidates: dict = {}
     for task in tasks:
         project = task.get("project_id")
@@ -371,8 +298,13 @@ def audit(input: EmptyModel, ctx: Context) -> dict:
     return run_workflow("audit", ctx, input.model_dump(), audit_steps)
 
 
+@workflow_task("dev-job", ["9-59/10 * * * *"], [])
+def dev_job_run(input: EmptyModel, ctx: Context) -> dict:
+    return run_workflow("dev-job", ctx, input.model_dump(), dev_job_steps)
+
+
 def main() -> None:
-    worker = hatchet.worker("work-loop-worker", workflows=[intake, dispatch, audit], slots=3)
+    worker = hatchet.worker("work-loop-worker", workflows=[intake, dispatch, audit, dev_job_run], slots=3)
     worker.start()
 
 
