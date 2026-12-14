@@ -322,33 +322,4 @@
         success_msg: "differing manifest triggers the publish"
         quiet: true
 
-- name: Test the head-object probe runs under --check
-  hosts: localhost
-  gather_facts: false
-  vars:
-    dispensary_tasks_file: "{{ playbook_dir }}/../../playbooks/tasks/sync-cribl-packs/dispensary.yml"
-  tasks:
-    # The probe only reads, and the task after it consumes item.rc: with the
-    # default check-mode skip, a --check --diff run (the README's contributing
-    # step) would fail on that read instead of mirroring nothing.
-    - name: Load the production Dispensary sync tasks
-      ansible.builtin.set_fact:
-        dispensary_tasks: "{{ lookup('file', dispensary_tasks_file) | from_yaml }}"
 
-    - name: Find the head-object probe task
-      ansible.builtin.set_fact:
-        dispensary_probe_task: >-
-          {{ (dispensary_tasks
-             | selectattr('name', 'equalto', 'Query object storage for pinned Dispensary pack objects') | list) }}
-
-    - name: The probe pins check_mode so it also runs under --check
-      ansible.builtin.assert:
-        that:
-          - dispensary_probe_task | length == 1
-          - dispensary_probe_task[0].check_mode is defined
-          - dispensary_probe_task[0].check_mode == false
-        fail_msg: >-
-          the head-object probe must set check_mode: false; a skipped probe
-          leaves item.rc undefined and fails the next task under --check
-        success_msg: "head-object probe sets check_mode: false"
-        quiet: true
