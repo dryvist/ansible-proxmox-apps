@@ -11,7 +11,9 @@ backed up on its own:
 | `valkey` | `immich_valkey_group` (`immich-valkey`) | Valkey for the job queue, with no persistence |
 
 The database lives on the shared Postgres cluster (`postgres_group`), which
-installs VectorChord and backs it up. Immich's own database dump stays off.
+installs the vector extension and backs it up. `immich_db_vector_extension`
+names that extension for Immich (`vectorchord` by default, or `pgvector`).
+Immich's own database dump stays off.
 
 ## Installation
 
