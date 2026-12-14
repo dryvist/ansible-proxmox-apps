@@ -54,6 +54,46 @@
         - postgres_standby_max_streaming_delay | string | length > 0
       notify: Reload postgresql
 
+    # Keep every library already loaded and add the ones that managed database
+    # extensions need. The change waits for a restart that only runs when
+    # postgres_allow_restart is true.
+    - name: Read the running preload libraries
+      community.postgresql.postgresql_query:
+        query: SHOW shared_preload_libraries
+      register: postgres_running_preload
+      changed_when: false
+      check_mode: false
+      when:
+        - >-
+          postgres_managed_databases
+          | map(attribute='extensions', default=[])
+          | sum(start=[])
+          | select('in', postgres_extension_debs)
+          | list
+          | length > 0
+
+    - name: Preload the libraries that managed database extensions need
+      community.postgresql.postgresql_alter_system:
+        param: shared_preload_libraries
+        value: >-
+          {{ [((postgres_running_preload.query_result | default([{}]))[0]
+                .shared_preload_libraries | default('')).split(',')
+               | map('trim') | select | list,
+              postgres_extension_debs | dict2items
+               | selectattr('key', 'in', postgres_managed_databases
+                            | map(attribute='extensions', default=[]) | sum(start=[]))
+               | map(attribute='value.preload') | list]
+             | flatten | unique | join(',') }}
+      when:
+        - >-
+          postgres_managed_databases
+          | map(attribute='extensions', default=[])
+          | sum(start=[])
+          | select('in', postgres_extension_debs)
+          | list
+          | length > 0
+      notify: Restart postgresql for preload libraries
+
 # Apply a pending restart NOW so the remote listener + scram are live before we
 # create roles and run the health check (handlers otherwise flush at play end).
 - name: Apply pending PostgreSQL restart/reload
