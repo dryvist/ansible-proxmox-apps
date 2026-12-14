@@ -196,3 +196,38 @@
         youtrack_agent_write_openbao_path: "{{ youtrack_clerk_openbao_path }}"
         youtrack_agent_write_openbao_field: "{{ youtrack_clerk_openbao_field }}"
       no_log: true
+
+- name: Install the YouTrack closure-log app
+  when: youtrack_closure_log_enabled | bool
+  no_log: true
+  block:
+    - name: Check npm is available on the controller
+      ansible.builtin.command:
+        cmd: npm --version
+      delegate_to: localhost
+      register: youtrack_closure_log_npm_version
+      changed_when: false
+      failed_when: false
+      check_mode: false
+
+    - name: Require npm on the controller
+      ansible.builtin.assert:
+        that:
+          - youtrack_closure_log_npm_version.rc == 0
+        fail_msg: npm is required to install the YouTrack closure-log app.
+        quiet: true
+
+    - name: Include the YouTrack closure-log app role
+      ansible.builtin.include_role:
+        name: jpe_ansible.youtrack.apps
+        apply:
+          no_log: true
+      vars:
+        youtrack_apps_url: "{{ youtrack_hub_base_url }}"
+        youtrack_apps_token: "{{ youtrack_hub_admin_token }}"
+        youtrack_apps_closure_log_channel: >-
+          {{ bao_apps_secrets.SLACK_YOUTRACK_HOME_CHANNEL
+             | mandatory('SLACK_YOUTRACK_HOME_CHANNEL is required for the YouTrack closure-log app') }}
+        youtrack_apps_closure_log_slack_token: >-
+          {{ bao_apps_secrets.YOUTRACK_MAIN_RW_BOT_TOKEN
+             | mandatory('YOUTRACK_MAIN_RW_BOT_TOKEN is required for the YouTrack closure-log app') }}

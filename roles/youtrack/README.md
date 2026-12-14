@@ -41,6 +41,9 @@ ansible-playbook -i inventory/hosts.yml playbooks/site.yml --tags youtrack
   `youtrack_clerk_hub_roles` inventory list to create the separate YouTrack
   clerk service user and publish its token. Each Hub role entry has a `role`
   and may include `project`.
+- Set `youtrack_closure_log_enabled: true` to install the optional YouTrack
+  closure-log app. Its Slack channel and bot token are read from the apps-domain
+  OpenBao data supplied to the YouTrack play.
 
 The Hub owner account and the OAuth module's client secret are created and
 maintained outside this role. The module must already exist; the role does not
