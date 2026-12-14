@@ -16,9 +16,19 @@
 # hand-listed: a new pack repo is picked up on the next run with no edit here.
 # Additional pack-owning orgs can be appended through CRIBL_PACKS_EXTRA_GITHUB_ORGS.
 #
+# Pinned Dispensary packs: `cribl_packs_dispensary` (default []) carries
+# hand-picked packs from the public Cribl Packs Dispensary alongside the
+# derived cc-* list. Each entry pins the pack id, download URL, version,
+# SHA-256 and support level ("cribl" for packs published by Cribl,
+# "community" otherwise). The list is validated before anything is minted or
+# synced, so a malformed entry fails the run instead of breaking discovery.
+#
 # GitHub read: use a short-lived OpenBao GitHub read token per org on every REST
 # API request. Workstation runs may use GITHUB_TOKEN instead. Org listings stop
 # after a short page (up to five pages); latest releases use the REST API.
+# The mint covers the pack-owning orgs plus every org a pinned Dispensary
+# release asset points at (criblpacks), so the OpenBao GitHub broker App must
+# have that org installed once a Dispensary entry is listed.
 #
 # Idempotent: skips the download+upload when object storage's `version` tag
 # already matches the resolved latest release tag.
@@ -52,6 +62,23 @@
       {{ (['dryvist', 'jpe-cribl'] +
           (cribl_packs_extra_orgs_raw | split(',') | map('trim')
            | reject('equalto', '') | list)) | unique | list }}
+    # Pinned packs from the public Cribl Packs Dispensary. Each entry:
+    #   id:      pack id (manifest key; object-store directory under dispensary/)
+    #   source:  download URL — a github.com/criblpacks release asset, or a
+    #            direct download URL for packs published outside GitHub releases
+    #   version: pinned release tag (must equal the GitHub download tag)
+    #   sha256:  pinned SHA-256 (64 lowercase hex digits)
+    #   support: "cribl" (published by Cribl) or "community"
+    cribl_packs_dispensary: []
+    # Short-lived GitHub read tokens are minted per org: the pack-owning orgs
+    # plus every org hosting a pinned Dispensary release asset.
+    cribl_packs_mint_orgs: >-
+      {{ (cribl_packs_github_orgs
+          + (cribl_packs_dispensary
+             | selectattr('source', 'match', '^https://github[.]com/')
+             | map(attribute='source')
+             | map('regex_replace', '^https://github[.]com/([^/]+)/.*$', '\1')
+             | unique | list)) | unique | list }}
     cribl_packs_github_mint_mount: github
     cribl_packs_sync_tmpdir: /tmp/cribl-packs-sync
     cribl_packs_object_storage_prefix: cribl-packs
@@ -64,5 +91,11 @@
     addon_mirror_discover_tasks: "{{ playbook_dir }}/tasks/sync-cribl-packs/discover-and-resolve.yml"
 
   tasks:
+    # Before any mint or sync: a malformed pinned entry must fail here, not
+    # break the cc-* discovery that runs first otherwise.
+    - name: Validate the pinned Dispensary pack list
+      ansible.builtin.include_tasks: tasks/sync-cribl-packs/validate-dispensary.yml
+      when: cribl_packs_dispensary | length > 0
+
     - name: Mirror the resolved artifacts into object storage
       ansible.builtin.include_tasks: tasks/addon-mirror/run.yml

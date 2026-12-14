@@ -151,10 +151,17 @@
   failed_when: false
   no_log: true
 
+# Every already-published entry this run does not rebuild carries forward
+# unchanged: the Dispensary entries published by a separate sync step that
+# runs after this one, and any cc-*/plugin entry this run's desired set no
+# longer resolves. Entries this run rebuilds replace their old values.
 - name: Build manifest (name → {version, key, sha256})
   ansible.builtin.set_fact:
     addon_mirror_manifest: >-
-      {{ addon_mirror_manifest | default({}) | combine({
+      {{ addon_mirror_manifest | default(
+           (addon_mirror_existing_manifest.stdout | default('{}', true) | from_json)
+           if addon_mirror_existing_manifest.rc == 0 else {})
+         | combine({
         item.name: {
           'version': item.desired_version,
           'key': addon_mirror_object_storage_prefix ~ '/' ~ item.name ~ '.' ~ addon_mirror_extension,
