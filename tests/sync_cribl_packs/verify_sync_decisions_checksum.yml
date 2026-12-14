@@ -1,0 +1,76 @@
+---
+- name: Test the pinned checksum refusal
+  hosts: localhost
+  gather_facts: false
+  vars:
+    cribl_packs_test_dir: /tmp/cribl-packs-checksum-test
+    cribl_packs_test_content: "cribl dispensary pinned pack content"
+    cribl_packs_test_good_sha: "{{ cribl_packs_test_content | hash('sha256') }}"
+    cribl_packs_test_bad_sha: "{{ (cribl_packs_test_content ~ 'x') | hash('sha256') }}"
+  tasks:
+    - name: Prepare the checksum test directory
+      ansible.builtin.file:
+        path: "{{ cribl_packs_test_dir }}"
+        state: directory
+        mode: "0700"
+
+    - name: Prepare the local test asset
+      ansible.builtin.copy:
+        content: "{{ cribl_packs_test_content }}"
+        dest: "{{ cribl_packs_test_dir }}/asset.crbl"
+        mode: "0644"
+
+    - name: A matching pinned checksum downloads
+      ansible.builtin.get_url:
+        url: "file://{{ cribl_packs_test_dir }}/asset.crbl"
+        dest: "{{ cribl_packs_test_dir }}/good.crbl"
+        checksum: "sha256:{{ cribl_packs_test_good_sha }}"
+        mode: "0600"
+
+    - name: The downloaded asset is in place
+      ansible.builtin.stat:
+        path: "{{ cribl_packs_test_dir }}/good.crbl"
+      register: good_stat
+
+    - name: A checksum-matching download lands its artifact
+      ansible.builtin.assert:
+        that:
+          - good_stat.stat.exists
+        fail_msg: "the matching download did not produce its destination file"
+        success_msg: "matching pin downloaded"
+        quiet: true
+
+    - name: A mismatching pinned checksum refuses
+      block:
+        - name: Download with a wrong (well-formed) pinned sha256
+          ansible.builtin.get_url:
+            url: "file://{{ cribl_packs_test_dir }}/asset.crbl"
+            dest: "{{ cribl_packs_test_dir }}/bad.crbl"
+            checksum: "sha256:{{ cribl_packs_test_bad_sha }}"
+            mode: "0600"
+      rescue:
+        - name: The refusal reports the checksum mismatch
+          ansible.builtin.assert:
+            that:
+              - ansible_failed_result.msg is search('did not match')
+            fail_msg: "unexpected refusal: {{ ansible_failed_result.msg | default('none') }}"
+            success_msg: "mismatching pin refused with a checksum error"
+            quiet: true
+
+    - name: A refused download leaves no artifact behind
+      ansible.builtin.stat:
+        path: "{{ cribl_packs_test_dir }}/bad.crbl"
+      register: bad_stat
+
+    - name: No artifact survives the refusal
+      ansible.builtin.assert:
+        that:
+          - not bad_stat.stat.exists
+        fail_msg: "a refused download left a destination file behind"
+        success_msg: "refused download left nothing behind"
+        quiet: true
+
+    - name: Remove the checksum test directory
+      ansible.builtin.file:
+        path: "{{ cribl_packs_test_dir }}"
+        state: absent
