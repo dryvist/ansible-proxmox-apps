@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.142.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.141.0...v5.142.0) (2026-12-14)
+
+
+### Features
+
+* **homeassistant:** deploy the collection's companion services behind opt-in flags ([#4552](https://github.com/dryvist/ansible-proxmox-apps/issues/4552)) ([137a3a7](https://github.com/dryvist/ansible-proxmox-apps/commit/137a3a7fc718b809ed2355777216b9692df64c04))
+
 ## [5.141.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.140.1...v5.141.0) (2026-12-14)
 
 
