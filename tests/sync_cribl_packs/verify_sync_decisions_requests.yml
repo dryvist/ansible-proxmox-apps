@@ -28,8 +28,12 @@
 
     - name: The check is not vacuous
       ansible.builtin.assert:
+        # The four Authorization-bearing tasks: the two cc-* API calls, the
+        # Dispensary header attach, and the Dispensary download (which also
+        # names Authorization in unredirected_headers so the minted token
+        # never follows the redirect to the asset host).
         that:
-          - header_tasks | default([]) | length == 3
+          - header_tasks | default([]) | length == 4
         quiet: true
 
     - name: No Authorization-bearing task shows its result
@@ -60,8 +64,11 @@
             'sha256:' in (dispensary_download_task[0]['ansible.builtin.get_url']['checksum'] | string)
           - >-
             'item.sha256' in (dispensary_download_task[0]['ansible.builtin.get_url']['checksum'] | string)
+          - >-
+            'Authorization' in (dispensary_download_task[0]['ansible.builtin.get_url']['unredirected_headers'] | string)
         fail_msg: >-
           The Dispensary download task must pin its get_url checksum to the
-          entry's sha256 (the refusal under test) and hide its result (the
+          entry's sha256 (the refusal under test), keep the minted token off
+          redirect hops (unredirected_headers) and hide its result (the
           headers carry a minted token).
         quiet: true

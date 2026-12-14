@@ -7,8 +7,10 @@
 #
 # Downloads are checksum-pinned: get_url compares the asset against the
 # entry's sha256 and refuses (fails the play) on any mismatch, before
-# anything is uploaded. An object whose versioned key already exists is left
-# untouched — it was pinned-verified when uploaded.
+# anything is uploaded. An existing versioned object is only skipped when its
+# stored sha256 metadata matches the pin; a missing or mismatching checksum
+# re-downloads and re-uploads the pinned asset. Uploads record the pin in the
+# object's sha256 user metadata so later runs can verify what they skip.
 #
 # Uploads and the manifest publish run under the same fail policy as the
 # cc-* sync (addon_mirror_fail_open): a failure leaves bucket + manifest.json
@@ -54,11 +56,25 @@
   loop_control:
     label: "{{ item.item.id }}"
 
-- name: Build the list of Dispensary packs not yet mirrored
+- name: Initialize the Dispensary sync list
+  ansible.builtin.set_fact:
+    cribl_packs_dispensary_to_sync: []
+
+# An existing object only counts as mirrored when its stored sha256 metadata
+# equals the pin: objects without that metadata (uploaded before the pin was
+# recorded) or with a mismatching checksum re-download and re-upload.
+- name: Build the list of Dispensary packs that need downloading
   ansible.builtin.set_fact:
     cribl_packs_dispensary_to_sync: >-
-      {{ cribl_packs_dispensary_object_query.results
-         | rejectattr('rc', 'equalto', 0) | map(attribute='item') | list }}
+      {{ cribl_packs_dispensary_to_sync + [item.item] }}
+  when: >-
+    item.rc != 0
+    or ((item.stdout | default('{}', true) | from_json).Metadata.sha256
+        | default('')) != item.item.sha256
+  loop: "{{ cribl_packs_dispensary_object_query.results }}"
+  loop_control:
+    label: "{{ item.item.id }} {{ item.item.version }}"
+  no_log: true
 
 - name: Ensure the Dispensary download directory exists
   ansible.builtin.file:
@@ -101,6 +117,9 @@
     mode: "0600"
     timeout: 120
     headers: "{{ item.download_headers if item.download_headers else omit }}"
+    # The bearer token must not follow the redirect from github.com to the
+    # asset host.
+    unredirected_headers: ["Authorization"]
   loop: "{{ cribl_packs_dispensary_downloads }}"
   loop_control:
     label: "{{ item.id }} {{ item.version }}"
@@ -120,6 +139,8 @@
           - >-
             {{ 's3://' ~ object_storage_bucket ~ '/' ~ addon_mirror_object_storage_prefix
                ~ '/dispensary/' ~ item.id ~ '/' ~ item.version ~ '.crbl' }}
+          - --metadata
+          - "sha256={{ item.sha256 }}"
       environment: "{{ s3_env }}"
       loop: "{{ cribl_packs_dispensary_downloads }}"
       loop_control:
@@ -198,6 +219,9 @@
         dest: "{{ addon_mirror_sync_tmpdir }}/dispensary-manifest.json"
         mode: "0600"
 
+    # The merge base read above is the published manifest; when the merge
+    # changed nothing, the upload would be a no-op rewrite. The task only
+    # runs on a real difference, so changed_when stays an honest "uploaded".
     - name: Publish manifest.json to object storage
       ansible.builtin.command:
         argv:
@@ -207,6 +231,9 @@
           - "{{ addon_mirror_sync_tmpdir }}/dispensary-manifest.json"
           - "s3://{{ object_storage_bucket }}/{{ addon_mirror_object_storage_prefix }}/manifest.json"
       environment: "{{ s3_env }}"
+      when: >-
+        cribl_packs_dispensary_manifest
+        != (cribl_packs_dispensary_manifest_read.stdout | from_json)
       changed_when: true
       no_log: true
 
@@ -270,6 +297,9 @@
   loop: "{{ cribl_packs_dispensary_downloads | default([]) }}"
   loop_control:
     label: "{{ item.id }} {{ item.version }}"
+  # The records carry the minted Authorization headers; keep the cleanup as
+  # quiet as the download and upload tasks.
+  no_log: true
 
 - name: Remove the Dispensary manifest from controller tmpdir
   ansible.builtin.file:
