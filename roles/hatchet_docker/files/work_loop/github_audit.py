@@ -1,11 +1,13 @@
 """GitHub API helpers for the Hatchet work-loop workflows."""
 
 import json
+import re
 import urllib.request
 
 from hatchet_sdk import Context
 
 GITHUB_API = "https://api.github.com/repos/"
+PR_URL = re.compile(r"https://github\.com/([^/\s]+)/([^/\s]+)/pull/(\d+)")
 
 
 def github_json(path: str) -> dict:

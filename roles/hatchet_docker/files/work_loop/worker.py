@@ -8,22 +8,19 @@ agents on the LLM router.
 
 import json
 import os
-import re
-import urllib.request
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from hatchet_sdk import ConcurrencyExpression, ConcurrencyLimitStrategy, Context, EmptyModel, Hatchet
 
-from github_audit import count_outcomes, pull_checks, pull_diff
+from dev_job import DevJobs, label_names
+from github_audit import PR_URL, count_outcomes
+from hindsight import recall, retain
+from router_io import answer_json, ask, caller, emit
 
 CLERK = "agent-vikunja-clerk"
 HERE = Path(__file__).resolve().parent
-PR_URL = re.compile(r"https://github\.com/([^/\s]+)/([^/\s]+)/pull/(\d+)")
-REPO_LINE = re.compile(r"repo:\s*([\w.-]+/[\w.-]+)")
-PROFILE_LINE = re.compile(r"profile:\s*([a-z0-9-]+)")
-PLAN_MARK = "dev-job plan:"
 SETTINGS = {
     "openhands_project": os.environ.get("WORK_LOOP_OPENHANDS_PROJECT", ""),
     "repo_allowlist": os.environ.get("WORK_LOOP_REPO_ALLOWLIST", ""),
@@ -39,91 +36,11 @@ _requests: dict[str, int] = defaultdict(int)
 _journal: dict[str, list[dict]] = defaultdict(list)
 
 
-def caller(request_id: str) -> str:
-    return f"[caller: hatchet-work-loop; request: {request_id}]\n"
-
-
-def emit(ctx: Context, event: dict) -> None:
-    """Log one work-loop event to Hatchet and as one JSON line on stdout."""
-    line = json.dumps({"source": "hatchet-work-loop", **event}, default=str)
-    ctx.log(line[:2000])
-    print(line, flush=True)
-
-
-def ask(model: str, content: str) -> str:
-    """Send one user message to a router agent and return its reply text."""
-    body = json.dumps({"model": model, "messages": [{"role": "user", "content": content}]}).encode()
-    request = urllib.request.Request(
-        os.environ["LLM_ROUTER_BASE_URL"].rstrip("/") + "/chat/completions",
-        data=body,
-        headers={
-            "Authorization": "Bearer " + os.environ["WORK_LOOP_ROUTER_KEY"],
-            "Content-Type": "application/json",
-        },
-    )
-    timeout = int(os.environ.get("WORK_LOOP_AGENT_TIMEOUT_S", "900"))
-    with urllib.request.urlopen(request, timeout=timeout) as reply:
-        return json.load(reply)["choices"][0]["message"]["content"]
-
-
-def answer_json(reply: str) -> dict:
-    """Return the one JSON object an agent answered with, fenced or not."""
-    start, end = reply.find("{"), reply.rfind("}")
-    if start < 0 or end < start:
-        raise ValueError("the agent's answer holds no JSON object")
-    return json.loads(reply[start : end + 1])
-
-
 def decision_text(kind: str) -> str:
     text = (HERE / "decisions" / f"{kind}.md").read_text(encoding="utf-8")
     for key, value in SETTINGS.items():
         text = text.replace("{" + key + "}", value)
     return text
-
-
-def memory_post(path: str, body: dict) -> dict:
-    """POST one JSON body to the Hindsight memory API and return its parsed reply."""
-    request = urllib.request.Request(
-        os.environ["WORK_LOOP_HINDSIGHT_URL"].rstrip("/") + "/v1/default/banks/" + path,
-        data=json.dumps(body).encode(),
-        headers={
-            "Authorization": "Bearer " + os.environ["WORK_LOOP_HINDSIGHT_KEY"],
-            "Content-Type": "application/json",
-        },
-    )
-    with urllib.request.urlopen(request, timeout=30) as reply:
-        return json.load(reply)
-
-
-def memory_banks(workflow: str) -> list[str]:
-    return [f"work-loop-{workflow}", os.environ.get("WORK_LOOP_HINDSIGHT_SHARED_BANK", "homelab-shared")]
-
-
-def recall(workflow: str, ctx: Context) -> dict:
-    """Read each memory bank before Pepper decides. Memory is advisory, so a failed call is logged and skipped."""
-    memory = {}
-    if not os.environ.get("WORK_LOOP_HINDSIGHT_URL"):
-        return memory
-    for bank in memory_banks(workflow):
-        try:
-            memory[bank] = memory_post(
-                f"{bank}/memories/recall", {"query": f"work-loop {workflow} recent decisions and outcomes"}
-            )
-        except Exception as error:  # a memory failure never blocks or changes a decision
-            emit(ctx, {"event": "memory_warning", "workflow": workflow, "run": f"{workflow}-{ctx.workflow_run_id}", "bank": bank, "operation": "recall", "error": type(error).__name__})
-    return memory
-
-
-def retain(workflow: str, ctx: Context, summary: dict) -> None:
-    """Write the run summary to each memory bank after the run's last request."""
-    if not os.environ.get("WORK_LOOP_HINDSIGHT_URL"):
-        return
-    body = {"items": [{"content": json.dumps(summary)}]}
-    for bank in memory_banks(workflow):
-        try:
-            memory_post(f"{bank}/memories", body)
-        except Exception as error:  # a memory failure never blocks or changes a decision
-            emit(ctx, {"event": "memory_warning", "workflow": workflow, "run": f"{workflow}-{ctx.workflow_run_id}", "bank": bank, "operation": "retain", "error": type(error).__name__})
 
 
 def _next_number(run: str) -> int:
@@ -174,6 +91,9 @@ def clerk(request: str, ctx: Context, run: str) -> dict:
     return reply
 
 
+dev_job_steps = DevJobs(clerk, judge, SETTINGS).steps
+
+
 def audit_record(ctx: Context, run: str) -> str:
     reply = clerk(
         f"Return the text of the latest comment starting 'work-loop audit:' on Vikunja task {SETTINGS['audit_task']}. "
@@ -206,11 +126,6 @@ def is_running(task: dict) -> bool:
     dispatched = task.get("dispatched_at") or ""
     result = task.get("result_at") or ""
     return bool(dispatched) and (not result or result < dispatched)
-
-
-def label_names(task: dict) -> set[str]:
-    """Label titles from a clerk item, whether it lists names or label objects."""
-    return {str(label.get("title", "")) if isinstance(label, dict) else str(label) for label in task.get("labels") or []}
 
 
 def run_workflow(workflow: str, ctx: Context, event: dict, steps) -> dict:
@@ -349,103 +264,6 @@ def audit_steps(ctx: Context, run: str, memory: dict, event: dict) -> dict:
     return {"limit": throughput.get("limit"), "intake": intake, "passed": passed, "reviewed": reviewed, "stale": stale}
 
 
-def dev_job_block(task_id: str, reason: str, ctx: Context, run: str) -> str:
-    clerk(
-        f"Update Vikunja task {task_id}: add the label dev-job:blocked, and comment 'dev-job: blocked, {reason}'.",
-        ctx,
-        run,
-    )
-    return "blocked"
-
-
-def dev_job_plan(job: dict, ctx: Context, run: str) -> str:
-    """Plan session: Pepper writes the plan into the task, which then queues for dispatch to OpenHands."""
-    task_id, description = str(job["id"]), job.get("description") or ""
-    repo = REPO_LINE.search(description)
-    allowed = [name.strip() for name in SETTINGS["repo_allowlist"].split(",") if name.strip()]
-    if not repo or repo.group(1) not in allowed:
-        return dev_job_block(task_id, "the repo line is missing or not on the allowlist", ctx, run)
-    profile = PROFILE_LINE.search(description)
-    profile_file = HERE / "profiles" / f"{profile.group(1)}.md" if profile else None
-    if profile_file is not None and not profile_file.is_file():
-        return dev_job_block(task_id, f"unknown profile {profile.group(1)}", ctx, run)
-    data = {
-        "id": task_id,
-        "title": job.get("title"),
-        "description": description,
-        "repo": repo.group(1),
-        "profile": profile_file.read_text(encoding="utf-8") if profile_file else "",
-    }
-    try:
-        plan = (judge("dev_plan", data, ctx, run, tier="standard").get("plan") or "").strip()
-    except RuntimeError as error:
-        return dev_job_block(task_id, f"the planner refused: {error}"[:200], ctx, run)
-    if not plan:
-        return dev_job_block(task_id, "the planner returned no plan", ctx, run)
-    clerk(
-        f"Update Vikunja task {task_id}: add the labels dev-job:planned and openhands-ready, and append this "
-        f"text to the end of its description:\n\n{PLAN_MARK}\n{plan[:4000]}",
-        ctx,
-        run,
-    )
-    return "planned"
-
-
-def dev_job_check(job: dict, ctx: Context, run: str) -> str:
-    """Test and validate sessions: wait for green checks on the OpenHands pull request, then ask Pepper for a verdict."""
-    task_id, result = str(job["id"]), job.get("result") or ""
-    if result.startswith("openhands:failed"):
-        return dev_job_block(task_id, "the implementation run failed", ctx, run)
-    pull = PR_URL.search(result)
-    if not pull:
-        return "implementing"
-    owner, repo, number = pull.groups()
-    checks = pull_checks(owner, repo, number)
-    if checks != "success":
-        return f"testing: {checks}"
-    data = {
-        "id": task_id,
-        "plan": (job.get("description") or "").split(PLAN_MARK, 1)[-1],
-        "pull_request": pull.group(0),
-        "checks": checks,
-        "diff": pull_diff(owner, repo, number)[:60000],
-    }
-    try:
-        verdict = judge("dev_validate", data, ctx, run, tier="standard")
-    except RuntimeError as error:
-        return dev_job_block(task_id, f"the validator refused: {error}"[:200], ctx, run)
-    passed = verdict.get("verdict") == "pass"
-    clerk(
-        f"Update Vikunja task {task_id}: add the label {'dev-job:validated' if passed else 'dev-job:blocked'}, "
-        f"and comment 'dev-job validate: {'pass' if passed else 'fail'} {pull.group(0)}: {verdict.get('reason', '')}'.",
-        ctx,
-        run,
-    )
-    return "validated" if passed else "blocked"
-
-
-def dev_job_steps(ctx: Context, run: str, memory: dict, event: dict) -> dict:
-    jobs = clerk(
-        "List open tasks labelled dev-job. Return each as an item with exactly these fields: id, title, description, "
-        "labels, result (the text of its latest comment starting 'openhands:done' or 'openhands:failed', or empty).",
-        ctx,
-        run,
-    ).get("items", [])
-    outcomes = {}
-    for job in jobs:
-        labels = label_names(job)
-        if labels & {"dev-job:validated", "dev-job:blocked"}:
-            continue
-        step = dev_job_check if "dev-job:planned" in labels else dev_job_plan
-        try:
-            outcomes[str(job["id"])] = step(job, ctx, run)
-        except Exception as error:  # one job's failure never stops the others
-            emit(ctx, {"event": "dev_job_error", "run": run, "task": str(job.get("id")), "error": type(error).__name__})
-            outcomes[str(job.get("id"))] = "error"
-    emit(ctx, {"event": "dev_job", "run": run, "outcomes": outcomes})
-    return {"jobs": outcomes}
-
-
 def single_flight(name: str) -> ConcurrencyExpression:
     # One run per workflow at a time; a trigger that finds one running is dropped.
     return ConcurrencyExpression(
@@ -481,12 +299,12 @@ def audit(input: EmptyModel, ctx: Context) -> dict:
 
 
 @workflow_task("dev-job", ["9-59/10 * * * *"], [])
-def dev_job(input: EmptyModel, ctx: Context) -> dict:
+def dev_job_run(input: EmptyModel, ctx: Context) -> dict:
     return run_workflow("dev-job", ctx, input.model_dump(), dev_job_steps)
 
 
 def main() -> None:
-    worker = hatchet.worker("work-loop-worker", workflows=[intake, dispatch, audit, dev_job], slots=3)
+    worker = hatchet.worker("work-loop-worker", workflows=[intake, dispatch, audit, dev_job_run], slots=3)
     worker.start()
 
 
