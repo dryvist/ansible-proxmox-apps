@@ -45,6 +45,9 @@ ansible-playbook -i inventory/hosts.yml playbooks/site.yml --tags youtrack
   `YOUTRACK_AGENT_CLERK_TOKEN`) must match the secrets repository's internal
   zone declaration for service `youtrack`, instance `youtrack-clerk`, access
   `rw`. This repository has no helper that resolves that descriptor.
+- Set `youtrack_closure_log_enabled: true` to install the optional YouTrack
+  closure-log app. Its Slack channel and bot token are read from the apps-domain
+  OpenBao data supplied to the YouTrack play.
 
 The Hub owner account and the OAuth module's client secret are created and
 maintained outside this role. The module must already exist; the role does not
@@ -76,8 +79,9 @@ create it or manage its client secret.
 
 With the repository inventory, the publication task runs under `--tags youtrack`
 without an extra flag. To recover a token that exists in Hub while its
-OpenBao field is empty, enable `token_remint` for that account (`youtrack_agent_write_token_remint`
-for the existing account or `youtrack_agent_clerk_token_remint` for the clerk).
+OpenBao field is empty, enable `token_remint` for that account
+(`youtrack_agent_write_token_remint` for the existing account or
+`youtrack_agent_clerk_token_remint` for the clerk).
 
 An empty `DEFAULT_USERNAME` skips the default identity link. Supply an explicit
 `youtrack_hub_identity_links` list to manage other Hub users.
