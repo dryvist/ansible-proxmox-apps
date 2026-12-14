@@ -35,13 +35,14 @@
     quiet: true
 
 # instance name -> topic. "all-" instances post to the all-alerts webhook with
-# the topic-prefix template, for every alert topic; route and informational
-# instances post to their topic's own webhook, with no all-alerts copy.
+# the topic-prefix template, for every alert topic that has no channel of its
+# own; route and informational instances post only to their topic's webhook.
 - name: Compute the ntfy-to-slack instances
+  vars:
+    _all_alert_topics: >-
+      {{ ntfy_docker_topics | difference(ntfy_docker_inform_topics) | difference(ntfy_docker_slack_routes) }}
   ansible.builtin.set_fact:
     ntfy_docker_slack_instances: >-
-      {{ dict((ntfy_docker_topics | difference(ntfy_docker_inform_topics))
-              | map('regex_replace', '^', 'all-')
-              | zip(ntfy_docker_topics | difference(ntfy_docker_inform_topics)))
+      {{ dict(_all_alert_topics | map('regex_replace', '^', 'all-') | zip(_all_alert_topics))
          | combine(dict(ntfy_docker_slack_routes | zip(ntfy_docker_slack_routes)))
          | combine(dict(ntfy_docker_inform_topics | zip(ntfy_docker_inform_topics))) }}
