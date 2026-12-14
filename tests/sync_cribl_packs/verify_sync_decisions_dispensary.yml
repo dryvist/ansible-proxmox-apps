@@ -1,0 +1,60 @@
+---
+- name: Test the empty Dispensary list mirrors nothing
+  hosts: localhost
+  gather_facts: false
+  vars:
+    cribl_packs_github_orgs: [dryvist, jpe-cribl]
+    cribl_packs_dispensary: []
+    # Replica of the playbook's cribl_packs_mint_orgs expression (the play
+    # below pins the playbook's copy to this logic by marker), so this play
+    # can evaluate it against the empty list.
+    cribl_packs_mint_orgs_expr: >-
+      {{ (cribl_packs_github_orgs
+          + (cribl_packs_dispensary
+             | selectattr('source', 'match', '^https://github[.]com/')
+             | map(attribute='source')
+             | map('regex_replace', '^https://github[.]com/([^/]+)/.*$', '\1')
+             | unique | list)) | unique | list }}
+  tasks:
+    - name: An empty list passes no gate and widens no mint orgs
+      ansible.builtin.assert:
+        that:
+          - (cribl_packs_dispensary | length > 0) == false
+          - cribl_packs_mint_orgs_expr == ['dryvist', 'jpe-cribl']
+        fail_msg: "an empty cribl_packs_dispensary must mirror nothing and mint nothing extra"
+        success_msg: "empty Dispensary list: no include runs, no extra mint orgs"
+        quiet: true
+
+    - name: Load the production playbook
+      ansible.builtin.set_fact:
+        cribl_packs_sync_plays: >-
+          {{ lookup('file', playbook_dir ~ '/../../playbooks/sync-cribl-packs.yml') | from_yaml }}
+
+    - name: The playbook defaults the Dispensary list to empty
+      ansible.builtin.assert:
+        that:
+          - cribl_packs_sync_plays[1].vars['cribl_packs_dispensary'] == []
+          - "'github[.]com/' in (cribl_packs_sync_plays[1].vars['cribl_packs_mint_orgs'] | string)"
+          - "'regex_replace' in (cribl_packs_sync_plays[1].vars['cribl_packs_mint_orgs'] | string)"
+          - "'unique' in (cribl_packs_sync_plays[1].vars['cribl_packs_mint_orgs'] | string)"
+        fail_msg: >-
+          sync-cribl-packs.yml must default cribl_packs_dispensary to [] and
+          widen cribl_packs_mint_orgs from the pinned Dispensary sources
+        success_msg: "playbook default [] and mint-orgs expression match"
+        quiet: true
+
+    - name: The validate include is gated on a non-empty list
+      vars:
+        sync_tasks: "{{ cribl_packs_sync_plays[1].tasks }}"
+      ansible.builtin.assert:
+        that:
+          - sync_tasks | length == 2
+          - sync_tasks[0]['ansible.builtin.include_tasks']
+            == 'tasks/sync-cribl-packs/validate-dispensary.yml'
+          - sync_tasks[0].when == 'cribl_packs_dispensary | length > 0'
+          - sync_tasks[1]['ansible.builtin.include_tasks'] == 'tasks/addon-mirror/run.yml'
+        fail_msg: >-
+          The validate include must run first, gated on
+          cribl_packs_dispensary | length > 0, with the cc-* mirror after it
+        success_msg: "validate gating is correct"
+        quiet: true
