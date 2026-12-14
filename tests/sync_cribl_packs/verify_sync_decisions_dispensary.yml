@@ -59,7 +59,7 @@
         success_msg: "validate gating is correct"
         quiet: true
 
-- name: Test the manifest carry-forward of Dispensary entries
+- name: Test the manifest carry-forward of published entries
   hosts: localhost
   gather_facts: false
   vars:
@@ -68,31 +68,96 @@
       stdout: >-
         {"cc-stream-pack": {"version": "v2.0.0", "key": "cribl-packs/cc-stream-pack.crbl",
         "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"},
+        "cc-edge-pack": {"version": "v1.0.0", "key": "cribl-packs/cc-edge-pack.crbl",
+        "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"},
         "cribl-okta-rest": {"version": "v1.2.3",
         "key": "cribl-packs/dispensary/cribl-okta-rest/v1.2.3.crbl",
         "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "source": "https://github.com/criblpacks/cribl-okta-rest/releases/download/v1.2.3/cribl-okta-rest-v1.2.3.crbl",
         "support": "cribl"}}
+    addon_mirror_object_storage_prefix: cribl-packs
+    addon_mirror_extension: crbl
+    # The cc-* entries this run resolves and rebuilds; cc-edge-pack's desired
+    # version is newer than the published one, so the run replaces it.
+    addon_mirror_desired:
+      - name: cc-edge-pack
+        desired_version: v2.0.0
+        # The sha256 the run computes for the rebuilt artifact. The replica
+        # passes it straight through — the checksum plumbing itself is not
+        # this play's subject.
+        sha256: dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
   tasks:
-    # Replica of sync-and-publish.yml's carry-forward base in "Build manifest"
-    # (the playbook's copy to this logic by marker): entries with a `support`
-    # field survive the shared publish so a failed Dispensary step cannot drop
-    # them from the published manifest.
-    - name: Carry forward only the entries carrying a support field
+    # Replica of sync-and-publish.yml's "Build manifest" accumulation (the
+    # play below pins the playbook's copy to this logic by marker): every
+    # published entry carries forward unchanged, and the entries this run
+    # rebuilds replace their old values through the combine.
+    - name: Rebuild the manifest the way the playbook does
       ansible.builtin.set_fact:
-        carried_manifest: >-
-          {{ ((addon_mirror_existing_manifest.stdout | from_json)
-              if addon_mirror_existing_manifest.rc == 0 else {})
-             | dict2items | selectattr('value.support', 'defined') | items2dict }}
+        published_manifest: >-
+          {{ published_manifest | default(
+               (addon_mirror_existing_manifest.stdout | default('{}', true) | from_json)
+               if addon_mirror_existing_manifest.rc == 0 else {})
+             | combine({
+            item.name: {
+              'version': item.desired_version,
+              'key': addon_mirror_object_storage_prefix ~ '/' ~ item.name ~ '.' ~ addon_mirror_extension,
+              'sha256': item.sha256,
+            }
+          }) }}
+      loop: "{{ addon_mirror_desired }}"
 
-    - name: The Dispensary entry survives and the cc-* entry does not
+    - name: Entries this run does not rebuild survive unchanged
+      vars:
+        existing_manifest: "{{ addon_mirror_existing_manifest.stdout | from_json }}"
       ansible.builtin.assert:
         that:
-          - carried_manifest.keys() | list == ['cribl-okta-rest']
-          - carried_manifest['cribl-okta-rest'].version == 'v1.2.3'
-          - carried_manifest['cribl-okta-rest'].support == 'cribl'
-        fail_msg: "carry-forward base is wrong: {{ carried_manifest | to_json }}"
-        success_msg: "support-bearing entries carry forward, cc-* entries do not"
+          - published_manifest['cc-stream-pack'] == existing_manifest['cc-stream-pack']
+          - published_manifest['cribl-okta-rest'] == existing_manifest['cribl-okta-rest']
+        fail_msg: >-
+          published entries this run does not rebuild must carry forward
+          unchanged, support field or not: {{ published_manifest | to_json }}
+        success_msg: "unrebuilt entries carry forward unchanged"
+        quiet: true
+
+    - name: A rebuilt entry replaces its old value
+      ansible.builtin.assert:
+        that:
+          - published_manifest['cc-edge-pack'].version == 'v2.0.0'
+          - published_manifest['cc-edge-pack'].key == 'cribl-packs/cc-edge-pack.crbl'
+          - >-
+            published_manifest['cc-edge-pack'].sha256
+            == 'dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd'
+        fail_msg: >-
+          the rebuilt entry must replace the published one:
+          {{ published_manifest['cc-edge-pack'] | default('absent') }}
+        success_msg: "the rebuilt entry replaces the published value"
+        quiet: true
+
+    - name: Load the production publish tasks
+      ansible.builtin.set_fact:
+        addon_mirror_publish_tasks: >-
+          {{ lookup('file', playbook_dir ~ '/../../playbooks/tasks/addon-mirror/sync-and-publish.yml')
+             | from_yaml }}
+
+    - name: The production carry-forward matches the replica
+      vars:
+        build_manifest_task: >-
+          {{ (addon_mirror_publish_tasks
+              | selectattr('name', 'equalto', 'Build manifest (name → {version, key, sha256})')
+              | first) }}
+        build_manifest_expr: >-
+          {{ build_manifest_task['ansible.builtin.set_fact']['addon_mirror_manifest'] }}
+      ansible.builtin.assert:
+        that:
+          - "'addon_mirror_existing_manifest.stdout' in build_manifest_expr"
+          - "'from_json' in build_manifest_expr"
+          - "'combine' in build_manifest_expr"
+          - "'value.support' not in build_manifest_expr"
+        fail_msg: >-
+          "Build manifest" must carry every published entry forward — no
+          support-field filter — and rebuild entries via combine:
+          {{ build_manifest_expr }}
+        success_msg: "the production carry-forward matches the replica"
         quiet: true
 
     - name: An unreadable published manifest carries nothing forward
@@ -104,9 +169,8 @@
     - name: The unreadable base yields an empty carry-forward
       ansible.builtin.assert:
         that: >-
-          (((addon_mirror_existing_manifest_unreadable.stdout | from_json)
-            if addon_mirror_existing_manifest_unreadable.rc == 0 else {})
-           | dict2items | selectattr('value.support', 'defined') | items2dict) == {}
+          ((addon_mirror_existing_manifest_unreadable.stdout | from_json)
+           if addon_mirror_existing_manifest_unreadable.rc == 0 else {}) == {}
         fail_msg: "an unreadable base must not carry entries forward"
         success_msg: "unreadable base carries nothing forward"
         quiet: true

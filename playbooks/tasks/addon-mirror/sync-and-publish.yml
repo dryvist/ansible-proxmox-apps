@@ -151,17 +151,16 @@
   failed_when: false
   no_log: true
 
-# Manifest entries carrying a `support` field are Dispensary entries published
-# by a separate sync step that runs after this one; carry them forward so this
-# publish never drops them while their replacements validate. Entries without
-# `support` (the managed cc-*/plugin set) are rebuilt from this run only.
+# Every already-published entry this run does not rebuild carries forward
+# unchanged: the Dispensary entries published by a separate sync step that
+# runs after this one, and any cc-*/plugin entry this run's desired set no
+# longer resolves. Entries this run rebuilds replace their old values.
 - name: Build manifest (name → {version, key, sha256})
   ansible.builtin.set_fact:
     addon_mirror_manifest: >-
       {{ addon_mirror_manifest | default(
-           ((addon_mirror_existing_manifest.stdout | default('{}', true) | from_json)
-            if addon_mirror_existing_manifest.rc == 0 else {})
-           | dict2items | selectattr('value.support', 'defined') | items2dict)
+           (addon_mirror_existing_manifest.stdout | default('{}', true) | from_json)
+           if addon_mirror_existing_manifest.rc == 0 else {})
          | combine({
         item.name: {
           'version': item.desired_version,
