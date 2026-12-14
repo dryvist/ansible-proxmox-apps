@@ -1,5 +1,13 @@
 # Changelog
 
+## [5.146.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.145.0...v5.146.0) (2026-12-14)
+
+
+### Features
+
+* **agent:** zcode run j-9aa3e5df83441ff7 ([01bea11](https://github.com/dryvist/ansible-proxmox-apps/commit/01bea11eec7430286b531b5cd9d1fc06d9b52e17))
+* **node-exporter:** scrape the Splunk virtual machines ([#4569](https://github.com/dryvist/ansible-proxmox-apps/issues/4569)) ([01bea11](https://github.com/dryvist/ansible-proxmox-apps/commit/01bea11eec7430286b531b5cd9d1fc06d9b52e17))
+
 ## [5.145.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.144.0...v5.145.0) (2026-12-14)
 
 
