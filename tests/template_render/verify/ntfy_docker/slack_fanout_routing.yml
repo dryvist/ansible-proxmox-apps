@@ -11,12 +11,12 @@
       keystone: https://hooks.example.test/all
       proxmox: https://hooks.example.test/proxmox
 
-- name: Assert one all-alerts instance per topic plus the per-topic route
+- name: Assert a routed topic posts only to its own channel
   ansible.builtin.assert:
     that:
       - >-
         ntfy_docker_slack_instances ==
-        {'all-keystone': 'keystone', 'all-proxmox': 'proxmox', 'proxmox': 'proxmox'}
+        {'all-keystone': 'keystone', 'proxmox': 'proxmox'}
     fail_msg: "unexpected instances: {{ ntfy_docker_slack_instances }}"
 
 # Asserts an informational topic yields only its own instance.
@@ -77,6 +77,6 @@
       - "ntfy_docker_slack_instances['status'] == 'status'"
       - "'all-status' not in ntfy_docker_slack_instances"
       - "ntfy_docker_slack_instances['critical'] == 'critical'"
-      - "'all-critical' in ntfy_docker_slack_instances"
+      - "'all-critical' not in ntfy_docker_slack_instances"
       - "ntfy_docker_slack_instances | select('match', '(all-)?hermes-') | list == []"
     fail_msg: "real routing is wrong: {{ ntfy_docker_slack_instances }}"
