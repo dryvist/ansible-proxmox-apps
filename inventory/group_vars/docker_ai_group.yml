@@ -38,8 +38,12 @@ hatchet_docker_server_encryption_jwt_public_keyset: >-
 hatchet_docker_db_host: >-
   {{ postgres_apps_primary_host }}.{{ hostvars['localhost']['tofu_data']['domain'] }}
 
-# Work-loop worker (roles/hatchet_docker/README.md); keys come from the apps OpenBao domain fact.
+# Work-loop worker (roles/hatchet_docker/README.md); each key is a field of the apps OpenBao domain fact,
+# read from the worker's int-zone paths.
 hatchet_docker_work_loop_enabled: true
-hatchet_docker_work_loop_secrets: "{{ bao_apps_secrets | default({}) }}"
+hatchet_docker_work_loop_secrets:
+  HATCHET_CLIENT_TOKEN: "{{ bao_apps_secrets.HATCHET_WORK_LOOP_RW_API_TOKEN | default('') }}"
+  work_loop_llm_router_key: "{{ bao_apps_secrets.LLM_ROUTER_HATCHET_WORK_LOOP_RO_API_KEY | default('') }}"
+  hindsight_api_key: "{{ bao_apps_secrets.HINDSIGHT_HATCHET_WORK_LOOP_RO_API_KEY | default('') }}"
 hatchet_docker_work_loop_audit_task: 11296
 hatchet_docker_work_loop_hindsight_url: "https://hindsight.{{ ingress_domain }}"
