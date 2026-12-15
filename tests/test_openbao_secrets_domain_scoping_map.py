@@ -26,6 +26,7 @@ from pathlib import Path
 import yaml
 from jinja2 import Template
 
+from app_agent_helpers import _render
 from secrets_collection_support import SECRETS_DOMAIN_CATALOG
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -76,14 +77,14 @@ def _hosts_pattern_groups(hosts_value: str) -> set[str]:
     return {group for group in re.split(r"[\s:]+", hosts_value) if group}
 
 
-def _render_prefetch_hosts(*, managed=False, media=False, deadman=False) -> str:
+def _render_prefetch_hosts(*, managed=False, media=False, deadman_groups=None) -> str:
     scope_facts = {}
     if managed:
         scope_facts["openbao_secrets_managed_group_in_scope"] = True
     if media:
         scope_facts["openbao_secrets_media_group_in_scope"] = True
-    if deadman:
-        scope_facts["openbao_secrets_deadman_group_in_scope"] = True
+    if deadman_groups:
+        scope_facts["openbao_secrets_deadman_groups_in_scope"] = sorted(deadman_groups)
     return Template(_prefetch_play()["hosts"]).render(
         hostvars={"localhost": scope_facts}
     ).strip()
@@ -118,9 +119,37 @@ def _tofu_tag_consumer_groups() -> set[str]:
     }
 
 
+def _deadman_detect_play() -> dict:
+    detect_plays = yaml.safe_load(SCOPE_DETECT_PLAYBOOK.read_text())
+    for play in detect_plays:
+        if play.get("name") == "Detect whether this run's --limit includes a deadman watchdog host":
+            return play
+    raise AssertionError("could not find the deadman watchdog scope detector play")
+
+
+def _render_detected_deadman_groups(group_hosts: dict[str, list[str]], active_hosts: set[str]) -> set[str]:
+    play = _deadman_detect_play()
+    expression = play["tasks"][0]["ansible.builtin.set_fact"][
+        "openbao_secrets_deadman_groups_in_scope"
+    ]
+    hostvars = {
+        host: {"group_names": [group for group, members in group_hosts.items() if host in members]}
+        for host in active_hosts
+    }
+    rendered = _render(
+        expression,
+        {
+            "openbao_secrets_deadman_scope_groups": play["vars"]["openbao_secrets_deadman_scope_groups"],
+            "hostvars": hostvars,
+            "ansible_play_hosts_all": sorted(active_hosts),
+        },
+    )
+    return set(rendered if isinstance(rendered, list) else yaml.safe_load(rendered))
+
+
 def test_prefetch_play_selects_the_capability_group():
     assert _hosts_pattern_groups(
-        _render_prefetch_hosts(managed=True, media=True, deadman=True)
+        _render_prefetch_hosts(managed=True, media=True, deadman_groups=DEADMAN_SCOPE_GROUPS)
     ) == {"managed_secrets_group"}
 
 
@@ -158,27 +187,56 @@ def test_media_only_limit_fetches_media_domain_and_publishes_it_to_localhost():
 
 
 def test_deadman_only_limit_uses_controller_fallback_too():
-    assert _hosts_pattern_groups(_render_prefetch_hosts(deadman=True)) == {
+    assert _hosts_pattern_groups(
+        _render_prefetch_hosts(deadman_groups={"traefik_group"})
+    ) == {
         "managed_secrets_group",
         "localhost",
     }
 
-    detect_plays = yaml.safe_load(SCOPE_DETECT_PLAYBOOK.read_text())
-    deadman_detect = next(
-        play
-        for play in detect_plays
-        if play.get("name") == "Detect whether this run's --limit includes a deadman watchdog host"
-    )
+    deadman_detect = _deadman_detect_play()
     assert deadman_detect["hosts"] == (
         "technitium_dns_group:traefik_group:haproxy_group:openbao_group:docker_vms"
     )
-    assert deadman_detect["tasks"][0]["ansible.builtin.set_fact"] == {
-        "openbao_secrets_deadman_group_in_scope": True
-    }
+    assert set(deadman_detect["vars"]["openbao_secrets_deadman_scope_groups"]) == DEADMAN_SCOPE_GROUPS
+    assert _render_detected_deadman_groups(
+        {
+            "technitium_dns_group": ["dns"],
+            "traefik_group": ["ingress"],
+            "haproxy_group": ["proxy"],
+            "openbao_group": ["bao"],
+            "docker_vms": ["docker"],
+        },
+        {"ingress"},
+    ) == {"traefik_group"}
+
+
+def test_openbao_only_limit_fetches_only_its_mapped_domain_set():
+    groups_in_scope = _render_detected_deadman_groups(
+        {
+            "technitium_dns_group": ["dns"],
+            "traefik_group": ["ingress"],
+            "haproxy_group": ["proxy"],
+            "openbao_group": ["bao"],
+            "docker_vms": ["docker"],
+        },
+        {"bao"},
+    )
+    assert groups_in_scope == {"openbao_group"}
+    assert _hosts_pattern_groups(
+        _render_prefetch_hosts(deadman_groups=groups_in_scope)
+    ) == {"managed_secrets_group", "localhost"}
+
+    requested = _domains_requested_for_active_groups(groups_in_scope)
+    unmapped_domains = _declared_domain_names() - set(_domain_groups())
+    assert set(_domain_groups()["monitoring"]) & groups_in_scope == {"openbao_group"}
+    assert requested == unmapped_domains | {"monitoring"}
 
 
 def test_managed_host_limit_keeps_the_original_prefetch_hosts():
-    assert _hosts_pattern_groups(_render_prefetch_hosts(managed=True, media=True)) == {
+    assert _hosts_pattern_groups(
+        _render_prefetch_hosts(managed=True, media=True, deadman_groups={"openbao_group"})
+    ) == {
         "managed_secrets_group"
     }
 
