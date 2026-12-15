@@ -38,7 +38,7 @@ def test_enabled_youtrack_closure_log_app_checks_npm_and_hides_secret_values():
     assert include["ansible.builtin.include_role"]["name"] == "jpe_ansible.youtrack.apps"
     assert include["ansible.builtin.include_role"]["apply"]["no_log"] is True
     assert include["vars"]["youtrack_apps_url"] == "{{ youtrack_hub_base_url }}"
-    assert include["vars"]["youtrack_apps_token"] == "{{ youtrack_hub_admin_token }}"
+    assert include["vars"]["youtrack_apps_token"] == "{{ youtrack_admin_api_token }}"
 
     channel = include["vars"]["youtrack_apps_closure_log_channel"]
     assert "bao_apps_secrets.SLACK_YOUTRACK_HOME_CHANNEL" in channel

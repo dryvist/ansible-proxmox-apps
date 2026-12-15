@@ -37,6 +37,10 @@ ansible-playbook -i inventory/hosts.yml playbooks/site.yml --tags youtrack
   minted value to its agent-tier leaf. KV siblings are preserved. If the token already
   exists but its tier field is empty, the task fails and names the re-mint
   switch needed to recover.
+- When `youtrack_admin_api_token_publish_openbao` is enabled, ensures the
+  named permanent YouTrack-scoped API token exists for the admin login and
+  publishes newly minted values to its OpenBao leaf. The projects and closure-log
+  app API calls use this token; Hub API calls continue to use the Hub token.
 - Set `youtrack_clerk_token_publish_openbao: true` and provide a non-empty
   `youtrack_clerk_hub_roles` inventory list to create the separate YouTrack
   clerk service user and publish its token. Each Hub role entry has a `role`
@@ -69,6 +73,13 @@ create it or manage its client secret.
 | `youtrack_agent_write_openbao_mount` | `agent-tier` | KV mount for the agent token |
 | `youtrack_agent_write_openbao_path` | `youtrack-write` | Agent-token KV leaf path |
 | `youtrack_agent_write_openbao_field` | `YOUTRACK_AGENT_WRITE_TOKEN` | Agent-token KV field |
+| `youtrack_admin_api_token_publish_openbao` | `false`; true in `playbooks/site/04e-youtrack.yml` | Enables publication of the admin's YouTrack-scoped API token |
+| `youtrack_admin_api_login` | `admin` | YouTrack Hub login for the admin API token |
+| `youtrack_admin_api_token_name` | `ansible-youtrack-api` | Permanent YouTrack API token name |
+| `youtrack_admin_api_openbao_mount` | `int` | KV mount for the admin API token |
+| `youtrack_admin_api_openbao_path` | `youtrack/admin-api/rw` | Admin API token KV leaf path |
+| `youtrack_admin_api_openbao_field` | `YOUTRACK_ADMIN_API_RW_API_TOKEN` | Admin API token KV field |
+| `youtrack_admin_api_token_remint` | `false` | Deletes and re-creates the named admin token when explicitly enabled |
 | `youtrack_openbao_addr` | `BAO_ADDR` controller environment variable | OpenBao API address for publication |
 | `youtrack_openbao_token` | `BAO_TOKEN` controller environment variable | Converge identity token for publication |
 
