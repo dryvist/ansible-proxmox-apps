@@ -224,6 +224,27 @@ def test_no_task_loops_over_registered_uri_results():
         assert ".results" not in loop, task.get("name", "unnamed task")
 
 
+def test_agent_hub_role_is_gated_and_hides_the_admin_token():
+    assert DEFAULTS["youtrack_agent_hub_roles"] == []
+
+    task = _task("Ensure the YouTrack agent Hub role exists")
+    assert task["when"] == "youtrack_agent_hub_roles | length > 0"
+    assert not _condition_matches(task["when"], {"youtrack_agent_hub_roles": []})
+    assert _condition_matches(
+        task["when"], {"youtrack_agent_hub_roles": [{"name": "AI Agent"}]}
+    )
+
+    include = task["ansible.builtin.include_role"]
+    assert include["name"] == "jpe_ansible.youtrack.hub_roles"
+    assert include["apply"]["no_log"] is True
+    assert task["vars"] == {
+        "youtrack_url": "{{ youtrack_hub_base_url }}",
+        "youtrack_api_key": "{{ youtrack_hub_admin_token }}",
+        "hub_roles": "{{ youtrack_agent_hub_roles }}",
+    }
+    assert task["no_log"] is True
+
+
 def test_auth_module_selection_reads_the_hub_page_object():
     task = _task("Select the configured YouTrack Hub authentication module")
     expression = task["ansible.builtin.set_fact"]["youtrack_hub_auth_module_matches"]

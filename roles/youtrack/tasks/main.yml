@@ -153,3 +153,91 @@
       no_log: true
   when: youtrack_agent_token_publish_openbao | bool
   no_log: true
+
+- name: Ensure the YouTrack agent Hub role exists
+  ansible.builtin.include_role:
+    name: jpe_ansible.youtrack.hub_roles
+    apply:
+      no_log: true
+  vars:
+    youtrack_url: "{{ youtrack_hub_base_url }}"
+    youtrack_api_key: "{{ youtrack_hub_admin_token }}"
+    hub_roles: "{{ youtrack_agent_hub_roles }}"
+  when: youtrack_agent_hub_roles | length > 0
+  no_log: true
+
+- name: Create the YouTrack clerk service user and publish its token
+  when: youtrack_clerk_token_publish_openbao | bool
+  no_log: true
+  block:
+    - name: Require YouTrack Hub roles for the clerk service user
+      ansible.builtin.assert:
+        that:
+          - youtrack_clerk_hub_roles | length > 0
+        fail_msg: >-
+          youtrack_clerk_hub_roles must contain at least one YouTrack Hub role
+          when youtrack_clerk_token_publish_openbao is enabled.
+        quiet: true
+
+    - name: Ensure the YouTrack clerk service user exists
+      ansible.builtin.include_role:
+        name: jpe_ansible.youtrack.service_users
+        apply:
+          no_log: true
+      vars:
+        youtrack_url: "{{ youtrack_hub_base_url }}"
+        youtrack_api_key: "{{ youtrack_hub_admin_token }}"
+        service_users_declared:
+          - login: "{{ youtrack_clerk_login }}"
+            full_name: "{{ youtrack_clerk_full_name }}"
+            roles: "{{ youtrack_clerk_hub_roles }}"
+      no_log: true
+
+    - name: Publish the YouTrack clerk token to OpenBao
+      ansible.builtin.include_tasks:
+        file: publish_agent_token.yml
+        apply:
+          no_log: true
+      vars:
+        youtrack_agent_write_login: "{{ youtrack_clerk_login }}"
+        youtrack_agent_write_token_name: "{{ youtrack_clerk_token_name }}"
+        youtrack_agent_write_openbao_mount: "{{ youtrack_clerk_openbao_mount }}"
+        youtrack_agent_write_openbao_path: "{{ youtrack_clerk_openbao_path }}"
+        youtrack_agent_write_openbao_field: "{{ youtrack_clerk_openbao_field }}"
+        youtrack_agent_write_token_remint: "{{ youtrack_clerk_token_remint }}"
+      no_log: true
+
+- name: Install the YouTrack closure-log app
+  when: youtrack_closure_log_enabled | bool
+  no_log: true
+  block:
+    - name: Check npm is available on the controller
+      ansible.builtin.command:
+        cmd: npm --version
+      delegate_to: localhost
+      register: youtrack_closure_log_npm_version
+      changed_when: false
+      failed_when: false
+      check_mode: false
+
+    - name: Require npm on the controller
+      ansible.builtin.assert:
+        that:
+          - youtrack_closure_log_npm_version.rc == 0
+        fail_msg: npm is required to install the YouTrack closure-log app.
+        quiet: true
+
+    - name: Include the YouTrack closure-log app role
+      ansible.builtin.include_role:
+        name: jpe_ansible.youtrack.apps
+        apply:
+          no_log: true
+      vars:
+        youtrack_apps_url: "{{ youtrack_hub_base_url }}"
+        youtrack_apps_token: "{{ youtrack_hub_admin_token }}"
+        youtrack_apps_closure_log_channel: >-
+          {{ bao_apps_secrets.SLACK_YOUTRACK_HOME_CHANNEL
+             | mandatory('SLACK_YOUTRACK_HOME_CHANNEL is required for the YouTrack closure-log app') }}
+        youtrack_apps_closure_log_slack_token: >-
+          {{ bao_apps_secrets.YOUTRACK_MAIN_RW_BOT_TOKEN
+             | mandatory('YOUTRACK_MAIN_RW_BOT_TOKEN is required for the YouTrack closure-log app') }}

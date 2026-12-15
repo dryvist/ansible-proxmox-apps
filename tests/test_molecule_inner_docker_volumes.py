@@ -63,6 +63,11 @@ class MoleculeInnerDockerVolumes(unittest.TestCase):
                             volumes,
                             f"{root} is left on the instance's own overlay rootfs",
                         )
+                    self.assertIs(
+                        platform.get("keep_volumes"),
+                        False,
+                        "destroy leaves the inner daemon's anonymous volumes on the runner",
+                    )
 
 
 if __name__ == "__main__":
