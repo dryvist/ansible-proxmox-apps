@@ -187,11 +187,19 @@
     - name: Set the YouTrack-scoped admin API token from the minted value or OpenBao leaf
       ansible.builtin.set_fact:
         youtrack_admin_api_token: >-
-          {{ (service_tokens_minted | default({}, true)).get(youtrack_agent_write_token_name)
+          {{ (service_tokens_minted | default({}, true)).get(youtrack_admin_api_token_name)
              | default((youtrack_agent_write_openbao_read.json | default({}, true))
                .get('data', {}).get('data', {})
-               .get(youtrack_agent_write_openbao_field, ''), true) }}
+               .get(youtrack_admin_api_openbao_field, ''), true) }}
       changed_when: false
+      no_log: true
+
+    - name: Stop when the YouTrack-scoped admin API token is empty
+      ansible.builtin.assert:
+        that:
+          - youtrack_admin_api_token | length > 0
+        fail_msg: The YouTrack-scoped admin API token is empty.
+        quiet: true
       no_log: true
 
 - name: Use the Hub token for YouTrack API calls when scoped publication is disabled
