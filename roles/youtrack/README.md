@@ -73,7 +73,7 @@ create it or manage its client secret.
 | `youtrack_agent_write_openbao_mount` | `agent-tier` | KV mount for the agent token |
 | `youtrack_agent_write_openbao_path` | `youtrack-write` | Agent-token KV leaf path |
 | `youtrack_agent_write_openbao_field` | `YOUTRACK_AGENT_WRITE_TOKEN` | Agent-token KV field |
-| `youtrack_admin_api_token_publish_openbao` | `false`; true in `playbooks/site/04e-youtrack.yml` | Enables publication of the admin's YouTrack-scoped API token |
+| `youtrack_admin_api_token_publish_openbao` | `false`; true in `playbooks/site/04e-youtrack.yml` | Publishes the admin's YouTrack-scoped API token |
 | `youtrack_admin_api_login` | `admin` | YouTrack Hub login for the admin API token |
 | `youtrack_admin_api_token_name` | `ansible-youtrack-api` | Permanent YouTrack API token name |
 | `youtrack_admin_api_openbao_mount` | `int` | KV mount for the admin API token |
