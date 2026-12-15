@@ -245,6 +245,67 @@ def test_agent_hub_role_is_gated_and_hides_the_admin_token():
     assert task["no_log"] is True
 
 
+def test_youtrack_scoped_admin_token_is_used_only_for_youtrack_api_includes():
+    main = yaml.safe_load((ROOT / "roles/youtrack/tasks/main.yml").read_text(encoding="utf-8"))
+    names = [task.get("name") for task in main]
+    publisher = _task("Publish the YouTrack-scoped admin API token")
+    projects = _task("Ensure the declared YouTrack projects exist")
+    assert names.index(publisher["name"]) < names.index(projects["name"])
+    assert publisher["when"] == "youtrack_admin_api_token_publish_openbao | bool"
+    assert publisher["no_log"] is True
+
+    publish = publisher["block"][0]
+    assert publish["ansible.builtin.include_tasks"]["file"] == "publish_agent_token.yml"
+    assert publish["ansible.builtin.include_tasks"]["apply"]["no_log"] is True
+    assert publish["vars"] == {
+        "youtrack_agent_write_login": "{{ youtrack_admin_api_login }}",
+        "youtrack_agent_write_token_name": "{{ youtrack_admin_api_token_name }}",
+        "youtrack_agent_write_openbao_mount": "{{ youtrack_admin_api_openbao_mount }}",
+        "youtrack_agent_write_openbao_path": "{{ youtrack_admin_api_openbao_path }}",
+        "youtrack_agent_write_openbao_field": "{{ youtrack_admin_api_openbao_field }}",
+        "youtrack_agent_write_token_remint": "{{ youtrack_admin_api_token_remint }}",
+    }
+    set_admin_token = publisher["block"][1]
+    token_expression = set_admin_token["ansible.builtin.set_fact"]["youtrack_admin_api_token"]
+    assert "service_tokens_minted" in token_expression
+    assert "youtrack_agent_write_openbao_read" in token_expression
+    assert set_admin_token["no_log"] is True
+    fallback = _task("Use the Hub token for YouTrack API calls when scoped publication is disabled")
+    assert fallback["ansible.builtin.set_fact"]["youtrack_admin_api_token"] == (
+        "{{ youtrack_hub_admin_token }}"
+    )
+    assert fallback["when"] == "not youtrack_admin_api_token_publish_openbao | bool"
+    assert fallback["no_log"] is True
+
+    assert projects["vars"]["youtrack_api_key"] == "{{ youtrack_admin_api_token }}"
+    apps_block = _task("Install the YouTrack closure-log app")
+    apps = next(
+        task
+        for task in apps_block["block"]
+        if task.get("name") == "Include the YouTrack closure-log app role"
+    )
+    assert apps["vars"]["youtrack_apps_token"] == "{{ youtrack_admin_api_token }}"
+
+    hub_role = _task("Ensure the YouTrack agent Hub role exists")
+    assert hub_role["vars"]["youtrack_api_key"] == "{{ youtrack_hub_admin_token }}"
+    clerk_block = _task("Create the YouTrack clerk service user and publish its token")
+    clerk_user = next(
+        task
+        for task in clerk_block["block"]
+        if task.get("name") == "Ensure the YouTrack clerk service user exists"
+    )
+    assert clerk_user["vars"]["youtrack_api_key"] == "{{ youtrack_hub_admin_token }}"
+    publisher_tasks = yaml.safe_load(
+        (ROOT / "roles/youtrack/tasks/publish_agent_token.yml").read_text(encoding="utf-8")
+    )
+    service_token_task = next(
+        task
+        for task in publisher_tasks
+        if task.get("name") == "Ensure the YouTrack agent token exists for its service user"
+    )
+    assert service_token_task["vars"]["youtrack_api_key"] == "{{ youtrack_hub_admin_token }}"
+
+
 def test_auth_module_selection_reads_the_hub_page_object():
     task = _task("Select the configured YouTrack Hub authentication module")
     expression = task["ansible.builtin.set_fact"]["youtrack_hub_auth_module_matches"]
