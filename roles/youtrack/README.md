@@ -37,6 +37,10 @@ ansible-playbook -i inventory/hosts.yml playbooks/site.yml --tags youtrack
   minted values to the declared OpenBao leaf. KV siblings are preserved. If a
   token already exists but its field is empty, the task fails and names the
   account's `token_remint` switch.
+- When `youtrack_admin_api_token_publish_openbao` is enabled, ensures the
+  named permanent YouTrack-scoped API token exists for the admin login and
+  publishes newly minted values to its OpenBao leaf. The projects and closure-log
+  app API calls use this token; Hub API calls continue to use the Hub token.
 - The clerk account is created through
   `jpe_ansible.youtrack.service_users` before token minting. Its Hub roles come
   from `youtrack_agent_clerk_roles`, which must be configured before enabling
@@ -69,13 +73,19 @@ create it or manage its client secret.
 | `youtrack_agent_write_login` | `svc-ai` | Existing YouTrack service-user login for the token |
 | `youtrack_agent_write_token_name` | `agent-tier-youtrack-write` | Permanent YouTrack token name |
 | `youtrack_agent_write_token_remint` | `false` | Deletes and re-creates the named token when explicitly enabled |
-| `youtrack_clerk_token_remint` | `false` | Deletes and re-creates only the clerk's named token when explicitly enabled |
 | `youtrack_agent_write_openbao_mount` | `agent-tier` | KV mount for the agent token |
 | `youtrack_agent_write_openbao_path` | `youtrack-write` | Agent-token KV leaf path |
 | `youtrack_agent_write_openbao_field` | `YOUTRACK_AGENT_WRITE_TOKEN` | Agent-token KV field |
 | `youtrack_agent_accounts` | Existing write account plus clerk | Accounts whose named tokens are ensured and published |
 | `youtrack_agent_clerk_roles` | `[]` | Hub roles assigned to the clerk; must be nonempty when its account is ensured |
 | `youtrack_agent_clerk_token_remint` | `false` | Deletes and re-creates the clerk's named token when explicitly enabled |
+| `youtrack_admin_api_token_publish_openbao` | `false`; true in `playbooks/site/04e-youtrack.yml` | Publishes the admin's YouTrack-scoped API token |
+| `youtrack_admin_api_login` | `admin` | YouTrack Hub login for the admin API token |
+| `youtrack_admin_api_token_name` | `ansible-youtrack-api` | Permanent YouTrack API token name |
+| `youtrack_admin_api_openbao_mount` | `int` | KV mount for the admin API token |
+| `youtrack_admin_api_openbao_path` | `youtrack/admin-api/rw` | Admin API token KV leaf path |
+| `youtrack_admin_api_openbao_field` | `YOUTRACK_ADMIN_API_RW_API_TOKEN` | Admin API token KV field |
+| `youtrack_admin_api_token_remint` | `false` | Deletes and re-creates the named admin token when explicitly enabled |
 | `youtrack_openbao_addr` | `BAO_ADDR` controller environment variable | OpenBao API address for publication |
 | `youtrack_openbao_token` | `BAO_TOKEN` controller environment variable | Converge identity token for publication |
 

@@ -158,6 +158,25 @@ def test_youtrack_users_are_validated_and_created_before_token_minting():
     assert names.index(ensure_users["name"]) < names.index("Publish each YouTrack agent account token")
 
 
+def test_youtrack_admin_api_token_uses_admin_names_and_requires_a_value():
+    main = _yaml("roles/youtrack/tasks/main.yml")
+    set_admin_token = _task(main, "Set the YouTrack-scoped admin API token from the minted value or OpenBao leaf")
+    expression = set_admin_token["ansible.builtin.set_fact"]["youtrack_admin_api_token"]
+    assert ".get(youtrack_admin_api_token_name)" in expression
+    assert ".get(youtrack_admin_api_openbao_field, '')" in expression
+    assert "youtrack_agent_write_token_name" not in expression
+    assert "youtrack_agent_write_openbao_field" not in expression
+
+    admin_token_block = _task(main, "Publish the YouTrack-scoped admin API token")["block"]
+    set_index = admin_token_block.index(set_admin_token)
+    require_admin_token = admin_token_block[set_index + 1]
+    assert require_admin_token["name"] == "Stop when the YouTrack-scoped admin API token is empty"
+    assert require_admin_token["ansible.builtin.assert"]["that"] == [
+        "youtrack_admin_api_token | length > 0"
+    ]
+    assert require_admin_token["no_log"] is True
+
+
 def test_youtrack_publisher_writes_only_the_tier_leaf_and_hides_tokens():
     defaults = _yaml("roles/youtrack/defaults/main.yml")
     assert defaults["youtrack_agent_write_openbao_mount"] == "agent-tier"
