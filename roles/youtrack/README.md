@@ -64,6 +64,7 @@ create it or manage its client secret.
 | `youtrack_agent_write_login` | `svc-ai` | Existing YouTrack service-user login for the token |
 | `youtrack_agent_write_token_name` | `agent-tier-youtrack-write` | Permanent YouTrack token name |
 | `youtrack_agent_write_token_remint` | `false` | Deletes and re-creates the named token when explicitly enabled |
+| `youtrack_clerk_token_remint` | `false` | Deletes and re-creates only the clerk's named token when explicitly enabled |
 | `youtrack_agent_write_openbao_mount` | `agent-tier` | KV mount for the agent token |
 | `youtrack_agent_write_openbao_path` | `youtrack-write` | Agent-token KV leaf path |
 | `youtrack_agent_write_openbao_field` | `YOUTRACK_AGENT_WRITE_TOKEN` | Agent-token KV field |
