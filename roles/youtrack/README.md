@@ -41,6 +41,9 @@ ansible-playbook -i inventory/hosts.yml playbooks/site.yml --tags youtrack
   `youtrack_clerk_hub_roles` inventory list to create the separate YouTrack
   clerk service user and publish its token. Each Hub role entry has a `role`
   and may include `project`.
+- Set `youtrack_closure_log_enabled: true` to install the optional YouTrack
+  closure-log app. Its Slack channel and bot token are read from the apps-domain
+  OpenBao data supplied to the YouTrack play.
 
 The Hub owner account and the OAuth module's client secret are created and
 maintained outside this role. The module must already exist; the role does not
@@ -57,10 +60,12 @@ create it or manage its client secret.
 | `youtrack_hub_auth_module_fields` | See `defaults/main.yml` | Desired managed module fields |
 | `youtrack_hub_identity_links` | `DEFAULT_USERNAME` for both login and identifier | Hub logins and matching provider usernames to link |
 | `youtrack_validate_certs` | `true` | TLS validation for the service-token collection role |
+| `youtrack_projects_declared` | `[]` | YouTrack projects to ensure through `jpe_ansible.youtrack.projects` |
 | `youtrack_agent_token_publish_openbao` | `false`; true in `playbooks/site/04e-youtrack.yml` | Enables the agent-token publisher |
 | `youtrack_agent_write_login` | `svc-ai` | Existing YouTrack service-user login for the token |
 | `youtrack_agent_write_token_name` | `agent-tier-youtrack-write` | Permanent YouTrack token name |
 | `youtrack_agent_write_token_remint` | `false` | Deletes and re-creates the named token when explicitly enabled |
+| `youtrack_clerk_token_remint` | `false` | Deletes and re-creates only the clerk's named token when explicitly enabled |
 | `youtrack_agent_write_openbao_mount` | `agent-tier` | KV mount for the agent token |
 | `youtrack_agent_write_openbao_path` | `youtrack-write` | Agent-token KV leaf path |
 | `youtrack_agent_write_openbao_field` | `YOUTRACK_AGENT_WRITE_TOKEN` | Agent-token KV field |
