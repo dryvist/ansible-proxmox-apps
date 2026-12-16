@@ -4,6 +4,11 @@
     name: dryvist.homelab.inventory_resolve
   vars:
     inventory_resolve_required_keys: [constants, nodes, domain]
+    # Optional Apps routes join the shared ingress table; guest groups still
+    # come exclusively from the base inventory.
+    inventory_resolve_ingress_sources: >-
+      {{ [{'s3_uri': lookup('ansible.builtin.env', 'TOFU_APPS_INGRESS_S3_URI')}]
+         if lookup('ansible.builtin.env', 'TOFU_APPS_INGRESS_S3_URI') | length > 0 else [] }}
     # The object-store repair run carries its own explicit host fallback — the
     # Nautobot object_storage_group membership — which the shared role's
     # contract names as the one condition for relaxing the terminal failure.

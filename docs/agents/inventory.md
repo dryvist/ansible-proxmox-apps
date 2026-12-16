@@ -34,6 +34,16 @@ documented once at
 Prometheus Macmon targets come from `tofu_data.workstations`, selected by role.
 A missing role omits its target and emits a warning.
 
+Apps ingress is opt-in: `TOFU_APPS_INGRESS_S3_URI` supplies one supplementary
+artifact to `dryvist.homelab.inventory_resolve` through
+`inventory_resolve_ingress_sources`. The resolver validates and appends routes
+to `tofu_data.ingress`; existing Traefik and DNS consumers use that same table.
+The supplement does not add managed guests or change inventory groups. Unset or
+empty leaves existing resolution unchanged. Local validation may supply
+`inventory_resolve_ingress_sources: [{path: /absolute/path/to/fixture.json}]`
+as an extra var instead. Use a shared collection release that supports this
+interface before enabling it.
+
 ## Groups (from tofu inventory)
 
 - `lxc_containers`: All LXC containers (`proxmox_pct_remote` connection)
@@ -58,6 +68,7 @@ A missing role omits its target and emits a warning.
 | `TOFU_INVENTORY_PATH` | Explicit inventory file pin (tests/overrides) | env (optional) |
 | `ANSIBLE_CONVERGE_TELEMETRY_ENABLED` | Off switch for converge-freshness telemetry (default on) | env (optional) |
 | `TOFU_INVENTORY_S3_URI` | Override the published-inventory S3 location | env (optional) |
+| `TOFU_APPS_INGRESS_S3_URI` | Supplement the shared ingress table with a validated Apps artifact | env (optional) |
 | `BAO_ADDR` | Secret store API used by the inventory resolver | env |
 | `BAO_TOKEN` | Secret-zero token allowed to read the object-storage path | env |
 | `PROXMOX_VE_NODE` | Proxmox node name | SOPS |

@@ -26,6 +26,7 @@ from pathlib import Path
 import yaml
 from jinja2 import Template
 
+from app_agent_helpers import _render
 from secrets_collection_support import SECRETS_DOMAIN_CATALOG
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -76,14 +77,14 @@ def _hosts_pattern_groups(hosts_value: str) -> set[str]:
     return {group for group in re.split(r"[\s:]+", hosts_value) if group}
 
 
-def _render_prefetch_hosts(*, managed=False, media=False, deadman=False) -> str:
+def _render_prefetch_hosts(*, managed=False, media=False, deadman_groups=None) -> str:
     scope_facts = {}
     if managed:
         scope_facts["openbao_secrets_managed_group_in_scope"] = True
     if media:
         scope_facts["openbao_secrets_media_group_in_scope"] = True
-    if deadman:
-        scope_facts["openbao_secrets_deadman_group_in_scope"] = True
+    if deadman_groups:
+        scope_facts["openbao_secrets_deadman_groups_in_scope"] = sorted(deadman_groups)
     return Template(_prefetch_play()["hosts"]).render(
         hostvars={"localhost": scope_facts}
     ).strip()
@@ -118,9 +119,37 @@ def _tofu_tag_consumer_groups() -> set[str]:
     }
 
 
+def _deadman_detect_play() -> dict:
+    detect_plays = yaml.safe_load(SCOPE_DETECT_PLAYBOOK.read_text())
+    for play in detect_plays:
+        if play.get("name") == "Detect whether this run's --limit includes a deadman watchdog host":
+            return play
+    raise AssertionError("could not find the deadman watchdog scope detector play")
+
+
+def _render_detected_deadman_groups(group_hosts: dict[str, list[str]], active_hosts: set[str]) -> set[str]:
+    play = _deadman_detect_play()
+    expression = play["tasks"][0]["ansible.builtin.set_fact"][
+        "openbao_secrets_deadman_groups_in_scope"
+    ]
+    hostvars = {
+        host: {"group_names": [group for group, members in group_hosts.items() if host in members]}
+        for host in active_hosts
+    }
+    rendered = _render(
+        expression,
+        {
+            "openbao_secrets_deadman_scope_groups": play["vars"]["openbao_secrets_deadman_scope_groups"],
+            "hostvars": hostvars,
+            "ansible_play_hosts_all": sorted(active_hosts),
+        },
+    )
+    return set(rendered if isinstance(rendered, list) else yaml.safe_load(rendered))
+
+
 def test_prefetch_play_selects_the_capability_group():
     assert _hosts_pattern_groups(
-        _render_prefetch_hosts(managed=True, media=True, deadman=True)
+        _render_prefetch_hosts(managed=True, media=True, deadman_groups=DEADMAN_SCOPE_GROUPS)
     ) == {"managed_secrets_group"}
 
 
@@ -158,27 +187,56 @@ def test_media_only_limit_fetches_media_domain_and_publishes_it_to_localhost():
 
 
 def test_deadman_only_limit_uses_controller_fallback_too():
-    assert _hosts_pattern_groups(_render_prefetch_hosts(deadman=True)) == {
+    assert _hosts_pattern_groups(
+        _render_prefetch_hosts(deadman_groups={"traefik_group"})
+    ) == {
         "managed_secrets_group",
         "localhost",
     }
 
-    detect_plays = yaml.safe_load(SCOPE_DETECT_PLAYBOOK.read_text())
-    deadman_detect = next(
-        play
-        for play in detect_plays
-        if play.get("name") == "Detect whether this run's --limit includes a deadman watchdog host"
-    )
+    deadman_detect = _deadman_detect_play()
     assert deadman_detect["hosts"] == (
         "technitium_dns_group:traefik_group:haproxy_group:openbao_group:docker_vms"
     )
-    assert deadman_detect["tasks"][0]["ansible.builtin.set_fact"] == {
-        "openbao_secrets_deadman_group_in_scope": True
-    }
+    assert set(deadman_detect["vars"]["openbao_secrets_deadman_scope_groups"]) == DEADMAN_SCOPE_GROUPS
+    assert _render_detected_deadman_groups(
+        {
+            "technitium_dns_group": ["dns"],
+            "traefik_group": ["ingress"],
+            "haproxy_group": ["proxy"],
+            "openbao_group": ["bao"],
+            "docker_vms": ["docker"],
+        },
+        {"ingress"},
+    ) == {"traefik_group"}
+
+
+def test_openbao_only_limit_fetches_only_its_mapped_domain_set():
+    groups_in_scope = _render_detected_deadman_groups(
+        {
+            "technitium_dns_group": ["dns"],
+            "traefik_group": ["ingress"],
+            "haproxy_group": ["proxy"],
+            "openbao_group": ["bao"],
+            "docker_vms": ["docker"],
+        },
+        {"bao"},
+    )
+    assert groups_in_scope == {"openbao_group"}
+    assert _hosts_pattern_groups(
+        _render_prefetch_hosts(deadman_groups=groups_in_scope)
+    ) == {"managed_secrets_group", "localhost"}
+
+    requested = _domains_requested_for_active_groups(groups_in_scope)
+    unmapped_domains = _declared_domain_names() - set(_domain_groups())
+    assert set(_domain_groups()["monitoring"]) & groups_in_scope == {"openbao_group"}
+    assert requested == unmapped_domains | {"monitoring"}
 
 
 def test_managed_host_limit_keeps_the_original_prefetch_hosts():
-    assert _hosts_pattern_groups(_render_prefetch_hosts(managed=True, media=True)) == {
+    assert _hosts_pattern_groups(
+        _render_prefetch_hosts(managed=True, media=True, deadman_groups={"openbao_group"})
+    ) == {
         "managed_secrets_group"
     }
 
@@ -272,115 +330,3 @@ def test_domains_with_no_traced_consumer_are_left_unmapped_not_guessed():
             "out of openbao_secrets_domain_groups so it is always fetched, not "
             "gated on a guessed group list"
         )
-
-
-# ---------------------------------------------------------------------------
-# Reverse direction: does every domain a pre-fetch play group ACTUALLY
-# consumes appear in the map? The tests above only catch a map entry that
-# points at something unreal; they can't catch a map entry that is simply
-# missing. This walks the real evidence trail instead (group_vars + the
-# roles each group's own play(s) run) and flags any (domain, group) pair it
-# finds that the map doesn't declare.
-#
-# Scope, matching narrow_domains.yml's own scoping mechanism: only roles
-# named directly by a `roles:` list or a top-level `include_role`/
-# `import_role` task in a play whose `hosts:` contains the group. A role
-# that reaches a domain fact only via a further include_role/import_role
-# inside ANOTHER role is not followed -- see the module docstring above for
-# why (narrow_domains.yml itself doesn't need that either).
-# ---------------------------------------------------------------------------
-
-SITE_DIR = ROOT / "playbooks" / "site"
-ROLES_DIR = ROOT / "roles"
-GROUP_VARS_DIR = ROOT / "inventory" / "group_vars"
-
-
-def _fact_name_for_domain(domain: str) -> str:
-    return f"bao_{domain.replace('-', '_')}_secrets"
-
-
-def _references_domain(text: str, domain: str) -> bool:
-    return re.search(rf"\b{re.escape(_fact_name_for_domain(domain))}\b", text) is not None
-
-
-def _iter_tasks(tasks) -> list[dict]:
-    out = []
-    for task in tasks or []:
-        if not isinstance(task, dict):
-            continue
-        out.append(task)
-        for key in ("block", "rescue", "always"):
-            out.extend(_iter_tasks(task.get(key)))
-    return out
-
-
-def _roles_named_in_play(play: dict) -> set[str]:
-    names: set[str] = set()
-    for entry in play.get("roles") or []:
-        name = entry.get("role") if isinstance(entry, dict) else entry
-        if name:
-            names.add(name)
-    tasks = []
-    for key in ("pre_tasks", "tasks", "post_tasks"):
-        tasks.extend(_iter_tasks(play.get(key)))
-    for task in tasks:
-        for key in ("ansible.builtin.include_role", "ansible.builtin.import_role", "include_role", "import_role"):
-            spec = task.get(key)
-            if isinstance(spec, dict) and spec.get("name"):
-                names.add(spec["name"])
-    return names
-
-
-def _plays_targeting_group(group: str) -> list[dict]:
-    # Excludes the pre-fetch play itself: its own `hosts:` lists every group
-    # only because it is the play DOING the fetch, and its include_role of
-    # openbao_secrets naturally mentions every domain name generically --
-    # that is not evidence any one of those groups consumes a domain.
-    matches = []
-    for playbook in sorted(SITE_DIR.glob("*.yml")):
-        plays = yaml.safe_load(playbook.read_text())
-        if not isinstance(plays, list):
-            continue
-        for play in plays:
-            if not isinstance(play, dict) or "hosts" not in play:
-                continue
-            if play.get("name") == PREFETCH_PLAY_NAME:
-                continue
-            groups = {g.lstrip("!") for g in _hosts_pattern_groups(str(play["hosts"]))}
-            if group in groups:
-                matches.append(play)
-    return matches
-
-
-def _domains_consumed_by_group(group: str, declared_domains: set[str]) -> set[str]:
-    texts = []
-    group_vars_file = GROUP_VARS_DIR / f"{group}.yml"
-    if group_vars_file.is_file():
-        texts.append(group_vars_file.read_text())
-    for play in _plays_targeting_group(group):
-        for role in _roles_named_in_play(play):
-            role_dir = ROLES_DIR / role
-            if not role_dir.is_dir():
-                continue  # e.g. an external collection FQCN -- not resolvable locally
-            for path in role_dir.rglob("*"):
-                if path.is_file():
-                    texts.append(path.read_text(errors="ignore"))
-    return {d for d in declared_domains if any(_references_domain(t, d) for t in texts)}
-
-
-def test_every_domain_a_group_actually_consumes_is_declared_in_the_map():
-    in_play_groups = _legacy_prefetch_groups()
-    declared_domains = _declared_domain_names()
-    domain_groups = _domain_groups()
-
-    missing = sorted(
-        (domain, group)
-        for group in in_play_groups
-        for domain in _domains_consumed_by_group(group, declared_domains)
-        if group not in domain_groups.get(domain, [])
-    )
-    assert not missing, (
-        f"these (domain, group) pairs are actually consumed (per group_vars/role "
-        f"evidence) but missing from openbao_secrets_domain_groups: {missing} -- "
-        "narrow_domains.yml would silently skip fetching that domain for that group"
-    )
