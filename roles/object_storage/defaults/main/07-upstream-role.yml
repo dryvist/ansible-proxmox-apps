@@ -1,20 +1,26 @@
 ---
 # RustFS server installation and runtime are owned by devopsgroupeu.rustfs.
-rustfs_version: "{{ object_storage_rustfs_version }}"  # noqa var-naming[no-role-prefix]
-rustfs_volumes:  # noqa var-naming[no-role-prefix]
+# These wrapper defaults carry this role's intent for the inner role's
+# rustfs_* variables. They deliberately do NOT use the rustfs_* names: an
+# outer role's defaults lose to the included role's own defaults, so a
+# rustfs_* default here would be silently shadowed by devopsgroupeu.rustfs.
+# tasks/main.yml maps these wrappers onto the rustfs_* names (set_fact, the
+# one precedence level that beats role defaults) right before the include.
+object_storage_upstream_rustfs_version: "{{ object_storage_rustfs_version }}"
+object_storage_upstream_rustfs_volumes:
   - "{{ object_storage_data_dir }}"
-rustfs_address: ":{{ object_storage_s3_port }}"  # noqa var-naming[no-role-prefix]
-rustfs_console_address: ":{{ object_storage_console_port }}"  # noqa var-naming[no-role-prefix]
-rustfs_tls_enabled: false  # noqa var-naming[no-role-prefix]
-rustfs_libc: gnu  # noqa var-naming[no-role-prefix]
-rustfs_require_mounted_drives: true  # noqa var-naming[no-role-prefix]
-rustfs_access_key: "{{ object_storage_root_user }}"  # noqa var-naming[no-role-prefix]
-rustfs_secret_key: "{{ object_storage_root_password }}"  # noqa var-naming[no-role-prefix]
+object_storage_upstream_rustfs_address: ":{{ object_storage_s3_port }}"
+object_storage_upstream_rustfs_console_address: ":{{ object_storage_console_port }}"
+object_storage_upstream_rustfs_tls_enabled: false
+object_storage_upstream_rustfs_libc: gnu
+object_storage_upstream_rustfs_require_mounted_drives: true
+object_storage_upstream_rustfs_access_key: "{{ object_storage_root_user }}"
+object_storage_upstream_rustfs_secret_key: "{{ object_storage_root_password }}"
 
 # These are the RUSTFS_* settings not managed directly by the upstream role.
 # Keep their values single-sourced in 06-drive-timeout.yml and the region
 # default above; an empty profile remains absent as it was in the old env file.
-rustfs_extra_env: >-  # noqa var-naming[no-role-prefix]
+object_storage_upstream_rustfs_extra_env: >-
   {{
     {
       'RUSTFS_REGION': object_storage_region,

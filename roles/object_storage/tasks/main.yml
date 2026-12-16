@@ -48,6 +48,27 @@
   ansible.builtin.systemd:
     daemon_reload: true
 
+# Map this role's wrapper defaults (defaults/main/07-upstream-role.yml) onto
+# the inner role's rustfs_* variables. set_fact is used because an outer
+# role's defaults -- and include_role vars, which this Ansible version does
+# not support -- lose to devopsgroupeu.rustfs's own defaults; facts set here
+# are the one precedence level that survives. Every value is quoted: the
+# wrappers are role defaults (already templated), and the molecule play
+# overrides rustfs_libc / rustfs_require_mounted_drives at play level, which
+# these facts take over exactly as the old rustfs_* role defaults did.
+- name: Map the object-storage defaults onto the rustfs role variables
+  ansible.builtin.set_fact:
+    rustfs_version: "{{ object_storage_upstream_rustfs_version }}"
+    rustfs_volumes: "{{ object_storage_upstream_rustfs_volumes }}"
+    rustfs_address: "{{ object_storage_upstream_rustfs_address }}"
+    rustfs_console_address: "{{ object_storage_upstream_rustfs_console_address }}"
+    rustfs_tls_enabled: "{{ object_storage_upstream_rustfs_tls_enabled }}"
+    rustfs_libc: "{{ object_storage_upstream_rustfs_libc }}"
+    rustfs_require_mounted_drives: "{{ object_storage_upstream_rustfs_require_mounted_drives }}"
+    rustfs_access_key: "{{ object_storage_upstream_rustfs_access_key }}"
+    rustfs_secret_key: "{{ object_storage_upstream_rustfs_secret_key }}"
+    rustfs_extra_env: "{{ object_storage_upstream_rustfs_extra_env }}"
+
 # The maintained role downloads on the target, verifies the pinned release,
 # writes its secret and non-secret environment files, and owns rustfs.service.
 - name: Install and manage RustFS with the maintained role

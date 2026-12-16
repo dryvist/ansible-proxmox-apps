@@ -57,15 +57,12 @@ CASES = [
     {
         "role": "object_storage",
         "probes": [
-            ("tasks/main.yml", "Check for the object-storage systemd unit", "object_storage_unit_file", "/etc/systemd/system/object-storage.service"),
             ("tasks/offsite.yml", "Check for the object-storage offsite timer unit", "object_storage_offsite_timer_unit_file", "/etc/systemd/system/object-storage-offsite@.timer"),
         ],
         "tasks": [
-            ("tasks/main.yml", "Enable and start object-storage service", "not ansible_check_mode or object_storage_unit_file.stat.exists"),
             ("tasks/offsite.yml", "Enable and start one offsite timer per bucket", "not ansible_check_mode or object_storage_offsite_timer_unit_file.stat.exists"),
         ],
         "handlers": [
-            ("Restart object-storage", "not ansible_check_mode or object_storage_unit_file.stat.exists"),
             ("Restart object-storage offsite timers", "not ansible_check_mode or object_storage_offsite_timer_unit_file.stat.exists"),
         ],
     },
