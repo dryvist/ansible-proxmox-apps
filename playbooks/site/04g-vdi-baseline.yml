@@ -1,0 +1,19 @@
+---
+# =============================================================================
+# Phase 9b: Windows VDI baseline (RDP enablement)
+# =============================================================================
+- name: Configure Windows VDI baseline (RDP)
+  hosts: windows_group
+  become: false
+  gather_facts: false
+  # A guest that is genuinely powered off drops out of the run instead of
+  # failing it, and still shows as unreachable in the recap. `started` cannot
+  # answer this: it declares whether terraform powers a guest on at CREATE, not
+  # whether it is running now — every VDI guest publishes started = false while
+  # serving desktops, so gating on it skips the whole group and reports green.
+  ignore_unreachable: true
+  tags:
+    - windows
+    - vdi
+  roles:
+    - role: windows_baseline
