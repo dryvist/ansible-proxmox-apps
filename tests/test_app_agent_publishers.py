@@ -1,63 +1,7 @@
 """App-agent publishers read exact leaves, validate TLS and hide bearer tokens."""
 
-import yaml
-
-from app_agent_helpers import ROOT, _render, _task, _vikunja_defaults, _yaml
-
-
-_FIXTURE_LOGINS = [
-    {"app": "zammad", "agent": "write", "caller": False, "tier": "zammad-write",
-     "credential": "generated", "login_path": "", "secret_field": "zammad_agent_write_api_token",
-     "token_field": "ZAMMAD_AGENT_WRITE_TOKEN"},
-    {"app": "zammad", "agent": "clerk", "caller": False, "tier": "zammad-clerk",
-     "credential": "minted", "login_path": "", "secret_field": "", "token_field": "ZAMMAD_CLERK_TOKEN"},
-]
-
-# Bot names the registry contributes, in the order zammad_service_bots expects
-# them: agent-write before the triage bot, zammad-clerk last.
-_REGISTRY_BOT_ORDER = ("agent-write", "zammad-clerk")
-
-
-def _zammad_defaults() -> dict:
-    values = {}
-    for path in sorted((ROOT / "roles" / "zammad" / "defaults" / "main").glob("*.yml")):
-        values.update(yaml.safe_load(path.read_text(encoding="utf-8")) or {})
-    return values
-
-
-def _resolve(value, variables: dict, _depth: int = 0):
-    """Fully resolve nested template variables into their final value, leaving
-    env-lookup templates as-is (the test environment carries no real secrets)."""
-    if _depth > 10:
-        raise AssertionError("variable resolution did not converge")
-    if isinstance(value, dict):
-        return {key: _resolve(child, variables, _depth + 1) for key, child in value.items()}
-    if isinstance(value, list):
-        return [_resolve(child, variables, _depth + 1) for child in value]
-    if not isinstance(value, str) or "{{" not in value or "lookup('env'" in value:
-        return value
-    return _resolve(_render(value, variables), variables, _depth + 1)
-
-
-def _service_bots(defaults: dict):
-    variables = dict(defaults)
-    variables["tofu_data"] = {"domain": "test.example"}
-    variables["agent_callers_app_logins"] = _FIXTURE_LOGINS
-    variables["zammad_agent_tier_secret_values"] = {"zammad_agent_write_api_token": "fixture-agent-write"}
-    variables["zammad_agent_tier_logins"] = _resolve(variables["zammad_agent_tier_logins"], variables)
-    registry = _resolve(variables["zammad_registry_service_bots"], variables)
-    variables["zammad_registry_service_bots"] = registry
-    variables["zammad_caller_bots"] = _resolve(variables["zammad_caller_bots"], variables)
-    rows = []
-    for name in _REGISTRY_BOT_ORDER:
-        rows.extend(row for row in registry if row["name"] == name)
-    variables["zammad_service_bots"] = (
-        variables["zammad_service_bots_before_agent_write"]
-        + [row for row in rows if row["name"] == "agent-write"]
-        + variables["zammad_service_bots_after_agent_write"]
-        + [row for row in rows if row["name"] == "zammad-clerk"]
-    )
-    return _resolve(defaults["zammad_bots"], variables)
+from app_agent_helpers import ROOT, _task, _vikunja_defaults, _yaml
+from test_zammad_service_bots import _resolve, _service_bots, _zammad_defaults
 
 
 def test_zammad_agent_write_identity_uses_its_generated_token_and_publisher():
