@@ -296,12 +296,12 @@ def test_youtrack_scoped_admin_token_is_used_only_for_youtrack_api_includes():
     )
     assert clerk_user["vars"]["youtrack_api_key"] == "{{ youtrack_hub_admin_token }}"
     publisher_tasks = yaml.safe_load(
-        (ROOT / "roles/youtrack/tasks/publish_agent_token.yml").read_text(encoding="utf-8")
+        (ROOT / "roles/youtrack/tasks/publish_agent_token_one.yml").read_text(encoding="utf-8")
     )
     service_token_task = next(
         task
         for task in publisher_tasks
-        if task.get("name") == "Ensure the YouTrack agent token exists for its service user"
+        if task.get("name") == "Ensure the named YouTrack token exists for its service user"
     )
     assert service_token_task["vars"]["youtrack_api_key"] == "{{ youtrack_hub_admin_token }}"
 
