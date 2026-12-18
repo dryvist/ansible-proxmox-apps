@@ -23,7 +23,7 @@ FIXTURE_PAYLOADS = {
             "area_id": "area-0001",
             "disabled_by": None,
             "entry_type": None,
-            "connections": [["mac", "02:00:00:00:00:01"]],
+            "connections": [["mac", "aa:bb:cc:dd:ee:ff"]],
         },
         {
             "id": "sensor002",

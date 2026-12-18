@@ -100,7 +100,7 @@ def test_existing_device_matched_by_id_keeps_recorded_identity() -> None:
                 "area_id": "area-0001",
                 "disabled_by": None,
                 "entry_type": None,
-                "connections": [["mac", "02:00:00:00:00:01"]],
+                "connections": [["mac", "aa:bb:cc:dd:ee:ff"]],
             }
         ],
         "entities": FIXTURE_PAYLOADS["entities"][:1],
