@@ -41,16 +41,10 @@
         state: present
         update_cache: true
 
-    # These containers run privileged, sharing the runner HOST's dockerd —
-    # `/dev` and the loop subsystem are the host's, not namespaced. Nothing in
-    # this scenario's destroy/cleanup ever called `losetup -d`, so every past
-    # run leaked one loop device still bound to that run's now-deleted
-    # container filesystem (a dead inode a loop device can hold open
-    # indefinitely). Confirmed live on the runner: `losetup -a` showed 11
-    # devices, all pointed at this same path, none of them this container's
-    # (which has never attached one yet). Enough of those and `losetup -f`
-    # has nothing free to hand out. Sweep them before creating a new one —
-    # self-healing regardless of how many earlier runs leaked.
+    # These containers run privileged, sharing the runner host's dockerd —
+    # `/dev` and the loop subsystem are the host's, not namespaced. An
+    # interrupted run can leave its loop attachment behind, so cleanup
+    # detaches it and this step sweeps stale attachments before a new run.
     - name: Detach loop devices leaked by earlier scenario runs
       ansible.builtin.shell:
         executable: /bin/bash
