@@ -11,6 +11,7 @@ import os
 from collections import defaultdict
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 from dev_job import DevJobs, label_names
 from github_audit import PR_URL, count_outcomes
@@ -275,6 +276,7 @@ def workflow_task(name: str, crons: list[str], events: list[str]):
         name=f"work-loop-{name}",
         on_crons=crons,
         on_events=events,
+        input_validator=dict[str, Any],
         concurrency=single_flight(f"work-loop-{name}"),
         execution_timeout=timedelta(minutes=45),
         retries=0,
@@ -282,22 +284,22 @@ def workflow_task(name: str, crons: list[str], events: list[str]):
 
 
 @workflow_task("intake", ["7-59/10 * * * *"], ["vikunja:task.created", "vikunja:task.updated"])
-def intake(input: None, ctx: Context) -> dict:
+def intake(input: dict[str, Any] | None, ctx: Context) -> dict:
     return run_workflow("intake", ctx, input or {}, intake_steps)
 
 
 @workflow_task("dispatch", ["3-59/10 * * * *"], [])
-def dispatch(input: None, ctx: Context) -> dict:
+def dispatch(input: dict[str, Any] | None, ctx: Context) -> dict:
     return run_workflow("dispatch", ctx, input or {}, dispatch_steps)
 
 
 @workflow_task("audit", ["11 */2 * * *"], [])
-def audit(input: None, ctx: Context) -> dict:
+def audit(input: dict[str, Any] | None, ctx: Context) -> dict:
     return run_workflow("audit", ctx, input or {}, audit_steps)
 
 
 @workflow_task("dev-job", ["9-59/10 * * * *"], [])
-def dev_job_run(input: None, ctx: Context) -> dict:
+def dev_job_run(input: dict[str, Any] | None, ctx: Context) -> dict:
     return run_workflow("dev-job", ctx, input or {}, dev_job_steps)
 
 

@@ -93,7 +93,10 @@ def test_work_loop_workflows_use_the_pinned_real_sdk(monkeypatch):
             assert config.name == name
             assert config.on_crons == crons
             assert config.on_events == events
-            assert config.input_validator is None
+            payload = {"task": {"id": 1}}
+            assert workflow.input_validator is not None
+            assert workflow.input_validator.validate_python(payload) == payload
+            assert workflow.input_validator.validate_python({}) == {}
             concurrency = workflow.tasks[0]._concurrency
             assert len(concurrency) == 1
             assert isinstance(concurrency[0], sdk.ConcurrencyStrategy)
