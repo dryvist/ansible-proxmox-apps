@@ -9,13 +9,12 @@ agents on the LLM router.
 import json
 import os
 from collections import defaultdict
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
-
-from hatchet_sdk import ConcurrencyExpression, ConcurrencyLimitStrategy, Context, EmptyModel, Hatchet
 
 from dev_job import DevJobs, label_names
 from github_audit import PR_URL, count_outcomes
+from hatchet_sdk import ConcurrencyStrategy, Context, Hatchet
 from hindsight import recall, retain
 from router_io import answer_json, ask, caller, emit
 
@@ -117,7 +116,7 @@ def audit_record(ctx: Context, run: str) -> str:
 
 
 def utc_now() -> str:
-    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def openhands_tasks(ctx: Context, run: str) -> list[dict]:
@@ -264,10 +263,10 @@ def audit_steps(ctx: Context, run: str, memory: dict, event: dict) -> dict:
     return {"limit": throughput.get("limit"), "intake": intake, "passed": passed, "reviewed": reviewed, "stale": stale}
 
 
-def single_flight(name: str) -> ConcurrencyExpression:
+def single_flight(name: str) -> ConcurrencyStrategy:
     # One run per workflow at a time; a trigger that finds one running is dropped.
-    return ConcurrencyExpression(
-        expression=f"'{name}'", max_runs=1, limit_strategy=ConcurrencyLimitStrategy.CANCEL_NEWEST
+    return ConcurrencyStrategy(
+        expression=f"'{name}'", max_runs=1, strategy="CANCEL_NEWEST"
     )
 
 
@@ -276,7 +275,6 @@ def workflow_task(name: str, crons: list[str], events: list[str]):
         name=f"work-loop-{name}",
         on_crons=crons,
         on_events=events,
-        input_validator=EmptyModel,
         concurrency=single_flight(f"work-loop-{name}"),
         execution_timeout=timedelta(minutes=45),
         retries=0,
@@ -284,23 +282,23 @@ def workflow_task(name: str, crons: list[str], events: list[str]):
 
 
 @workflow_task("intake", ["7-59/10 * * * *"], ["vikunja:task.created", "vikunja:task.updated"])
-def intake(input: EmptyModel, ctx: Context) -> dict:
-    return run_workflow("intake", ctx, input.model_dump(), intake_steps)
+def intake(input: None, ctx: Context) -> dict:
+    return run_workflow("intake", ctx, input or {}, intake_steps)
 
 
 @workflow_task("dispatch", ["3-59/10 * * * *"], [])
-def dispatch(input: EmptyModel, ctx: Context) -> dict:
-    return run_workflow("dispatch", ctx, input.model_dump(), dispatch_steps)
+def dispatch(input: None, ctx: Context) -> dict:
+    return run_workflow("dispatch", ctx, input or {}, dispatch_steps)
 
 
 @workflow_task("audit", ["11 */2 * * *"], [])
-def audit(input: EmptyModel, ctx: Context) -> dict:
-    return run_workflow("audit", ctx, input.model_dump(), audit_steps)
+def audit(input: None, ctx: Context) -> dict:
+    return run_workflow("audit", ctx, input or {}, audit_steps)
 
 
 @workflow_task("dev-job", ["9-59/10 * * * *"], [])
-def dev_job_run(input: EmptyModel, ctx: Context) -> dict:
-    return run_workflow("dev-job", ctx, input.model_dump(), dev_job_steps)
+def dev_job_run(input: None, ctx: Context) -> dict:
+    return run_workflow("dev-job", ctx, input or {}, dev_job_steps)
 
 
 def main() -> None:

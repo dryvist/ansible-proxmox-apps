@@ -1,0 +1,106 @@
+"""Check the work-loop declarations against the pinned Hatchet SDK."""
+
+from __future__ import annotations
+
+import base64
+import importlib
+import json
+import os
+import socket
+import sys
+from importlib.metadata import version
+from pathlib import Path
+
+import yaml
+
+ROOT = Path(__file__).resolve().parent.parent
+WORK_LOOP = ROOT / "roles/hatchet_docker/files/work_loop"
+ROLE_DEFAULTS = ROOT / "roles/hatchet_docker/defaults/main.yml"
+MODULE_ROOTS = (
+    "hatchet_sdk",
+    "work_loop",
+    "dev_job",
+    "github_audit",
+    "hindsight",
+    "router_io",
+)
+
+
+def _is_sdk_or_work_loop_module(name: str) -> bool:
+    return any(name == root or name.startswith(f"{root}.") for root in MODULE_ROOTS)
+
+
+def _unsigned_test_jwt(claims: dict[str, str]) -> str:
+    def encode(value: bytes) -> str:
+        return base64.urlsafe_b64encode(value).decode("ascii").rstrip("=")
+
+    header = encode(b'{"alg":"none","typ":"JWT"}')
+    payload = encode(json.dumps(claims).encode("utf-8"))
+    return f"{header}.{payload}.sig"
+
+
+def test_work_loop_workflows_use_the_pinned_real_sdk(monkeypatch):
+    defaults = yaml.safe_load(ROLE_DEFAULTS.read_text(encoding="utf-8"))
+    assert version("hatchet-sdk") == defaults["hatchet_docker_work_loop_sdk_version"]
+
+    for name in tuple(os.environ):
+        if name.startswith("HATCHET_CLIENT_"):
+            monkeypatch.delenv(name, raising=False)
+
+    claims = {
+        "sub": "00000000-0000-0000-0000-000000000000",
+        "server_url": "http://127.0.0.1:1",
+        "grpc_broadcast_address": "127.0.0.1:1",
+    }
+    monkeypatch.setenv("HATCHET_CLIENT_TOKEN", _unsigned_test_jwt(claims))
+    monkeypatch.setenv("HATCHET_CLIENT_TLS_STRATEGY", "none")
+
+    def reject_connection(*_args, **_kwargs):
+        raise AssertionError("the real-SDK import test must remain offline")
+
+    monkeypatch.setattr(socket, "create_connection", reject_connection)
+    monkeypatch.setattr(socket.socket, "connect", reject_connection)
+
+    original_modules = {
+        name: module
+        for name, module in sys.modules.items()
+        if _is_sdk_or_work_loop_module(name)
+    }
+    for name in tuple(sys.modules):
+        if _is_sdk_or_work_loop_module(name):
+            del sys.modules[name]
+
+    try:
+        monkeypatch.syspath_prepend(str(WORK_LOOP))
+        monkeypatch.syspath_prepend(str(WORK_LOOP.parent))
+        sdk = importlib.import_module("hatchet_sdk")
+        assert sdk.__file__ is not None
+        worker = importlib.import_module("work_loop.worker")
+
+        workflows = (
+            (
+                worker.intake,
+                "work-loop-intake",
+                ["7-59/10 * * * *"],
+                ["vikunja:task.created", "vikunja:task.updated"],
+            ),
+            (worker.dispatch, "work-loop-dispatch", ["3-59/10 * * * *"], []),
+            (worker.dev_job_run, "work-loop-dev-job", ["9-59/10 * * * *"], []),
+            (worker.audit, "work-loop-audit", ["11 */2 * * *"], []),
+        )
+        for workflow, name, crons, events in workflows:
+            config = workflow._config
+            assert config.name == name
+            assert config.on_crons == crons
+            assert config.on_events == events
+            assert config.input_validator is None
+            concurrency = workflow.tasks[0]._concurrency
+            assert len(concurrency) == 1
+            assert isinstance(concurrency[0], sdk.ConcurrencyStrategy)
+            assert concurrency[0].max_runs == 1
+            assert concurrency[0].strategy == "CANCEL_NEWEST"
+    finally:
+        for name in tuple(sys.modules):
+            if _is_sdk_or_work_loop_module(name):
+                del sys.modules[name]
+        sys.modules.update(original_modules)
