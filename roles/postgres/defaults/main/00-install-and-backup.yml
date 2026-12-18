@@ -80,6 +80,21 @@ postgres_pgdg_repo: >-
 #                 installed via postgres_extension_packages below.
 postgres_managed_databases: []
 
+# Database consumers from the contracts catalog. The inventory collection
+# supplies this list when available; keeping it empty makes older collection
+# pins behave exactly as before.
+database_consumers: []
+
+# Catalog cluster identity for this PostgreSQL role invocation. Set per
+# PostgreSQL inventory group when that group consumes the shared catalog.
+postgres_database_consumer_cluster: ""
+
+# Resolved catalog entries are kept separate from the inventory-owned map so
+# repeated role includes cannot append them twice or alter existing entries.
+postgres_database_consumer_databases: []
+postgres_managed_databases_effective: >-
+  {{ postgres_managed_databases + postgres_database_consumer_databases }}
+
 # Read-only application logins for exporters that query existing databases.
 # Each entry:
 #   name       - login role name (not a database owner)
@@ -169,5 +184,5 @@ postgres_connection_report_db: ""
 
 # Release-.deb extensions some managed database asks for. Derived; do not set.
 postgres_release_deb_extensions: >-
-  {{ postgres_managed_databases | map(attribute='extensions', default=[])
+  {{ postgres_managed_databases_effective | map(attribute='extensions', default=[])
      | flatten | unique | select('in', postgres_extension_debs) | list }}

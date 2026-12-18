@@ -48,7 +48,7 @@
           or populate bao_apps_secrets — converging without it would set an empty
           password and lock the app out of its own database.
         quiet: true
-      loop: "{{ postgres_managed_databases }}"
+      loop: "{{ postgres_managed_databases_effective }}"
       loop_control:
         label: "{{ item.user }}"
       no_log: true
@@ -58,8 +58,9 @@
         name: "{{ item.user }}"
         password: "{{ item.password }}"
         role_attr_flags: LOGIN
+        conn_limit: "{{ item.connection_limit | default(omit) }}"
         state: present
-      loop: "{{ postgres_managed_databases }}"
+      loop: "{{ postgres_managed_databases_effective }}"
       loop_control:
         label: "{{ item.user }}"
       no_log: true
@@ -76,7 +77,7 @@
         lc_collate: C.UTF-8
         lc_ctype: C.UTF-8
         state: present
-      loop: "{{ postgres_managed_databases }}"
+      loop: "{{ postgres_managed_databases_effective }}"
       loop_control:
         label: "{{ item.name }}"
       no_log: true
@@ -88,7 +89,7 @@
         type: database
         privs: ALL
         state: present
-      loop: "{{ postgres_managed_databases }}"
+      loop: "{{ postgres_managed_databases_effective }}"
       loop_control:
         label: "{{ item.name }}"
       no_log: true
@@ -109,7 +110,7 @@
         cascade: true
         state: present
       loop: >-
-        {{ postgres_managed_databases
+        {{ postgres_managed_databases_effective
            | subelements('extensions', skip_missing=True) }}
       when:
         - >-
@@ -122,7 +123,7 @@
         label: "{{ item.0.name }}: {{ item.1 }}"
 
     # Patroni mode: Patroni owns pg_hba.conf (patroni.yml.j2 renders these
-    # same entries from postgres_managed_databases into postgresql.pg_hba).
+    # same entries from postgres_managed_databases_effective into postgresql.pg_hba).
     - name: Allow each managed user to connect from its client CIDR (scram)
       when: postgres_ha_manager != 'patroni'
       community.postgresql.postgresql_pg_hba:
@@ -133,7 +134,7 @@
         source: "{{ item.client_cidr }}"
         method: scram-sha-256
         state: present
-      loop: "{{ postgres_managed_databases }}"
+      loop: "{{ postgres_managed_databases_effective }}"
       loop_control:
         label: "{{ item.name }} <- {{ item.client_cidr }}"
       no_log: true

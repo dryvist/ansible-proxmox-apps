@@ -1,0 +1,109 @@
+---
+# The existing resource-domain prefetch publishes OpenBao fields in
+# `bao_apps_secrets`; catalog `password_secret.field` names that top-level key.
+# The existing network contract exposes area ranges as NETWORK_CIDR_<AREA>.
+- name: Validate the database consumer catalog input
+  ansible.builtin.assert:
+    that:
+      - database_consumers is sequence
+      - database_consumers is not string
+    fail_msg: database_consumers must be a list from the contracts catalog.
+    quiet: true
+  when: database_consumers | length > 0
+
+- name: Require name and cluster on every database consumer record
+  ansible.builtin.assert:
+    that:
+      - item is mapping
+      - item.name is defined
+      - item.cluster is defined
+    fail_msg: Every database consumer needs a name and cluster.
+    quiet: true
+  loop: "{{ database_consumers }}"
+  loop_control:
+    label: "{{ item.name | default('unnamed') }}"
+  when: database_consumers | length > 0
+
+- name: Require a cluster identity when catalog consumers are present
+  ansible.builtin.assert:
+    that:
+      - postgres_database_consumer_cluster | length > 0
+    fail_msg: postgres_database_consumer_cluster must match the catalog cluster name.
+    quiet: true
+  when: database_consumers | length > 0
+
+- name: Select consumers for this PostgreSQL cluster
+  ansible.builtin.set_fact:
+    postgres_database_consumers_for_cluster: >-
+      {{ database_consumers
+         | selectattr('cluster', 'equalto', postgres_database_consumer_cluster)
+         | list }}
+    postgres_database_consumer_databases: []
+
+- name: Validate selected database consumer records
+  ansible.builtin.assert:
+    that:
+      - item.name is match('^[a-z_][a-z0-9_]{0,62}$')
+      - item.source_area is match('^[A-Za-z0-9]+([_-][A-Za-z0-9]+)*$')
+      - item.password_secret is mapping
+      - item.password_secret.mount | default('', true) | length > 0
+      - item.password_secret.path | default('', true) | length > 0
+      - item.password_secret.field | default('', true) | length > 0
+      - item.password_secret.field in (bao_apps_secrets | default({}))
+      - >-
+        lookup('env', 'NETWORK_CIDR_' ~
+          (item.source_area | upper | replace('-', '_')))
+        | default('', true) | length > 0
+      - item.extensions is not defined or (item.extensions is sequence and item.extensions is not string)
+      - item.connection_limit is not defined or (item.connection_limit is integer and item.connection_limit > 0)
+    fail_msg: >-
+      A database consumer is missing a valid name, source area, OpenBao field,
+      area CIDR, extension list, or positive connection limit.
+    quiet: true
+  loop: "{{ postgres_database_consumers_for_cluster }}"
+  loop_control:
+    label: "{{ item.name }}"
+  no_log: true
+
+- name: Build the effective managed database list
+  ansible.builtin.set_fact:
+    postgres_managed_databases_effective: >-
+      {{ postgres_managed_databases + postgres_database_consumer_databases }}
+  no_log: true
+
+- name: Reject duplicate or already-managed database consumer names
+  ansible.builtin.assert:
+    that:
+      - >-
+        (postgres_database_consumers_for_cluster | map(attribute='name') | list | unique | length)
+        == (postgres_database_consumers_for_cluster | length)
+      - >-
+        (postgres_database_consumers_for_cluster | map(attribute='name') | list
+         | intersect(postgres_managed_databases | map(attribute='name') | list)
+         | length) == 0
+    fail_msg: >-
+      Database consumer names must be unique and must not replace an existing
+      managed database or role.
+    quiet: true
+  when: postgres_database_consumers_for_cluster | length > 0
+
+- name: Add each catalog consumer to the effective managed database list
+  ansible.builtin.set_fact:
+    postgres_database_consumer_databases: >-
+      {{ postgres_database_consumer_databases + [
+           {
+             'name': item.name,
+             'user': item.name,
+             'password': bao_apps_secrets[item.password_secret.field],
+             'client_cidr': lookup('env', 'NETWORK_CIDR_' ~
+               (item.source_area | upper | replace('-', '_'))),
+             'extensions': item.extensions | default([])
+           } | combine(
+             {'connection_limit': item.connection_limit}
+             if item.connection_limit is defined else {}
+           )
+         ] }}
+  loop: "{{ postgres_database_consumers_for_cluster }}"
+  loop_control:
+    label: "{{ item.name }}"
+  no_log: true

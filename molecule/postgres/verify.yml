@@ -135,16 +135,53 @@
   vars:
     nautobot_db_password: molecule-nautobot-pw
     postgres_cluster_name: main
+    postgres_database_consumer_cluster: molecule-cluster
+    bao_apps_secrets:
+      synthetic_consumer_db_password: molecule-synthetic-consumer-pw
+    database_consumers:
+      - name: synthetic_consumer
+        cluster: molecule-cluster
+        source_area: synthetic
+        password_secret:
+          mount: secret
+          path: apps/synthetic-consumer
+          field: synthetic_consumer_db_password
+        connection_limit: 20
     # This play re-runs the role (see the reconcile task below), so it needs
     # the same override converge.yml carries: the PITR tier is on by default
     # and asserts an S3 endpoint CI cannot supply. Set at play level so any
     # future role re-run inherits it rather than rediscovering this.
     postgres_pgbackrest_enabled: false
-    drill_managed_databases:
+    postgres_managed_databases:
       - name: nautobot
         user: nautobot
         password: molecule-nautobot-pw
         client_cidr: 127.0.0.1/32
+      - name: vikunja
+        user: vikunja
+        password: molecule-vikunja-pw
+        client_cidr: 127.0.0.1/32
+      - name: homebox
+        user: homebox
+        password: molecule-homebox-pw
+        client_cidr: 127.0.0.1/32
+      - name: zammad
+        user: zammad
+        password: molecule-zammad-pw
+        client_cidr: 127.0.0.1/32
+      - name: immich
+        user: immich
+        password: molecule-immich-pw
+        client_cidr: 127.0.0.1/32
+      - name: n8n
+        user: n8n
+        password: molecule-n8n-pw
+        client_cidr: 127.0.0.1/32
+      - name: hatchet
+        user: hatchet
+        password: molecule-hatchet-pw
+        client_cidr: 127.0.0.1/32
+    drill_managed_databases: "{{ postgres_managed_databases }}"
 
   tasks:
     - name: Discover installed PostgreSQL major
@@ -193,6 +230,31 @@
           - nautobot_conn.query_result[0].db == 'nautobot'
         fail_msg: "nautobot role could not authenticate to the nautobot database over TCP"
 
+    - name: Connect as the synthetic consumer and create a schema
+      community.postgresql.postgresql_query:
+        login_host: 127.0.0.1
+        login_user: synthetic_consumer
+        login_password: molecule-synthetic-consumer-pw
+        login_db: synthetic_consumer
+        query: CREATE SCHEMA IF NOT EXISTS consumer_schema
+      changed_when: false
+      no_log: true
+
+    - name: Assert the synthetic consumer connection limit is present
+      become: true
+      become_user: postgres
+      community.postgresql.postgresql_query:
+        login_db: postgres
+        query: "SELECT rolconnlimit FROM pg_roles WHERE rolname = 'synthetic_consumer'"
+      register: synthetic_consumer_role
+      changed_when: false
+
+    - name: Check the synthetic consumer connection limit
+      ansible.builtin.assert:
+        that:
+          - synthetic_consumer_role.query_result[0].rolconnlimit == 20
+        quiet: true
+
     - name: Read pg_hba.conf
       ansible.builtin.slurp:
         src: "{{ postgres_conf_dir }}/pg_hba.conf"
@@ -203,9 +265,21 @@
         that:
           - "'nautobot' in hba"
           - "'scram-sha-256' in hba"
+          - "'synthetic_consumer' in hba"
         fail_msg: "pg_hba.conf is missing the scram host rule for nautobot"
       vars:
         hba: "{{ pg_hba.content | b64decode }}"
+
+    - name: Read the pg_dump backup script
+      ansible.builtin.slurp:
+        src: /usr/local/bin/pg-backup.sh
+      register: postgres_backup_script
+
+    - name: Assert the synthetic database is included in pg_dump backups
+      ansible.builtin.assert:
+        that:
+          - "'--dbname=\"synthetic_consumer\"' in (postgres_backup_script.content | b64decode)"
+        quiet: true
 
     - name: Stat the backup timer unit
       ansible.builtin.stat:
@@ -247,11 +321,44 @@
         # is unsatisfiable here by construction. This re-run exercises the
         # orphan-slot reconcile, not replication health.
         postgres_assert_topology: false
-        postgres_managed_databases:
-          - name: nautobot
-            user: nautobot
-            password: molecule-nautobot-pw
-            client_cidr: 127.0.0.1/32
+
+    - name: Assert the inventory database map remains unchanged
+      ansible.builtin.assert:
+        that:
+          - postgres_managed_databases | length == 7
+          - >-
+            (postgres_managed_databases | map(attribute='name') | list)
+            == ['nautobot', 'vikunja', 'homebox', 'zammad', 'immich', 'n8n', 'hatchet']
+          - postgres_managed_databases_effective | length == 8
+          - postgres_managed_databases_effective[-1].name == 'synthetic_consumer'
+        quiet: true
+
+    - name: Read the existing managed database owners
+      become: true
+      become_user: postgres
+      community.postgresql.postgresql_query:
+        login_db: postgres
+        query: >-
+          SELECT datname AS name, pg_get_userbyid(datdba) AS owner
+          FROM pg_database
+          WHERE datname IN ('nautobot', 'vikunja', 'homebox', 'zammad', 'immich', 'n8n', 'hatchet')
+          ORDER BY datname
+      register: existing_database_owners
+      changed_when: false
+
+    - name: Assert all existing databases retain their owners
+      ansible.builtin.assert:
+        that:
+          - existing_database_owners.query_result | length == 7
+          - >-
+            existing_database_owners.query_result
+            | map(attribute='name') | list
+            == ['hatchet', 'homebox', 'immich', 'n8n', 'nautobot', 'vikunja', 'zammad']
+          - >-
+            existing_database_owners.query_result
+            | map(attribute='owner') | list
+            == ['hatchet', 'homebox', 'immich', 'n8n', 'nautobot', 'vikunja', 'zammad']
+        quiet: true
 
     - name: Query physical replication slots after reconcile
       become: true

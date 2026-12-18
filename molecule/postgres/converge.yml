@@ -1,9 +1,7 @@
 ---
-# Converge the postgres role with a local-only listener and a single managed
-# database (nautobot). The client CIDR is loopback so the verify play can prove
-# scram auth over TCP without a second host. These vars stand in for what
-# group_vars/postgres_group.yml supplies live (bao password, data-VLAN address,
-# apps-subnet CIDR).
+# Converge the postgres role with a local-only listener and all seven current
+# managed databases plus one catalog consumer. Loopback lets verify prove
+# scram auth and database-owner CREATE privileges without a second host.
 - name: Converge
   hosts: all
   become: true
@@ -42,6 +40,42 @@
         user: nautobot
         password: molecule-nautobot-pw
         client_cidr: 127.0.0.1/32
+      - name: vikunja
+        user: vikunja
+        password: molecule-vikunja-pw
+        client_cidr: 127.0.0.1/32
+      - name: homebox
+        user: homebox
+        password: molecule-homebox-pw
+        client_cidr: 127.0.0.1/32
+      - name: zammad
+        user: zammad
+        password: molecule-zammad-pw
+        client_cidr: 127.0.0.1/32
+      - name: immich
+        user: immich
+        password: molecule-immich-pw
+        client_cidr: 127.0.0.1/32
+      - name: n8n
+        user: n8n
+        password: molecule-n8n-pw
+        client_cidr: 127.0.0.1/32
+      - name: hatchet
+        user: hatchet
+        password: molecule-hatchet-pw
+        client_cidr: 127.0.0.1/32
+    postgres_database_consumer_cluster: molecule-cluster
+    bao_apps_secrets:
+      synthetic_consumer_db_password: molecule-synthetic-consumer-pw
+    database_consumers:
+      - name: synthetic_consumer
+        cluster: molecule-cluster
+        source_area: synthetic
+        password_secret:
+          mount: secret
+          path: apps/synthetic-consumer
+          field: synthetic_consumer_db_password
+        connection_limit: 20
 
   tasks:
     - name: Include postgres role
