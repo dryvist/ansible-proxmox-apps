@@ -1,0 +1,52 @@
+---
+- name: Render and verify the object-storage RustFS environment
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    ansible_become: false
+    _fixture_dir: "{{ render_tmp }}"
+    _object_storage_env_template: "{{ playbook_dir }}/../../../roles/object_storage/templates/object-storage.env.j2"
+    _expected_drive_settings:
+      - 'RUSTFS_DRIVE_TIMEOUT_HEALTH_ACTION="ignore_scanner"'
+      - 'RUSTFS_DRIVE_SUSPECT_FAILURE_THRESHOLD="5"'
+      - 'RUSTFS_DRIVE_MAX_TIMEOUT_DURATION="60"'
+      - 'RUSTFS_DRIVE_METADATA_TIMEOUT_SECS="60"'
+      - 'RUSTFS_DRIVE_DISK_INFO_TIMEOUT_SECS="60"'
+      - 'RUSTFS_DRIVE_LIST_DIR_TIMEOUT_SECS="60"'
+      - 'RUSTFS_DRIVE_WALKDIR_TIMEOUT_SECS="60"'
+      - 'RUSTFS_DRIVE_WALKDIR_STALL_TIMEOUT_SECS="60"'
+      - 'RUSTFS_DRIVE_WALKDIR_PEEK_TIMEOUT_SECS="120"'
+      - 'RUSTFS_DRIVE_ACTIVE_CHECK_TIMEOUT_SECS="30"'
+      - 'RUSTFS_SCANNER_SPEED="slowest"'
+      - 'RUSTFS_HEAL_MAX_CONCURRENT_HEALS="1"'
+  tasks:
+    - name: Load the object-storage drive defaults
+      ansible.builtin.include_vars:
+        file: "{{ playbook_dir }}/../../../roles/object_storage/defaults/main/06-drive-timeout.yml"
+
+    - name: Render the RustFS environment using role defaults
+      ansible.builtin.template:
+        src: "{{ _object_storage_env_template }}"
+        dest: "{{ _fixture_dir }}/object-storage.env"
+        mode: "0644"
+      vars:
+        object_storage_data_dir: /srv/object-storage/data
+        object_storage_s3_port: 9000
+        object_storage_console_port: 9001
+        object_storage_root_user: render-user
+        object_storage_root_password: render-password
+        object_storage_region: us-east-1
+
+    - name: Read the rendered RustFS environment
+      ansible.builtin.slurp:
+        src: "{{ _fixture_dir }}/object-storage.env"
+      register: _rendered_object_storage_env
+
+    - name: Assert every pinned RustFS setting is rendered from the defaults
+      vars:
+        _rendered_lines: "{{ _rendered_object_storage_env.content | b64decode | regex_findall('(?m)^.+$') }}"
+      ansible.builtin.assert:
+        that:
+          - _expected_drive_settings | difference(_rendered_lines) | length == 0
+        fail_msg: "The object-storage environment is missing one or more RustFS drive defaults."

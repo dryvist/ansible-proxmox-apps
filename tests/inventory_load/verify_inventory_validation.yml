@@ -7,3 +7,19 @@
   tasks:
     - name: Resolve and validate tofu_data
       ansible.builtin.include_tasks: ../../inventory/load_tofu/validate.yml
+
+    - name: Verify local supplementary ingress preserves the base inventory
+      ansible.builtin.assert:
+        that:
+          - >-
+            tofu_data | dict2items | rejectattr('key', 'equalto', 'ingress') | list
+            == _base_inventory | dict2items | rejectattr('key', 'equalto', 'ingress') | list
+          - tofu_data.ingress[:(_base_inventory.ingress | length)] == _base_inventory.ingress
+          - _apps_inventory.ingress | difference(tofu_data.ingress) | length == 0
+      vars:
+        _base_inventory: >-
+          {{ lookup('ansible.builtin.file', lookup('ansible.builtin.env', 'TOFU_INVENTORY_PATH')) | from_json }}
+        _apps_inventory: '{{ lookup("ansible.builtin.file", item.path) | from_json }}'
+      loop: '{{ inventory_resolve_ingress_sources | default([]) | selectattr("path", "defined") | list }}'
+      loop_control:
+        label: '{{ item.path }}'

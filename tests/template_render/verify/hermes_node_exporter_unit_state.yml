@@ -1,0 +1,51 @@
+---
+# Renders the real node_exporter service template against the Hermes agent
+# inventory group, then checks the units its systemd collector would export.
+- name: Verify Hermes node_exporter systemd unit metrics
+  hosts: localhost
+  connection: local
+  gather_facts: false
+
+  vars:
+    ansible_become: false
+    ansible_managed: Ansible managed
+    _expected_node_exporter_extra_args:
+      - --collector.systemd
+      - '--collector.systemd.unit-include=hermes-.*[.]service'
+    _node_exporter_template: "{{ playbook_dir }}/../../../roles/node_exporter/templates/node_exporter.service.j2"
+    _node_exporter_virt_container:
+      rc: 1
+
+  vars_files:
+    - "../../../roles/node_exporter/defaults/main.yml"
+    - "../../../inventory/group_vars/all.yml"
+    - "../../../inventory/group_vars/hermes_agent_group.yml"
+
+  tasks:
+    - name: Render the node_exporter systemd service
+      ansible.builtin.set_fact:
+        _node_exporter_service: "{{ lookup('ansible.builtin.template', _node_exporter_template) }}"
+      vars:
+        # This address only renders ExecStart; this verify checks collector
+        # arguments, not guest network discovery.
+        node_exporter_listen_address: 127.0.0.1
+
+    - name: Hermes node_exporter service enables only the requested unit collector flags
+      ansible.builtin.assert:
+        quiet: true
+        that:
+          - node_exporter_extra_args == _expected_node_exporter_extra_args
+          - _expected_node_exporter_extra_args[0] in _node_exporter_service
+          - _expected_node_exporter_extra_args[1] in _node_exporter_service
+          - "'\\\\' not in _expected_node_exporter_extra_args[1]"
+          - "'hermes-gateway.service' is match(_unit_include_re)"
+          - "'hermes-cron-scheduler.service' is match(_unit_include_re)"
+          - "'hermesXservice' is not match(_unit_include_re)"
+          - "'ssh.service' is not match(_unit_include_re)"
+        fail_msg: >-
+          The rendered Hermes node_exporter service must contain the two
+          systemd collector flags from hermes_agent_group inventory, with a
+          unit pattern that has no backslash and matches only Hermes units.
+      vars:
+        _unit_include_re: >-
+          ^(?:{{ _expected_node_exporter_extra_args[1].split('unit-include=')[1] }})$

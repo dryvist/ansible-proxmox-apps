@@ -1,5 +1,39 @@
 # Changelog
 
+## [5.147.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.146.1...v5.147.0) (2026-12-18)
+
+
+### Features
+
+* **cribl-packs:** resolve pinned Dispensary packs into the mirror manifest ([#4583](https://github.com/dryvist/ansible-proxmox-apps/issues/4583)) ([e17e8cf](https://github.com/dryvist/ansible-proxmox-apps/commit/e17e8cf571b8898779c63f49a60ba47f3009c24d))
+* **cribl-packs:** upload pinned Dispensary packs to the mirror ([#4587](https://github.com/dryvist/ansible-proxmox-apps/issues/4587)) ([1a1b26c](https://github.com/dryvist/ansible-proxmox-apps/commit/1a1b26c970feb81ab27ae171706f076e28f87783))
+* **ingress:** accept an optional application route inventory ([#4604](https://github.com/dryvist/ansible-proxmox-apps/issues/4604)) ([f0ef85d](https://github.com/dryvist/ansible-proxmox-apps/commit/f0ef85da3e6f54b7e09476bbe4eac6bc2b6f7dc0))
+* **node-exporter:** export Hermes unit state ([#4573](https://github.com/dryvist/ansible-proxmox-apps/issues/4573)) ([f7c73ab](https://github.com/dryvist/ansible-proxmox-apps/commit/f7c73ab3fc5cad91a78f50e46570a9c8503057db))
+* **ntfy:** add a critical topic routed to its own Slack channel ([#4590](https://github.com/dryvist/ansible-proxmox-apps/issues/4590)) ([1502cbc](https://github.com/dryvist/ansible-proxmox-apps/commit/1502cbc9a1162859954382642bb718b6596037b4))
+* **youtrack:** add closure-log app ([#4594](https://github.com/dryvist/ansible-proxmox-apps/issues/4594)) ([184c0d4](https://github.com/dryvist/ansible-proxmox-apps/commit/184c0d41cccc833591119dda52b0fd256b02e06c))
+* **youtrack:** declare agent acceptance project ([#4601](https://github.com/dryvist/ansible-proxmox-apps/issues/4601)) ([361320b](https://github.com/dryvist/ansible-proxmox-apps/commit/361320b052c6fc72b9a3853dfb99e17d145648ad))
+* **youtrack:** enable the agent role, clerk and closure log ([#4595](https://github.com/dryvist/ansible-proxmox-apps/issues/4595)) ([32e8c45](https://github.com/dryvist/ansible-proxmox-apps/commit/32e8c45a63e9d922cb5373c7c8f872d7317a2dee))
+* **youtrack:** re-create only the clerk token on request ([#4600](https://github.com/dryvist/ansible-proxmox-apps/issues/4600)) ([c63e81f](https://github.com/dryvist/ansible-proxmox-apps/commit/c63e81fddf9b0b84a6f2721d8cda6adf4d4f710f))
+* **youtrack:** YouTrack clerk service account and key ([#4593](https://github.com/dryvist/ansible-proxmox-apps/issues/4593)) ([5f7d300](https://github.com/dryvist/ansible-proxmox-apps/commit/5f7d3005df72e3cc3b0b041831c1c12cce09c674))
+
+
+### Bug Fixes
+
+* **github_runner:** reclaim unused named CI volumes ([#4605](https://github.com/dryvist/ansible-proxmox-apps/issues/4605)) ([9e0892a](https://github.com/dryvist/ansible-proxmox-apps/commit/9e0892a94d44d8f9043e7d89de2e8ff0be022c75))
+* **hatchet_docker:** map the work-loop worker keys from their stored field names ([#4579](https://github.com/dryvist/ansible-proxmox-apps/issues/4579)) ([3d8e17d](https://github.com/dryvist/ansible-proxmox-apps/commit/3d8e17d2b451a80868389c27599fb51a725706d4))
+* **hatchet_docker:** port the work-loop worker to hatchet-sdk v2 ([#4606](https://github.com/dryvist/ansible-proxmox-apps/issues/4606)) ([e462b80](https://github.com/dryvist/ansible-proxmox-apps/commit/e462b80b699b84e072c101da2c8a61a8f134e60d))
+* **immich:** reach Valkey and machine learning by guest name ([#4588](https://github.com/dryvist/ansible-proxmox-apps/issues/4588)) ([19ac303](https://github.com/dryvist/ansible-proxmox-apps/commit/19ac303fb4bd1571f4da4dce7ffc9b054ddc7987))
+* **molecule:** stop runs leaking volumes and loop devices onto runners ([#4598](https://github.com/dryvist/ansible-proxmox-apps/issues/4598)) ([d6382d5](https://github.com/dryvist/ansible-proxmox-apps/commit/d6382d57e8225e2af4eb75368d6e5d3ea334df34))
+* **ntfy:** post routed topics only to their own Slack channel ([#4591](https://github.com/dryvist/ansible-proxmox-apps/issues/4591)) ([4b4d8b4](https://github.com/dryvist/ansible-proxmox-apps/commit/4b4d8b4893b2049ffe81713fc3848d8bed151267))
+* **ntfy:** single-quote the Slack post template in the forwarder env file ([#4589](https://github.com/dryvist/ansible-proxmox-apps/issues/4589)) ([b4e05a4](https://github.com/dryvist/ansible-proxmox-apps/commit/b4e05a4c71a7fc506ba165066151fddb250f8f1b))
+* **object-storage:** tune RustFS drive timeouts for rotational storage ([#4585](https://github.com/dryvist/ansible-proxmox-apps/issues/4585)) ([34945fa](https://github.com/dryvist/ansible-proxmox-apps/commit/34945fae1f0c2bb09a97da3d3bfd2fe376409101))
+* **openbao-secrets:** fetch only the in-scope watchdog groups domains ([#4603](https://github.com/dryvist/ansible-proxmox-apps/issues/4603)) ([c6a072d](https://github.com/dryvist/ansible-proxmox-apps/commit/c6a072d316e582a6557557da20f13cae449b23ab))
+* **openbao:** list the role's splunk phase tag in the include ([#4582](https://github.com/dryvist/ansible-proxmox-apps/issues/4582)) ([32bcca5](https://github.com/dryvist/ansible-proxmox-apps/commit/32bcca580ea818b350feee06c504ebeb09315521))
+* **tests:** remove object_storage_env.yml import from verify_templates.yml ([#4586](https://github.com/dryvist/ansible-proxmox-apps/issues/4586)) ([4930671](https://github.com/dryvist/ansible-proxmox-apps/commit/4930671a02519d36d3e241901414e1226a426b05))
+* **youtrack:** give the clerk account the built-in Contributor role ([#4596](https://github.com/dryvist/ansible-proxmox-apps/issues/4596)) ([ecbe595](https://github.com/dryvist/ansible-proxmox-apps/commit/ecbe595e20b6d881d1f0914d7b41574da909cdab))
+* **youtrack:** stop the clerk block's validate_certs template loop ([#4597](https://github.com/dryvist/ansible-proxmox-apps/issues/4597)) ([3eacb33](https://github.com/dryvist/ansible-proxmox-apps/commit/3eacb33ec5ac52c0a2e5d030e22065ec095f4602))
+* **youtrack:** use scoped admin API token ([#4602](https://github.com/dryvist/ansible-proxmox-apps/issues/4602)) ([43be897](https://github.com/dryvist/ansible-proxmox-apps/commit/43be8973e3495d035574f59153765ef85154ab07))
+
 ## [5.146.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.146.0...v5.146.1) (2026-12-14)
 
 

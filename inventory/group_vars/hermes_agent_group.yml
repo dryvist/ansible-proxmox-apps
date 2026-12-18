@@ -1,0 +1,14 @@
+---
+# Guests running the Hermes agent runtime (role owned by the ansible-proxmox-ai
+# peer repository). This repo owns their node_exporter baseline, so the unit
+# health series for the agent's own units is configured here.
+
+# Export systemd unit state for the agent's units: the Grafana Hermes rules
+# (rules-hermes.yml.j2) read node_systemd_unit_state, which the default
+# collector config does not enable.
+#
+# [.] keeps the dot literal without a backslash, which systemd ExecStart parsing
+# would consume -- same unit-include convention as postgres_group.yml.
+node_exporter_extra_args:
+  - --collector.systemd
+  - '--collector.systemd.unit-include=hermes-.*[.]service'

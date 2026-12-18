@@ -1,0 +1,325 @@
+---
+# Mirror the pinned Dispensary packs (cribl_packs_dispensary, validated by
+# validate-dispensary.yml) into object storage alongside the derived cc-*
+# mirror. Unlike the version-free cc-* keys, each pack lands at a versioned
+# key, cribl-packs/dispensary/<pack-id>/<version>.crbl, and its manifest
+# entry adds `source` and `support` on top of version/key/sha256.
+#
+# Downloads are checksum-pinned: get_url compares the asset against the
+# entry's sha256 and refuses (fails the play) on any mismatch, before
+# anything is uploaded. An existing versioned object is only skipped when its
+# stored sha256 metadata matches the pin; a missing or mismatching checksum
+# re-downloads and re-uploads the pinned asset. Uploads record the pin in the
+# object's sha256 user metadata so later runs can verify what they skip.
+#
+# Uploads and the manifest publish run under the same fail policy as the
+# cc-* sync (addon_mirror_fail_open): a failure either stops the play
+# (fail-closed) or continues (fail-open), and is not a rollback — objects
+# uploaded before it may remain in the bucket. The pinned download itself
+# always refuses hard: a checksum mismatch is an integrity fault, not a
+# transient one.
+
+# aws s3api head-object exits nonzero for a missing object — expected, it
+# drives the first upload. Any other nonzero (auth/network/bucket) fails
+# loud in the next task. The probe only reads, so check_mode: false keeps it
+# running under --check too: skipped there, the next task's item.rc read
+# would fail the README's --check --diff pass instead of mirroring nothing.
+- name: Query object storage for pinned Dispensary pack objects
+  ansible.builtin.command:
+    argv:
+      - aws
+      - s3api
+      - head-object
+      - --bucket
+      - "{{ object_storage_bucket }}"
+      - --key
+      - "{{ addon_mirror_object_storage_prefix }}/dispensary/{{ item.id }}/{{ item.version }}.crbl"
+  environment: "{{ s3_env }}"
+  loop: "{{ cribl_packs_dispensary }}"
+  loop_control:
+    label: "{{ item.id }} {{ item.version }}"
+  register: cribl_packs_dispensary_object_query
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  no_log: true
+
+- name: Validate head-object errors are only missing-object cases
+  ansible.builtin.assert:
+    that:
+      - >-
+        item.rc == 0
+        or 'Not Found' in ((item.stdout | default('')) ~ (item.stderr | default('')))
+        or '404' in ((item.stdout | default('')) ~ (item.stderr | default('')))
+    fail_msg: >-
+      head-object failed for {{ item.item.id }} {{ item.item.version }} with
+      rc={{ item.rc }}. Not a "missing object" — check object-storage
+      connectivity, OBJECT_STORAGE_ROOT_USER/PASSWORD, and bucket existence.
+    quiet: true
+  loop: "{{ cribl_packs_dispensary_object_query.results }}"
+  loop_control:
+    label: "{{ item.item.id }}"
+
+- name: Initialize the Dispensary sync list
+  ansible.builtin.set_fact:
+    cribl_packs_dispensary_to_sync: []
+
+# An existing object only counts as mirrored when its stored sha256 metadata
+# equals the pin: objects without that metadata (uploaded before the pin was
+# recorded) or with a mismatching checksum re-download and re-upload.
+- name: Build the list of Dispensary packs that need downloading
+  ansible.builtin.set_fact:
+    cribl_packs_dispensary_to_sync: >-
+      {{ cribl_packs_dispensary_to_sync + [item.item] }}
+  when: >-
+    item.rc != 0
+    or ((item.stdout | default('{}', true) | from_json).Metadata.sha256
+        | default('')) != item.item.sha256
+  loop: "{{ cribl_packs_dispensary_object_query.results }}"
+  loop_control:
+    label: "{{ item.item.id }} {{ item.item.version }}"
+  no_log: true
+
+- name: Ensure the Dispensary download directory exists
+  ansible.builtin.file:
+    path: "{{ addon_mirror_sync_tmpdir }}/dispensary"
+    state: directory
+    mode: "0700"
+
+- name: Initialize the Dispensary download list
+  ansible.builtin.set_fact:
+    cribl_packs_dispensary_downloads: []
+  no_log: true
+
+# github.com release assets download under the same short-lived read path as
+# the cc-* API calls: a per-org token minted by mint-github-tokens.yml (the
+# play's cribl_packs_mint_orgs already covered the asset's org). Other
+# sources download anonymously.
+- name: Attach the per-source download headers to each unsynced pack
+  ansible.builtin.set_fact:
+    cribl_packs_dispensary_downloads: >-
+      {{ cribl_packs_dispensary_downloads + [item | combine({
+        'download_headers': (
+          {'Authorization': 'Bearer ' ~ cribl_packs_github_tokens[item.source
+             | regex_replace('^https://github[.]com/([^/]+)/.*$', '\1')]}
+          if (item.source is match('^https://github[.]com/')) else {}
+        ),
+      })] }}
+  loop: "{{ cribl_packs_dispensary_to_sync }}"
+  loop_control:
+    label: "{{ item.id }} {{ item.version }}"
+  no_log: true
+
+# The pinned checksum makes the download self-verifying: get_url downloads to
+# a temporary file, compares the SHA-256, and fails the task (refusing the
+# mirror) on any mismatch. A matching destination file is not re-downloaded.
+- name: Download pinned Dispensary pack assets
+  ansible.builtin.get_url:
+    url: "{{ item.source }}"
+    dest: "{{ addon_mirror_sync_tmpdir }}/dispensary/{{ item.id }}-{{ item.version }}.crbl"
+    checksum: "sha256:{{ item.sha256 }}"
+    mode: "0600"
+    timeout: 120
+    headers: "{{ item.download_headers if item.download_headers else omit }}"
+    # The bearer token must not follow the redirect from github.com to the
+    # asset host.
+    unredirected_headers: ["Authorization"]
+  loop: "{{ cribl_packs_dispensary_downloads }}"
+  loop_control:
+    label: "{{ item.id }} {{ item.version }}"
+  # The headers carry the minted token; the result stays hidden like every
+  # other Authorization-bearing task here.
+  no_log: true
+
+- name: Sync verified Dispensary objects and publish the manifest
+  block:
+    - name: Upload verified Dispensary packs to object storage
+      ansible.builtin.command:
+        argv:
+          - aws
+          - s3
+          - cp
+          - "{{ addon_mirror_sync_tmpdir }}/dispensary/{{ item.id }}-{{ item.version }}.crbl"
+          - >-
+            {{ 's3://' ~ object_storage_bucket ~ '/' ~ addon_mirror_object_storage_prefix
+               ~ '/dispensary/' ~ item.id ~ '/' ~ item.version ~ '.crbl' }}
+          - --metadata
+          - "sha256={{ item.sha256 }}"
+      environment: "{{ s3_env }}"
+      loop: "{{ cribl_packs_dispensary_downloads }}"
+      loop_control:
+        label: "{{ item.id }} {{ item.version }}"
+      changed_when: true
+      no_log: true
+
+    - name: Read the published manifest (merge base)
+      ansible.builtin.command:
+        argv:
+          - aws
+          - s3
+          - cp
+          - "s3://{{ object_storage_bucket }}/{{ addon_mirror_object_storage_prefix }}/manifest.json"
+          - "-"
+      environment: "{{ s3_env }}"
+      register: cribl_packs_dispensary_manifest_read
+      changed_when: false
+      failed_when: false
+      no_log: true
+
+    # Never publish a manifest rebuilt from an unreadable base: the cc-*
+    # entries would be silently dropped.
+    - name: Require a readable manifest merge base
+      ansible.builtin.assert:
+        that:
+          - cribl_packs_dispensary_manifest_read.rc == 0
+        fail_msg: >-
+          Could not read the published cribl-packs/manifest.json (rc={{
+          cribl_packs_dispensary_manifest_read.rc }}); refusing to republish a
+          manifest that would drop the existing entries.
+        quiet: true
+
+    - name: Compute manifest keys already used by cc-* pack entries
+      ansible.builtin.set_fact:
+        cribl_packs_dispensary_cc_manifest_keys: >-
+          {{ (cribl_packs_dispensary_manifest_read.stdout | from_json)
+             | dict2items | rejectattr('value.support', 'defined')
+             | map(attribute='key') | list }}
+
+    - name: Refuse Dispensary ids that would overwrite cc-* pack entries
+      ansible.builtin.assert:
+        that:
+          - item.id not in (addon_mirror_desired | default([]) | map(attribute='name') | list)
+          - item.id not in cribl_packs_dispensary_cc_manifest_keys
+        fail_msg: >-
+          Dispensary pack id {{ item.id }} collides with an operator cc-*
+          pack. The id names the manifest key; choose a distinct id.
+        quiet: true
+      loop: "{{ cribl_packs_dispensary }}"
+      loop_control:
+        label: "{{ item.id }}"
+
+    - name: Merge the Dispensary entries into the manifest
+      ansible.builtin.set_fact:
+        cribl_packs_dispensary_manifest: >-
+          {{ (cribl_packs_dispensary_manifest
+              | default((cribl_packs_dispensary_manifest_read.stdout | from_json)))
+             | combine({
+               item.id: {
+                 'version': item.version,
+                 'key': addon_mirror_object_storage_prefix ~ '/dispensary/'
+                        ~ item.id ~ '/' ~ item.version ~ '.crbl',
+                 'sha256': item.sha256,
+                 'source': item.source,
+                 'support': item.support,
+               }
+             }) }}
+      loop: "{{ cribl_packs_dispensary }}"
+      loop_control:
+        label: "{{ item.id }}"
+
+    - name: Write manifest to controller tmpdir
+      ansible.builtin.copy:
+        content: "{{ cribl_packs_dispensary_manifest | to_nice_json }}\n"
+        dest: "{{ addon_mirror_sync_tmpdir }}/dispensary-manifest.json"
+        mode: "0600"
+
+    # The merge base read above is the published manifest; when the merge
+    # changed nothing, the upload would be a no-op rewrite. The task only
+    # runs on a real difference, so changed_when stays an honest "uploaded".
+    - name: Publish manifest.json to object storage
+      ansible.builtin.command:
+        argv:
+          - aws
+          - s3
+          - cp
+          - "{{ addon_mirror_sync_tmpdir }}/dispensary-manifest.json"
+          - "s3://{{ object_storage_bucket }}/{{ addon_mirror_object_storage_prefix }}/manifest.json"
+      environment: "{{ s3_env }}"
+      when: >-
+        cribl_packs_dispensary_manifest
+        != (cribl_packs_dispensary_manifest_read.stdout | from_json)
+      changed_when: true
+      no_log: true
+
+    - name: Read the published manifest back
+      ansible.builtin.command:
+        argv:
+          - aws
+          - s3
+          - cp
+          - "s3://{{ object_storage_bucket }}/{{ addon_mirror_object_storage_prefix }}/manifest.json"
+          - "-"
+      environment: "{{ s3_env }}"
+      register: cribl_packs_dispensary_manifest_verify
+      changed_when: false
+      no_log: true
+
+    - name: Verify the published manifest carries every pinned Dispensary pack
+      vars:
+        cribl_packs_dispensary_published: >-
+          {{ cribl_packs_dispensary_manifest_verify.stdout | default('{}', true) | from_json }}
+      ansible.builtin.assert:
+        that:
+          - cribl_packs_dispensary_manifest_verify.rc == 0
+          - cribl_packs_dispensary_published.get(item.id, {}).version == (item.version)
+          - >-
+            cribl_packs_dispensary_published.get(item.id, {}).key
+            == (addon_mirror_object_storage_prefix ~ '/dispensary/' ~ item.id ~ '/' ~ item.version ~ '.crbl')
+          - cribl_packs_dispensary_published.get(item.id, {}).sha256 == (item.sha256)
+          - cribl_packs_dispensary_published.get(item.id, {}).source == (item.source)
+          - cribl_packs_dispensary_published.get(item.id, {}).support == (item.support)
+        fail_msg: >-
+          manifest.json mismatch for Dispensary pack {{ item.id }}: expected
+          version {{ item.version }} at
+          {{ addon_mirror_object_storage_prefix }}/dispensary/{{ item.id }}/{{ item.version }}.crbl
+          with its pinned sha256, source and support (value drift).
+        quiet: true
+      loop: "{{ cribl_packs_dispensary }}"
+      loop_control:
+        label: "{{ item.id }}"
+
+  rescue:
+    - name: Stop a fail-closed Dispensary sync
+      ansible.builtin.fail:
+        msg: >-
+          Dispensary pack sync failed; the sync is not a rollback, so pack
+          objects uploaded before the failure may be present in the bucket,
+          and manifest.json was not republished.
+          {{ ansible_failed_result.msg | default('See preceding task.') }}
+      when: not (addon_mirror_fail_open | default(true) | bool)
+
+    - name: Continue a fail-open run from existing object-storage contents
+      ansible.builtin.debug:
+        msg: >-
+          Dispensary pack sync failed; the sync is not a rollback, so pack
+          objects uploaded before the failure may be present in the bucket,
+          and manifest.json was not republished. Proceeding with whatever is
+          already mirrored. Error:
+          {{ ansible_failed_result.msg | default('see preceding task') }}
+      when: addon_mirror_fail_open | default(true) | bool
+
+- name: Remove downloaded Dispensary packs from controller tmpdir
+  ansible.builtin.file:
+    path: "{{ addon_mirror_sync_tmpdir }}/dispensary/{{ item.id }}-{{ item.version }}.crbl"
+    state: absent
+  loop: "{{ cribl_packs_dispensary_downloads | default([]) }}"
+  loop_control:
+    label: "{{ item.id }} {{ item.version }}"
+  # The records carry the minted Authorization headers; keep the cleanup as
+  # quiet as the download and upload tasks.
+  no_log: true
+
+- name: Remove the Dispensary manifest from controller tmpdir
+  ansible.builtin.file:
+    path: "{{ addon_mirror_sync_tmpdir }}/dispensary-manifest.json"
+    state: absent
+  when: cribl_packs_dispensary_manifest is defined
+
+- name: Dispensary mirror summary
+  ansible.builtin.debug:
+    msg: >-
+      Dispensary mirror sync complete.
+      {{ cribl_packs_dispensary_downloads | default([]) | length }} of
+      {{ cribl_packs_dispensary | length }} pinned packs uploaded;
+      manifest.json published with {{ cribl_packs_dispensary_manifest | default({}) | length }} entries.
+  when: cribl_packs_dispensary_manifest is defined

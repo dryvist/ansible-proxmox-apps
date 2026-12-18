@@ -42,17 +42,20 @@ ntfy_docker_topics:
   - hardware
   - router-budget
   - status
+  - critical
 
 # Webhook key (in ntfy_docker_slack_webhooks) of the one high-priority channel
 # every alert topic is forwarded to. Required: the converge fails while it is
 # unseeded.
 ntfy_docker_slack_alerts_key: "{{ platform_alerts_slack_webhook_key }}"
 
-# Topics that ALSO post to a channel of their own, keyed by the same topic name
-# in ntfy_docker_slack_webhooks. Optional extras on top of the all-alerts
-# channel, but required once listed: the converge fails while any listed
-# topic's webhook is unseeded.
-ntfy_docker_slack_routes: []
+# Alert topics that post ONLY to a channel of their own, keyed by the same
+# topic name in ntfy_docker_slack_webhooks, instead of the all-alerts channel.
+# They stay Zammad candidates. Required once listed: the converge fails while
+# any listed topic's webhook is unseeded. critical carries paging alerts
+# (Splunk severity 5) to the critical-alerts channel.
+ntfy_docker_slack_routes:
+  - critical
 
 # Informational topics: each posts ONLY to its own Slack channel (keyed by the
 # topic name in ntfy_docker_slack_webhooks). They get no all-alerts forwarder
@@ -120,6 +123,7 @@ ntfy_docker_zammad_topic_groups:
   media: Media
   hardware: Homelab Infrastructure
   keystone: Incidents
+  critical: Incidents
   openbao: Homelab Infrastructure
   ai-jobs: AI/LLM Serving
 # Zammad connection for the subscriber's own token (svc-ntfy, seeded by
