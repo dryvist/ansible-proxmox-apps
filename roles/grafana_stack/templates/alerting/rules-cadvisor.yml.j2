@@ -1,0 +1,112 @@
+## Managed by Ansible (grafana_stack role) — do not edit by hand.
+## Generic container alerts from the cAdvisor metrics scraped by Prometheus.
+## cAdvisor v0.60.6 exports container_health_state: 1 healthy, 0 starting or
+## unhealthy, and -1 when no health check is configured. Docker labels are
+## exported as container_label_*; exclude Compose one-off jobs from each rule.
+apiVersion: 1
+
+groups:
+{% if grafana_stack_prometheus_url | trim | length > 0 %}
+  - orgId: 1
+    name: cadvisor-critical
+    folder: {{ grafana_stack_alert_folder }}
+    interval: {{ grafana_stack_alert_eval_interval }}
+    rules:
+      - uid: cadvisor-container-restart-loop
+        title: Container restarting repeatedly
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: {from: 900, to: 0}
+            datasourceUid: prometheus
+            model:
+              expr: >-
+                changes(container_start_time_seconds{name!="",
+                container_label_com_docker_compose_oneoff!~"(?i:true)"}[15m]) > 3
+              instant: true
+              refId: A
+          - refId: B
+            relativeTimeRange: {from: 0, to: 0}
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [0]}
+              refId: B
+        for: 1m
+        noDataState: OK
+        execErrState: Error
+        labels: {severity: critical}
+        annotations:
+          summary: >-
+            Container {{ '{{' }} $labels.name {{ '}}' }} on
+            {{ '{{' }} $labels.instance {{ '}}' }} restarted more than three times in 15 minutes.
+
+      - uid: cadvisor-container-unhealthy
+        title: Container health check failing
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: {from: 300, to: 0}
+            datasourceUid: prometheus
+            model:
+              expr: >-
+                container_health_state{name!="",
+                container_label_com_docker_compose_oneoff!~"(?i:true)"} == bool 0
+              instant: true
+              refId: A
+          - refId: B
+            relativeTimeRange: {from: 0, to: 0}
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [0]}
+              refId: B
+        for: 5m
+        noDataState: OK
+        execErrState: Error
+        labels: {severity: critical}
+        annotations:
+          summary: >-
+            Container {{ '{{' }} $labels.name {{ '}}' }} on
+            {{ '{{' }} $labels.instance {{ '}}' }} has a failing health check.
+
+      - uid: cadvisor-container-disappeared
+        title: Container disappeared
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: {from: 900, to: 0}
+            datasourceUid: prometheus
+            model:
+              expr: >-
+                max by (instance, name) (container_last_seen{name!="",
+                container_label_com_docker_compose_oneoff!~"(?i:true)"} offset 10m)
+                unless on (instance, name)
+                max by (instance, name) (container_last_seen{name!="",
+                container_label_com_docker_compose_oneoff!~"(?i:true)"})
+              instant: true
+              refId: A
+          - refId: B
+            relativeTimeRange: {from: 0, to: 0}
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [0]}
+              refId: B
+        for: 1m
+        noDataState: OK
+        execErrState: Error
+        labels: {severity: critical}
+        annotations:
+          summary: >-
+            Container {{ '{{' }} $labels.name {{ '}}' }} disappeared from
+            {{ '{{' }} $labels.instance {{ '}}' }}.
+{% else %}
+  []
+{% endif %}

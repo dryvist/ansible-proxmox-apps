@@ -1,0 +1,102 @@
+---
+- name: Render and verify generic Grafana cAdvisor alert rules
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars_files:
+    - ../../../roles/grafana_stack/defaults/main/00-core.yml
+  vars:
+    ansible_become: false
+    _rules_template: >-
+      {{ playbook_dir }}/../../../roles/grafana_stack/templates/alerting/rules-cadvisor.yml.j2
+  tasks:
+    - name: Render the cAdvisor alert rules
+      ansible.builtin.set_fact:
+        _document: "{{ lookup('ansible.builtin.template', _rules_template) | from_yaml }}"
+      vars:
+        grafana_stack_prometheus_url: http://prometheus.example.test:9090
+
+    - name: Assert the restart, health and disappearance rules route as critical
+      ansible.builtin.assert:
+        quiet: true
+        that:
+          - _document.groups | map(attribute='name') | list == ['cadvisor-critical']
+          - _rules | map(attribute='uid') | list == _expected_uids
+          - _rules | map(attribute='labels.severity') | unique | list == ['critical']
+          - _rules | selectattr('condition', 'equalto', 'B') | list | length == 3
+          - _rules | selectattr('noDataState', 'equalto', 'OK') | list | length == 3
+          - _rules | selectattr('execErrState', 'equalto', 'Error') | list | length == 3
+        fail_msg: >-
+          cAdvisor must provision exactly three generic critical Grafana rules
+          with explicit error handling. Found {{ _rules | map(attribute='uid') | list }}.
+        success_msg: The three generic cAdvisor rules provision as critical alerts.
+      vars:
+        _expected_uids:
+          - cadvisor-container-restart-loop
+          - cadvisor-container-unhealthy
+          - cadvisor-container-disappeared
+        _rules: "{{ _document.groups | map(attribute='rules') | flatten }}"
+
+    - name: Assert the cAdvisor expressions and pending periods
+      ansible.builtin.assert:
+        quiet: true
+        that:
+          - "'changes(container_start_time_seconds' in _restart_expr"
+          - "'[15m]) > 3' in _restart_expr"
+          - "'container_label_com_docker_compose_oneoff!~\"(?i:true)\"' in _restart_expr"
+          - _restart_rule.for == '1m'
+          - "'container_health_state' in _health_expr"
+          - "'== bool 0' in _health_expr"
+          - "'container_label_com_docker_compose_oneoff!~\"(?i:true)\"' in _health_expr"
+          - _health_rule.for == '5m'
+          - "'max by (instance, name) (container_last_seen' in _missing_expr"
+          - "'offset 10m) unless on (instance, name)' in _missing_expr"
+          - "'container_label_com_docker_compose_oneoff!~\"(?i:true)\"' in _missing_expr"
+          - _missing_rule.for == '1m'
+          - "'$labels.instance' in _missing_rule.annotations.summary"
+          - "'$labels.name' in _missing_rule.annotations.summary"
+        fail_msg: >-
+          The cAdvisor rules must use only the pinned cAdvisor start-time,
+          health-state and last-seen signals, exclude Compose one-off jobs, and
+          name the host and container in the missing-container summary.
+        success_msg: cAdvisor expressions cover restart, health and disappearance.
+      vars:
+        _rules: "{{ _document.groups | map(attribute='rules') | flatten }}"
+        _restart_rule: "{{ _rules | selectattr('uid', 'equalto', 'cadvisor-container-restart-loop') | first }}"
+        _health_rule: "{{ _rules | selectattr('uid', 'equalto', 'cadvisor-container-unhealthy') | first }}"
+        _missing_rule: "{{ _rules | selectattr('uid', 'equalto', 'cadvisor-container-disappeared') | first }}"
+        _restart_expr: "{{ _restart_rule.data[0].model.expr }}"
+        _health_expr: "{{ _health_rule.data[0].model.expr }}"
+        _missing_expr: "{{ _missing_rule.data[0].model.expr }}"
+
+    - name: Assert the rule file is wired into Grafana provisioning
+      ansible.builtin.assert:
+        quiet: true
+        that:
+          - "'rules-cadvisor' in _provisioning_loop"
+        fail_msg: rules-cadvisor.yml.j2 is not included in Grafana provisioning.
+        success_msg: Grafana provisioning includes the cAdvisor rule file.
+      vars:
+        _provisioning_tasks: >-
+          {{ lookup('ansible.builtin.file',
+             playbook_dir ~ '/../../../roles/grafana_stack/tasks/provisioning.yml') | from_yaml }}
+        _render_task: >-
+          {{ _provisioning_tasks
+             | selectattr('name', 'equalto', 'Render grafana unified-alerting provisioning')
+             | first }}
+        _provisioning_loop: "{{ _render_task.loop }}"
+
+    - name: Render without a Prometheus datasource
+      ansible.builtin.set_fact:
+        _document_no_prom: >-
+          {{ lookup('ansible.builtin.template', _rules_template) | from_yaml }}
+      vars:
+        grafana_stack_prometheus_url: ""
+
+    - name: Assert no cAdvisor rules render without Prometheus
+      ansible.builtin.assert:
+        quiet: true
+        that:
+          - _document_no_prom.groups == []
+        fail_msg: The cAdvisor rule file must not provision queries without Prometheus.
+        success_msg: No cAdvisor rules render without the Prometheus datasource.

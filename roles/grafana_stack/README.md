@@ -97,6 +97,13 @@ The group is rendered only when inventory contains a host in
 that goes silent still alerts.
 Both require the condition to hold for 15 minutes.
 
+`templates/alerting/rules-cadvisor.yml.j2` provisions critical rules for
+container restart loops, failing health checks and disappeared containers.
+The rules use only cAdvisor metrics and apply across the Docker VM group and
+Docker-tagged guest group. Compose one-off jobs are excluded by their exported
+container label. The cAdvisor health metric is evaluated for five minutes;
+the restart and disappearance rules use 15-minute lookbacks.
+
 A receiver API request sends a sample alert with its rule title. It checks
 the notification path without stopping a target or evaluating the metric
 expression.
