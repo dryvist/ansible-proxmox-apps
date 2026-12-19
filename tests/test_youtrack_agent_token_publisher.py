@@ -156,8 +156,8 @@ def test_youtrack_eval_account_has_only_eval_and_test_project_roles():
     assert eval_account["ensure_user"] is True
     assert eval_account["token_name"] == "youtrack-eval"
     assert eval_account["roles"] == [
-        {"role": "Contributor", "project": "EVAL"},
-        {"role": "Contributor", "project": "TEST"},
+        {"role": "Agent Writer", "project": "EVAL"},
+        {"role": "Agent Writer", "project": "TEST"},
     ]
     assert eval_account["token_remint"] == "{{ youtrack_agent_eval_token_remint }}"
     assert eval_account["openbao_mount"] == "int"
@@ -203,6 +203,7 @@ def test_youtrack_users_are_validated_and_created_before_token_minting():
             "login": "{{ youtrack_agent_account.login }}",
             "full_name": "{{ youtrack_agent_account.full_name }}",
             "roles": "{{ youtrack_agent_account.roles }}",
+            "exclusive": "{{ youtrack_agent_account.exclusive | default(false) | bool }}",
         }
     ]
     assert ensure_users["when"] == "youtrack_agent_account.ensure_user | default(false) | bool"
