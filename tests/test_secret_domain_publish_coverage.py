@@ -19,6 +19,7 @@ PUBLISH_TASK_NAMES = (
 # clickhouse is consumed outside this repo by the AI repository.
 # grafana-alerts reaches Grafana as environment variables, not a published fact.
 DOMAIN_PUBLISH_EXEMPTIONS = {"clickhouse", "grafana-alerts"}
+DOMAIN_FACT_NAMES = {"database-consumers": "bao_db_consumer_secrets"}
 
 
 def _published_facts() -> dict[str, dict]:
@@ -39,7 +40,9 @@ class TestSecretDomainPublishCoverage(unittest.TestCase):
             "openbao_secrets_domain_groups"
         ]
         expected_facts = {
-            f"bao_{domain.replace('-', '_')}_secrets"
+            DOMAIN_FACT_NAMES.get(
+                domain, f"bao_{domain.replace('-', '_')}_secrets"
+            )
             for domain in domain_groups
             if domain not in DOMAIN_PUBLISH_EXEMPTIONS
         }
