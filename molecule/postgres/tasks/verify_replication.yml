@@ -1,4 +1,8 @@
 ---
+# --- Replication-slot orphan reconcile ---
+# converge created standby_fake_standby (the one expected standby). Seed a
+# stale slot with no matching standby, re-run the role, and prove the
+# reconcile drops the orphan while keeping the expected (also inactive) slot.
 - name: Gather facts before re-running the role
   ansible.builtin.setup:
 
@@ -24,11 +28,44 @@
     # is unsatisfiable here by construction. This re-run exercises the
     # orphan-slot reconcile, not replication health.
     postgres_assert_topology: false
-    postgres_managed_databases:
-      - name: nautobot
-        user: nautobot
-        password: molecule-nautobot-pw
-        client_cidr: 127.0.0.1/32
+
+- name: Assert the inventory database map remains unchanged
+  ansible.builtin.assert:
+    that:
+      - postgres_managed_databases | length == 7
+      - >-
+        (postgres_managed_databases | map(attribute='name') | list)
+        == ['nautobot', 'vikunja', 'homebox', 'zammad', 'immich', 'n8n', 'hatchet']
+      - postgres_managed_databases_effective | length == 8
+      - postgres_managed_databases_effective[-1].name == 'synthetic_consumer'
+    quiet: true
+
+- name: Read the existing managed database owners
+  become: true
+  become_user: postgres
+  community.postgresql.postgresql_query:
+    login_db: postgres
+    query: >-
+      SELECT datname AS name, pg_get_userbyid(datdba) AS owner
+      FROM pg_database
+      WHERE datname IN ('nautobot', 'vikunja', 'homebox', 'zammad', 'immich', 'n8n', 'hatchet')
+      ORDER BY datname
+  register: existing_database_owners
+  changed_when: false
+
+- name: Assert all existing databases retain their owners
+  ansible.builtin.assert:
+    that:
+      - existing_database_owners.query_result | length == 7
+      - >-
+        existing_database_owners.query_result
+        | map(attribute='name') | list
+        == ['hatchet', 'homebox', 'immich', 'n8n', 'nautobot', 'vikunja', 'zammad']
+      - >-
+        existing_database_owners.query_result
+        | map(attribute='owner') | list
+        == ['hatchet', 'homebox', 'immich', 'n8n', 'nautobot', 'vikunja', 'zammad']
+    quiet: true
 
 - name: Query physical replication slots after reconcile
   become: true
@@ -77,7 +114,3 @@
     # Spelled out rather than read from postgres_backup_dir: a verify play
     # does not include the role, so its defaults are not in scope here.
     backup_dir: /var/lib/postgresql/backups
-
-# --- DR restore drill (docs/DATABASE_DR_STANDARD.md) ---
-# The role is included for its defaults; dr_restore.yml is included directly
-# because its never/dr_restore tags only apply on the import in pitr_and_dr.yml.
