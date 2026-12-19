@@ -1,5 +1,13 @@
 # Changelog
 
+## [5.155.3](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.155.2...v5.155.3) (2026-12-19)
+
+
+### Bug Fixes
+
+* **youtrack:** leave attachment and article create permissions out of Agent Writer ([#4690](https://github.com/dryvist/ansible-proxmox-apps/issues/4690)) ([fb847c3](https://github.com/dryvist/ansible-proxmox-apps/commit/fb847c34a3ad51ed416f3ed0edf817e5ac67cc69))
+* **youtrack:** manage the shared agent write account as an exclusive Agent Writer ([#4693](https://github.com/dryvist/ansible-proxmox-apps/issues/4693)) ([d825d73](https://github.com/dryvist/ansible-proxmox-apps/commit/d825d73269170e3920c99de1a8a036e068afff99))
+
 ## [5.155.2](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.155.1...v5.155.2) (2026-12-19)
 
 
