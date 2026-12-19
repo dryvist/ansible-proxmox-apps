@@ -103,7 +103,9 @@ def test_state_bundle_changes_touch_only_the_agent_projects():
         assert not field.get("projects") and not field.get("project_overrides")
     for field in play["vars"]["youtrack_custom_fields_declared"]:
         assert set(field.get("projects", [])) <= agent_projects
-        assert field["bundle"] in bundle_names
+        overrides = {o["project"]: o["bundle"] for o in field.get("project_overrides", [])}
+        assert set(overrides) == set(field.get("projects", []))
+        assert set(overrides.values()) <= bundle_names
 
     tasks = _yaml(ROOT / "roles/youtrack/tasks/main.yml")
     roles = [
