@@ -9,6 +9,7 @@ import yaml
 REPO = Path(__file__).resolve().parents[1]
 PLAYBOOK = REPO / "playbooks/nautobot-service-tokens.yml"
 GROUP_VARS = REPO / "inventory/group_vars/nautobot_group.yml"
+ACCESS_TASKS = REPO / "playbooks/tasks/nautobot_collection_access.yml"
 
 
 class NautobotServiceTokensContract(unittest.TestCase):
@@ -16,6 +17,7 @@ class NautobotServiceTokensContract(unittest.TestCase):
     def setUpClass(cls):
         cls.plays = yaml.safe_load(PLAYBOOK.read_text(encoding="utf-8"))
         cls.group_vars = yaml.safe_load(GROUP_VARS.read_text(encoding="utf-8"))
+        cls.access_tasks = yaml.safe_load(ACCESS_TASKS.read_text(encoding="utf-8"))
         cls.local_play = next(play for play in cls.plays if play["hosts"] == "localhost")
         cls.service_play = next(
             play for play in cls.plays if play["hosts"] == "nautobot_group"
@@ -26,30 +28,68 @@ class NautobotServiceTokensContract(unittest.TestCase):
             if task.get("name") == "Mint and publish the selected Nautobot service-account tokens"
         )
 
-    def test_selected_accounts_and_collection_secret_paths_are_exact(self):
+    def test_selected_accounts_and_collection_secret_leaves_are_exact(self):
         read_secret = self.group_vars["nautobot_collection_read_token_secret"]
         write_secret = self.group_vars["nautobot_collection_write_token_secret"]
         role_vars = self.service_play["vars"]
 
         self.assertEqual(role_vars["server_managed_account_names"], ["pipeline", "writer"])
-        self.assertEqual(read_secret, {"path": "apps/nautobot/pipeline", "field": "pipeline_ro_token"})
-        self.assertEqual(write_secret, {"path": "apps/nautobot/sync-write", "field": "sync_write_token"})
+        self.assertEqual(
+            read_secret,
+            {
+                "zone": "int",
+                "service": "nautobot",
+                "instance": "main",
+                "access": "ro",
+                "kind": "API_TOKEN",
+            },
+        )
+        self.assertEqual(
+            write_secret,
+            {
+                "zone": "int",
+                "service": "nautobot",
+                "instance": "main",
+                "access": "rw",
+                "kind": "API_TOKEN",
+            },
+        )
         self.assertEqual(
             role_vars["server_pipeline_token_path"],
-            "{{ nautobot_collection_read_token_secret.path }}",
+            "{{ nautobot_collection_read_token_secret | dryvist.homelab.secret_path('path') }}",
         )
         self.assertEqual(
             role_vars["server_pipeline_token_key"],
-            "{{ nautobot_collection_read_token_secret.field }}",
+            "{{ nautobot_collection_read_token_secret | dryvist.homelab.secret_path('field') }}",
         )
         self.assertEqual(
             role_vars["server_write_token_path"],
-            "{{ nautobot_collection_write_token_secret.path }}",
+            "{{ nautobot_collection_write_token_secret | dryvist.homelab.secret_path('path') }}",
         )
         self.assertEqual(
             role_vars["server_write_token_key"],
-            "{{ nautobot_collection_write_token_secret.field }}",
+            "{{ nautobot_collection_write_token_secret | dryvist.homelab.secret_path('field') }}",
         )
+        self.assertEqual(
+            role_vars["server_openbao_mount"],
+            "{{ nautobot_collection_read_token_secret | dryvist.homelab.secret_path('mount') }}",
+        )
+        read_task = next(task for task in self.access_tasks if task.get("name") == "Read the Nautobot read credential")
+        write_task = next(task for task in self.access_tasks if task.get("name") == "Read the Nautobot write credential")
+        for task, leaf_name in (
+            (read_task, "nautobot_collection_read_token_secret"),
+            (write_task, "nautobot_collection_write_token_secret"),
+        ):
+            lookup = task["community.hashi_vault.vault_kv2_get"]
+            self.assertEqual(
+                lookup["engine_mount_point"],
+                "{{ " + leaf_name + " | dryvist.homelab.secret_path('mount') }}",
+            )
+            self.assertEqual(
+                lookup["path"],
+                "{{ " + leaf_name + " | dryvist.homelab.secret_path('path') }}",
+            )
+        self.assertIn("dryvist.homelab.secret_path('field')", str(self.access_tasks))
         self.assertEqual(self.publisher["name"], "jpe_ansible.nautobot.server")
         self.assertEqual(self.publisher["tasks_from"], "accounts.yml")
         self.assertNotIn("server_pipeline_url_key", role_vars)
