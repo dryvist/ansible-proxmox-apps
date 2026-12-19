@@ -16,7 +16,7 @@ from metric_scale_support import _render, expected_mark, marks, metric_scale, no
 ROOT = Path(__file__).resolve().parents[1]
 TEMPLATES = ROOT / "playbooks/templates"
 MESSAGE_TEMPLATE = TEMPLATES / "status-post-message.j2"
-GPU_SPEC = ROOT / "playbooks/vars/status-posts/gpu.yml"
+REPORTS = ROOT / "playbooks/vars/status-posts.yml"
 DASH_BASE = "https://grafana.example.test"
 GPU_LANES = ("lane-a", "lane-b", "lane-c")
 # One measured value per gpu spec row per lane, in spec row order; the marks
@@ -29,6 +29,11 @@ GPU_LANE_VALUES = [
     (5, 50, 50),          # busy, 1 h:
     (0, 80, 40),          # prompt cache, 1 h:
 ]
+
+
+def _gpu():
+    reports = yaml.safe_load(REPORTS.read_text(encoding="utf-8"))["status_post_reports"]
+    return next(report for report in reports if report["id"] == "gpu")
 
 
 def _rank(scale, mark):
@@ -79,20 +84,20 @@ def test_the_title_prints_once_with_the_eastern_clock(metric_scale):
 
 
 def test_the_gpu_spec_post_is_eight_lines_with_one_link(metric_scale):
-    spec = yaml.safe_load(GPU_SPEC.read_text(encoding="utf-8"))
-    rows = spec["status_post_rows"]
+    spec = _gpu()
+    rows = spec["metrics"]
     assert len(rows) == len(GPU_LANE_VALUES)
     instant = [_lanes(*zip(GPU_LANES, values)) for values in GPU_LANE_VALUES]
     text = _message(rows, instant, scale=metric_scale,
-                    title=spec["status_post_title"], base=DASH_BASE)
+                    title=spec["title"], base=DASH_BASE)
     lines = text.splitlines()
 
     # 6 rows x 3 lanes is 18 content lines; the post holds at 8 and cuts to
     # the worst 6 behind the "+N more" line.
     assert len(lines) <= 8
     assert len(lines) == 8
-    assert lines[0].startswith(f"*{spec['status_post_title']}* · ")
-    assert text.count(spec["status_post_title"]) == 1
+    assert lines[0].startswith(f"*{spec['title']}* · ")
+    assert text.count(spec["title"]) == 1
 
     entries = []
     order = 0

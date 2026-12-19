@@ -1,0 +1,28 @@
+---
+- name: Read each row's instant query
+  ansible.builtin.uri:
+    url: "{{ status_post_metrics_url }}/api/v1/query?query={{ status_post_row.query | urlencode }}"
+    method: GET
+  register: status_post_instant_reads
+  loop: "{{ status_post_rows }}"
+  loop_control:
+    loop_var: status_post_row
+    label: "{{ status_post_row.component }} {{ status_post_row.label | default('') }}"
+  changed_when: false
+  failed_when: false
+  no_log: true
+
+- name: Read 24 h of history for each sparkline row
+  ansible.builtin.uri:
+    url: >-
+      {{ status_post_metrics_url }}/api/v1/query_range?query={{ status_post_row.query | urlencode
+      }}&start={{ status_post_range_start }}&end={{ status_post_range_end }}&step=7200
+    method: GET
+  register: status_post_history_reads
+  loop: "{{ status_post_rows | selectattr('sparkline', 'defined') | selectattr('sparkline') | list }}"
+  loop_control:
+    loop_var: status_post_row
+    label: "{{ status_post_row.component }} {{ status_post_row.label | default('') }}"
+  changed_when: false
+  failed_when: false
+  no_log: true
