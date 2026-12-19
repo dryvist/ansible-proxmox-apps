@@ -1,5 +1,13 @@
 # Changelog
 
+## [5.151.2](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.151.1...v5.151.2) (2026-12-19)
+
+
+### Bug Fixes
+
+* **grafana_stack:** wait out Grafana plugin load before the health verify fails ([#4653](https://github.com/dryvist/ansible-proxmox-apps/issues/4653)) ([6095827](https://github.com/dryvist/ansible-proxmox-apps/commit/6095827146155990169df596bb078ec744b20c7f))
+* **grafana_stack:** wait out Grafana's plugin load before the health verify fails ([6095827](https://github.com/dryvist/ansible-proxmox-apps/commit/6095827146155990169df596bb078ec744b20c7f))
+
 ## [5.151.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.151.0...v5.151.1) (2026-12-19)
 
 
