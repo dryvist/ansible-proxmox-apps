@@ -104,6 +104,15 @@ class HealthVerify(unittest.TestCase):
         self.assertIn("failed-unit:new.service", err)
         self.assertNotIn("old.service", err)
 
+    def test_a_failed_reader_fails_the_check(self):
+        for tool in STUBS:
+            path = self.bindir / tool
+            path.write_text("#!/bin/sh\nexit 3\n", encoding="utf-8")
+            rc, err = self.verify({"ports": "0.0.0.0:80"}, {"ports": ["0.0.0.0:80"]})
+            self.assertEqual(rc, 1, tool)
+            self.assertIn("cannot read", err)
+            path.write_text(f"#!/bin/sh\n{STUBS[tool]}\n", encoding="utf-8")
+
     def test_it_retries_for_the_declared_time(self):
         self.assertEqual(VERIFY_TASK["until"], "guest_health_verify.rc == 0")
         self.assertEqual(VERIFY_TASK["retries"], "{{ guest_os_upgrade_health_retries }}")
@@ -118,10 +127,10 @@ class HealthSnapshot(unittest.TestCase):
         for name, register in (("BEFORE_FAILED", registered[0]), ("BEFORE_PORTS", registered[1]), ("BEFORE_CONTAINERS", registered[2])):
             self.assertEqual(env[name], "{{ %s.stdout }}" % register)
 
-    def test_a_guest_with_failed_units_is_not_upgraded(self):
-        guard = SNAPSHOT_TASKS[-1]
-        self.assertIn("ansible.builtin.assert", guard)
-        self.assertEqual(guard["ansible.builtin.assert"]["that"], "guest_health_failed_before.stdout_lines | length == 0")
+    def test_a_guest_that_cannot_be_checked_is_not_upgraded(self):
+        guard = SNAPSHOT_TASKS[-1]["ansible.builtin.assert"]["that"]
+        self.assertIn("guest_health_failed_before.stdout_lines | length == 0", guard)
+        self.assertIn("guest_health_ports_before.stdout_lines | length > 0", guard)
 
     def test_every_read_runs_in_check_mode(self):
         for task in SNAPSHOT_TASKS[:3] + [VERIFY_TASK]:

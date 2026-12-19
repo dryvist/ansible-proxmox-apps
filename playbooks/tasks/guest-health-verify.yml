@@ -7,12 +7,16 @@
   ansible.builtin.shell:
     cmd: |
       set -u -o pipefail
-      now_failed=$(systemctl list-units --state=failed --no-legend --plain | awk '{print $1}' | sort -u)
-      now_ports=$(ss -H -ltn | awk '{print $4}' | sort -u)
-      now_containers=""
-      if command -v docker >/dev/null 2>&1; then
-        now_containers=$(docker ps --format '{% raw %}{{.Names}}{% endraw %}' | sort -u)
-      fi
+      read_failed() { systemctl list-units --state=failed --no-legend --plain | awk '{print $1}' | sort -u; }
+      read_ports() { ss -H -ltn | awk '{print $4}' | sort -u; }
+      read_containers() {
+        if command -v docker >/dev/null 2>&1; then
+          docker ps --format '{% raw %}{{.Names}}{% endraw %}' | sort -u
+        fi
+      }
+      now_failed=$(read_failed) || { echo "cannot read the failed units" >&2; exit 1; }
+      now_ports=$(read_ports) || { echo "cannot read the listening sockets" >&2; exit 1; }
+      now_containers=$(read_containers) || { echo "cannot read the running containers" >&2; exit 1; }
       problems=""
       for unit in $now_failed; do
         grep -qxF -- "$unit" <<<"$BEFORE_FAILED" || problems="$problems failed-unit:$unit"

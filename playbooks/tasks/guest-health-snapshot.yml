@@ -32,10 +32,14 @@
   changed_when: false
   check_mode: false
 
-- name: Refuse to upgrade a guest that already has failed units
+- name: Refuse to upgrade a guest that cannot be checked afterwards
   ansible.builtin.assert:
-    that: guest_health_failed_before.stdout_lines | length == 0
+    that:
+      - guest_health_failed_before.stdout_lines | length == 0
+      - guest_health_ports_before.stdout_lines | length > 0
     fail_msg: >-
-      {{ inventory_hostname }} has failed systemd units before the upgrade
-      ({{ guest_health_failed_before.stdout_lines | join(', ') }}); fix them first.
+      {{ inventory_hostname }} has failed systemd units
+      ({{ guest_health_failed_before.stdout_lines | join(', ') }}) or no listening
+      sockets before the upgrade; fix it first, since a guest that serves nothing
+      cannot be checked afterwards.
     quiet: true
