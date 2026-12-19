@@ -6,6 +6,9 @@ DELETE_PERMISSION_KEYS = [
     "JetBrains.YouTrack.DELETE_ISSUE",
     "JetBrains.YouTrack.DELETE_COMMENT",
     "JetBrains.YouTrack.DELETE_ATTACHMENT_ISSUE",
+    "JetBrains.YouTrack.CREATE_ATTACHMENT_ISSUE",
+    "JetBrains.YouTrack.CREATE_ARTICLE_COMMENT",
+    "JetBrains.YouTrack.CREATE_ARTICLE",
 ]
 
 
