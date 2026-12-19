@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.154.3](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.154.2...v5.154.3) (2026-12-19)
+
+
+### Bug Fixes
+
+* **postgres:** scope consumer passwords from the host's own consumer list ([#4680](https://github.com/dryvist/ansible-proxmox-apps/issues/4680)) ([8fd4aa1](https://github.com/dryvist/ansible-proxmox-apps/commit/8fd4aa154de19d10e26a1a1d40e1f90d06e43fdf))
+
 ## [5.154.2](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.154.1...v5.154.2) (2026-12-19)
 
 
