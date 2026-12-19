@@ -91,3 +91,30 @@ def test_youtrack_scope_selects_localhost_and_apps_in_the_existing_prefetch():
         "openbao_secrets_domain_groups"
     ]
     assert "'apps': []" in role_vars["openbao_secrets_domain_groups"]
+
+
+def test_state_bundle_changes_touch_only_the_agent_projects():
+    play = _play(_yaml(SITE_PLAYBOOK), "Configure YouTrack Hub settings")
+    agent_projects = {"EVAL", "TEST"}
+    bundle_names = {b["name"] for b in play["vars"]["youtrack_state_bundles_declared"]}
+
+    for field in play["vars"]["youtrack_custom_fields_reset"]:
+        assert set(field.get("detach_from", [])) <= agent_projects
+        assert not field.get("projects") and not field.get("project_overrides")
+    for field in play["vars"]["youtrack_custom_fields_declared"]:
+        assert set(field.get("projects", [])) <= agent_projects
+        assert field["bundle"] in bundle_names
+
+    tasks = _yaml(ROOT / "roles/youtrack/tasks/main.yml")
+    roles = [
+        (t["ansible.builtin.include_role"]["name"], t["vars"].get("custom_fields_declared", ""))
+        for t in tasks
+        if t.get("ansible.builtin.include_role", {}).get("name", "").startswith("jpe_ansible.youtrack.")
+    ]
+    order = [name for name, _ in roles]
+    assert order.index("jpe_ansible.youtrack.bundles") < order.index("jpe_ansible.youtrack.custom_fields")
+    fields = [value for name, value in roles if name == "jpe_ansible.youtrack.custom_fields"]
+    assert fields == [
+        "{{ youtrack_custom_fields_reset }}",
+        "{{ youtrack_custom_fields_declared }}",
+    ]
