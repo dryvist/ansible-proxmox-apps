@@ -9,7 +9,7 @@ from pathlib import Path
 import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
-ALL_VARS = ROOT / "inventory" / "group_vars" / "all.yml"
+ALL_VARS = ROOT / "inventory" / "group_vars" / "all" / "main.yml"
 CRIBL_EDGE_VARS = ROOT / "inventory" / "group_vars" / "cribl_edge.yml"
 CRIBL_STREAM_VARS = ROOT / "inventory" / "group_vars" / "cribl_stream_group.yml"
 CRIBL_STREAM_DEFAULTS = ROOT / "roles" / "cribl_stream" / "defaults" / "main" / "00-install.yml"

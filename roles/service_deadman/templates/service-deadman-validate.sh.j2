@@ -31,21 +31,25 @@ OFFSITE_HC_URL="{{ service_deadman_offsite_hc_url }}"
 STATE_DIR="{{ service_deadman_state_dir }}"
 REMIND_MIN="{{ service_deadman_ntfy_remind_minutes }}"
 RUNBOOK_URL="{{ service_deadman_runbook_url }}"
+INVENTORY_HOST={{ inventory_hostname | quote }}
 HOST="$(hostname)"
 mkdir -p "${STATE_DIR}"
 rc=0
 
-# Report to the Gatus external endpoint deadman_<name>; no-op without a token.
+# Report to deadman_<name>-<inventory_hostname>; no-op without a token.
 # success is "true" or "false"; the error text is ignored by Gatus on success.
 gatus_report() {
-  local name="$1" success="$2" msg="$3"
+  local name="$1" success="$2" msg="$3" endpoint_name
   if [[ -z "${GATUS_TOKEN}" ]]; then
     logger -t service-deadman "WARN: ${name} skipped Gatus report (GATUS_TOKEN unset)"
     return 0
   fi
+  endpoint_name="${name}-${INVENTORY_HOST}"
+  # Gatus sanitizes group and endpoint names separately before joining with _.
+  endpoint_name="${endpoint_name//[ ._,\/#+&]/-}"
   curl -fsS --max-time 8 -X POST -H "Authorization: Bearer ${GATUS_TOKEN}" \
     -G --data-urlencode "success=${success}" --data-urlencode "error=${msg}" \
-    "${GATUS_URL}/api/v1/endpoints/deadman_${name}/external" >/dev/null 2>&1 || true
+    "${GATUS_URL}/api/v1/endpoints/deadman_${endpoint_name}/external" >/dev/null 2>&1 || true
 }
 
 # Report to the Uptime Kuma push monitor for <name>; the push token is derived
@@ -56,7 +60,7 @@ kuma_report() {
     logger -t service-deadman "WARN: ${name} skipped Uptime Kuma report (GATUS_TOKEN unset)"
     return 0
   fi
-  token="$(printf '%s:%s' "${GATUS_TOKEN}" "${name}" | sha256sum | cut -c1-20)"
+  token="$(printf '%s:%s-%s' "${GATUS_TOKEN}" "${name}" "${INVENTORY_HOST}" | sha256sum | cut -c1-20)"
   curl -fsS --max-time 8 -G --data-urlencode "status=${status}" --data-urlencode "msg=${msg}" \
     "${KUMA_URL}/api/push/${token}" >/dev/null 2>&1 || true
 }

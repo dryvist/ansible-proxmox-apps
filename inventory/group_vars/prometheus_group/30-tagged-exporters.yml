@@ -14,19 +14,30 @@ gatus_scrape_targets: >-
      | map('regex_replace', '^(.+)$', '\1:' ~ (gatus_scrape_port | string))
      | list }}
 
-# cAdvisor per-container metrics on the Docker guests (roles/cadvisor, applied
-# to docker_vms). Targets derive from the loaded docker_vms inventory group's
-# members, so a Docker VM named in the published inventory but absent from that
-# group is not scraped. Empty list when no Docker guest exists.
+# cAdvisor per-container metrics on Docker guests (roles/cadvisor, applied to
+# docker_vms and the docker-tag group). The latter includes Docker LXCs from the
+# shared inventory loader. Apps guests tagged docker join from
+# inventory_resolve_apps_guests. Merge them before rendering so a Docker VM
+# that belongs to both groups is targeted once.
 cadvisor_scrape_port: >-
   {{ hostvars['localhost']['tofu_data']['constants']['service_ports']['cadvisor']
      | default(8080) }}
+cadvisor_scrape_hosts: >-
+  {{ ((groups['docker_vms'] | default([]))
+      + (groups['docker_group'] | default([]))
+      + ((hostvars | default({})).get('localhost', {}).get('inventory_resolve_apps_guests', {}) | dict2items
+         | selectattr('value.tags', 'contains', 'docker') | map(attribute='key') | list))
+     | unique | sort }}
 cadvisor_scrape_targets: >-
-  {{ tofu_data['docker_vms'] | default({}) | dict2items
-     | selectattr('key', 'in', groups['docker_vms'] | default([]))
-     | map(attribute='value.ip', default='') | reject('equalto', '')
-     | map('regex_replace', '^(.+)$', '\1:' ~ (cadvisor_scrape_port | string))
-     | list }}
+  {%- set out = [] -%}
+  {%- for name in cadvisor_scrape_hosts -%}
+  {%- set address = prometheus_guest_scrape_meta.get(name, {}).get('address', '')
+                    or (tofu_data['docker_vms'] | default({})).get(name, {}).get('ip', '') -%}
+  {%- if address | length > 0 -%}
+  {%- set _ = out.append(address ~ ':' ~ (cadvisor_scrape_port | string)) -%}
+  {%- endif -%}
+  {%- endfor -%}
+  {{ out }}
 
 # Metric families the cadvisor job keeps (regexes, joined with |).
 cadvisor_keep_metrics:
@@ -34,6 +45,8 @@ cadvisor_keep_metrics:
   - container_fs_(reads|writes)_total
   - container_blkio_device_usage_total
   - container_cpu_usage_seconds_total
+  - container_start_time_seconds
+  - container_health_state
   - container_memory_working_set_bytes
   - container_last_seen
 

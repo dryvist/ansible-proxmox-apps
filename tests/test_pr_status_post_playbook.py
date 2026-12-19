@@ -7,6 +7,7 @@ import yaml
 from metric_scale_support import (
     _render as _render_template,
     expected_mark,
+    marks,
     metric_scale,
     no_value_mark,
 )
@@ -219,7 +220,7 @@ def test_the_message_marks_on_target_and_targetless_figures(metric_scale):
     })
     assert text == (
         "2026-01-01 12:00 UTC pull-request status\n"
-        f"{metric_scale['scale'][-1]} open pull requests: 12\n"
+        f"{marks(metric_scale)[-1]} open pull requests: 12\n"
         f"{informational} merged in the last 24 h: 3\n"
         f"{informational} Hermes cron runs, last hour: 5"
     )
@@ -253,7 +254,7 @@ def test_the_message_reports_unmeasured_when_the_jobs_query_fails(metric_scale):
     })
     assert text == (
         "2026-01-01 14:00 UTC pull-request status\n"
-        f"{metric_scale['scale'][-1]} open pull requests: 12\n"
+        f"{marks(metric_scale)[-1]} open pull requests: 12\n"
         f"{no_value_mark(metric_scale, 'informational')} merged in the last 24 h: 0\n"
         f"{no_value_mark(metric_scale, 'unmeasured')} Hermes cron runs, last hour: unmeasured"
     )

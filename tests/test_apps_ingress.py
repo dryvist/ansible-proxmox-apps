@@ -2,6 +2,7 @@
 
 import os
 from pathlib import Path
+import subprocess
 import unittest
 from unittest.mock import patch
 
@@ -22,14 +23,59 @@ class AppsIngress(unittest.TestCase):
         if not AnsibleCollectionConfig.collection_finder:
             init_plugin_loader()
         resolver = _find("inventory/load_tofu/validate.yml", "Resolve the published OpenTofu inventory")
-        expression = resolver["vars"]["inventory_resolve_ingress_sources"]
-        for uri in [None, "", "s3://fixture-inventory/apps/biz/docker/ingress.json"]:
-            with self.subTest(uri=uri), patch.dict(os.environ):
-                if uri is None:
-                    os.environ.pop("TOFU_APPS_INGRESS_S3_URI", None)
-                else:
-                    os.environ["TOFU_APPS_INGRESS_S3_URI"] = uri
-                self.assertEqual(_render(expression, {}, wrap=False), [{"s3_uri": uri}] if uri else [])
+        uri_list_expression = resolver["vars"]["load_tofu_apps_ingress_s3_uris"]
+        source_expression = resolver["vars"]["inventory_resolve_ingress_sources"]
+        first = "s3://fixture-inventory/apps/biz/docker/one.json"
+        second = "s3://fixture-inventory/apps/biz/docker/two.json"
+        legacy = "s3://fixture-inventory/apps/biz/docker/legacy.json"
+        cases = [
+            ("[]", "", []),
+            (f'["{first}", "{second}"]', "", [{"s3_uri": first}, {"s3_uri": second}]),
+            (f'["{first}"]', legacy, [{"s3_uri": first}]),
+            ("[]", legacy, [{"s3_uri": legacy}]),
+        ]
+        for plural, single, expected in cases:
+            with self.subTest(plural=plural, single=single), patch.dict(
+                os.environ,
+                {
+                    "TOFU_APPS_INGRESS_S3_URIS": plural,
+                    "TOFU_APPS_INGRESS_S3_URI": single,
+                },
+            ):
+                uri_list = _render(uri_list_expression, {}, wrap=False)
+                self.assertEqual(
+                    _render(source_expression, {"load_tofu_apps_ingress_s3_uris": uri_list}, wrap=False),
+                    expected,
+                )
+
+        with patch.dict(
+            os.environ,
+            {"TOFU_APPS_INGRESS_S3_URIS": "[]", "TOFU_APPS_INGRESS_S3_URI": ""},
+        ):
+            uri_list = _render(uri_list_expression, {"inventory_apps_ingress_s3_uris": [first, second]}, wrap=False)
+            self.assertEqual(uri_list, [first, second])
+            self.assertEqual(
+                _render(source_expression, {"load_tofu_apps_ingress_s3_uris": uri_list}, wrap=False),
+                [{"s3_uri": first}, {"s3_uri": second}],
+            )
+
+    def test_apps_objects_merge_and_duplicate_hostnames_fail(self):
+        result = subprocess.run(
+            [
+                "ansible-playbook",
+                str(ROOT / "tests/inventory_load/verify_apps_ingress_merge.yml"),
+                "-i",
+                str(ROOT / "tests/inventory_load/localhost.yml"),
+                "-c",
+                "local",
+            ],
+            cwd=ROOT,
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+        self.assertEqual(result.returncode, 0, msg=result.stdout + result.stderr)
 
     def test_apps_route_uses_shared_dns_authelia_and_tls(self):
         route = {

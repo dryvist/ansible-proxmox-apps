@@ -93,6 +93,7 @@ CASES = [
             ("tasks/data_disk_timers.yml", "Enable the Molecule orphan-container reaper timer", "not ansible_check_mode or github_runner_molecule_reaper_timer_unit_file.stat.exists"),
         ],
         "handlers": [
+            ("Run the Docker data reclaim service", "not ansible_check_mode"),
             ("Restart the runner token agent", "not ansible_check_mode or github_runner_agent_unit_file.stat.exists"),
             ("Restart github runners", "not ansible_check_mode or github_runner_unit_file.stat.exists"),
             ("Restart pool github runners", "not ansible_check_mode or (github_runner_pool_unit_file_checks.results | default([]) | selectattr('stat.exists') | list | length) == (github_runner_active_pools | length)"),
