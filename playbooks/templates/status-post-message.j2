@@ -1,47 +1,121 @@
 {#-
-  Message for playbooks/status-post.yml, the shared shape every status post
-  follows (house rules, decided):
-  - the first line is *<status_post_title>* · <status_post_generated_et>, the
-    title printed exactly once, with the post time in US Eastern (HH:MM);
-  - one line per row in spec order, each rendered by the status_line macro in
-    status-lines.j2 with one mark from the shared metric scale; a row's value
-    is its instant query's first series; a failed or empty read is
-    unmeasured. Sparkline rows take their history from the 24 h range read.
-    A row with `by: <label>` prints one line per series instead, sorted and
-    named by that label's value, each with its own series' history; with no
-    series it prints one unmeasured line named by the row's component.
-  - the post is at most 8 lines including the title and never over 800
-    characters; under 400 characters wherever the rows allow. The 8-line cap
-    is what keeps posts short; the character budgets are the guard rails.
-  - when the rows exceed the cap, the worst rows come first: worst = the
-    earliest mark in the metric-scale scale list, and the no-value marks
-    (unmeasured and friends) rank before every colored mark, in their list
-    order; ties keep spec order. The post then ends with one "+N more" line.
-  - each distinct dashboard link appears exactly once, at the end: on the
-    "+N more" line when rows were cut, otherwise on its own final line. Row
-    lines never carry a link of their own.
+  Shared status renderer for every entry in vars/status-posts.yml. The ntfy
+  title header supplies the Slack title; the body starts with the run time so
+  the title appears once. Change reports include only metrics whose scale mark
+  changed since one period earlier. A grouped daily report combines its metric
+  fields into one line per group.
 -#}
-{%- from 'status-lines.j2' import status_line -%}
-{%- set dash_base = status_post_dashboard_base | default('', true) -%}
+{%- from 'status-lines.j2' import status_line, status_change_line, status_mark, status_value -%}
+{%- set report = status_post_report -%}
+{%- set rows = status_post_rows -%}
 {%- set scale = status_metric_scale -%}
 {%- set colored = scale.slack_scale | default(scale.scale) -%}
 {%- set plain = scale.no_value | map(attribute='mark') | list -%}
 {%- set max_lines = 8 -%}
-{%- set max_chars = 800 -%}
+{%- set title = report.title -%}
+{%- set max_chars = 400 - (title | length) - 4 -%}
+{%- set dashboard_base = status_post_dashboard_base | default('', true) -%}
 {%- set ns = namespace(lines=[]) -%}
-{%- for row in status_post_rows -%}
-{%- set instant = status_post_instant_reads.results[loop.index0] | default({}) -%}
-{%- set series = instant.json.data.result | default([]) if instant.status | default(0) | int == 200 else [] -%}
-{%- set ranged = (status_post_history_reads.results | default([]) | selectattr('status_post_row', 'defined')
+
+{%- if report.mode == 'change' -%}
+{%- for row in rows -%}
+{%- set row_index = loop.index0 -%}
+{%- set current_read = status_post_instant_reads.results[row_index] | default({}) -%}
+{%- set previous_read = status_post_previous_reads.results[row_index] | default({}) -%}
+{%- set current_series = current_read.json.data.result | default([])
+     if current_read.status | default(0) | int == 200 else [] -%}
+{%- set previous_series = previous_read.json.data.result | default([])
+     if previous_read.status | default(0) | int == 200 else [] -%}
+{%- set groups = namespace(values=[]) -%}
+{%- if row.by is defined -%}
+{%- for series in current_series + previous_series -%}
+{%- set group = series.metric.get(row.by, '') -%}
+{%- if group not in groups.values -%}
+{%- set groups.values = groups.values + [group] -%}
+{%- endif -%}
+{%- endfor -%}
+{%- else -%}
+{%- set groups.values = [''] -%}
+{%- endif -%}
+{%- for group in groups.values | sort -%}
+{%- if row.by is defined -%}
+{%- set current = current_series | selectattr('metric.' ~ row.by, 'equalto', group) | list | first | default({}) -%}
+{%- set previous = previous_series | selectattr('metric.' ~ row.by, 'equalto', group) | list | first | default({}) -%}
+{%- set component = group -%}
+{%- else -%}
+{%- set current = current_series | first | default({}) -%}
+{%- set previous = previous_series | first | default({}) -%}
+{%- set component = row.component | default('') -%}
+{%- endif -%}
+{%- set current_value = current.value[1] if current.value is defined else none -%}
+{%- set previous_value = previous.value[1] if previous.value is defined else none -%}
+{%- set current_mark = status_mark(row, current_value, scale) -%}
+{%- set previous_mark = status_mark(row, previous_value, scale) -%}
+{%- if current_mark != previous_mark -%}
+{%- set line = status_change_line(row, component, previous_value, current_value, scale) -%}
+{%- set ns.lines = ns.lines + [line | trim] -%}
+{%- endif -%}
+{%- endfor -%}
+{%- endfor -%}
+{%- elif report.line_group is defined -%}
+{%- set groups = namespace(values=[]) -%}
+{%- for row in rows -%}
+{%- set row_index = loop.index0 -%}
+{%- set instant = status_post_instant_reads.results[row_index] | default({}) -%}
+{%- set series = instant.json.data.result | default([])
+     if instant.status | default(0) | int == 200 else [] -%}
+{%- for item in series -%}
+{%- set group = item.metric.get(report.line_group, '') -%}
+{%- if group and group not in groups.values -%}
+{%- set groups.values = groups.values + [group] -%}
+{%- endif -%}
+{%- endfor -%}
+{%- endfor -%}
+{%- for group in groups.values | sort -%}
+{%- set line = namespace(text='') -%}
+{%- for row in rows -%}
+{%- set row_index = loop.index0 -%}
+{%- set instant = status_post_instant_reads.results[row_index] | default({}) -%}
+{%- set series = instant.json.data.result | default([])
+     if instant.status | default(0) | int == 200 else [] -%}
+{%- set item = series | selectattr('metric.' ~ report.line_group, 'equalto', group) | list | first | default({}) -%}
+{%- set value = item.value[1] if item.value is defined else none -%}
+{%- if loop.first -%}
+{%- set history_result = (status_post_history_reads.results | default([])
      | selectattr('status_post_row.query', 'equalto', row.query) | list | first) | default({}) -%}
-{%- set histories = ranged.json.data.result | default([]) if ranged.status | default(0) | int == 200 else [] -%}
+{%- set histories = history_result.json.data.result | default([])
+     if history_result.status | default(0) | int == 200 else [] -%}
+{%- set history = (histories | selectattr('metric.' ~ report.line_group, 'equalto', group)
+     | list | first | default({})).get('values', []) -%}
+{%- set line.text = status_line(dict(row, component=group), value, history, scale, '') -%}
+{%- else -%}
+{%- set label = row.label | default('') -%}
+{%- if label and label[-1] == ':' -%}
+{%- set label = label[:-1] -%}
+{%- endif -%}
+{%- set shown = status_value(row, value) -%}
+{%- set line.text = line.text ~ ' · ' ~ label ~ ' ' ~ shown -%}
+{%- endif -%}
+{%- endfor -%}
+{%- set ns.lines = ns.lines + [line.text] -%}
+{%- endfor -%}
+{%- else -%}
+{%- for row in rows -%}
+{%- set row_index = loop.index0 -%}
+{%- set instant = status_post_instant_reads.results[row_index] | default({}) -%}
+{%- set series = instant.json.data.result | default([])
+     if instant.status | default(0) | int == 200 else [] -%}
+{%- set history_result = (status_post_history_reads.results | default([])
+     | selectattr('status_post_row.query', 'equalto', row.query) | list | first) | default({}) -%}
+{%- set histories = history_result.json.data.result | default([])
+     if history_result.status | default(0) | int == 200 else [] -%}
 {%- if row.by is defined and series | length > 0 -%}
-{%- for s in series | sort(attribute='metric.' ~ row.by) -%}
-{%- set key = s.metric.get(row.by, '') -%}
+{%- for item in series | sort(attribute='metric.' ~ row.by) -%}
+{%- set key = item.metric.get(row.by, '') -%}
 {%- set history = (histories | selectattr('metric', 'defined')
      | selectattr('metric.' ~ row.by, 'defined') | selectattr('metric.' ~ row.by, 'equalto', key)
      | list | first | default({})).get('values', []) -%}
-{%- set ns.lines = ns.lines + [status_line(dict(row, component=key), s.value[1], history, scale, '')] -%}
+{%- set ns.lines = ns.lines + [status_line(dict(row, component=key), item.value[1], history, scale, '')] -%}
 {%- endfor -%}
 {%- else -%}
 {%- set history = (histories | first | default({})).get('values', []) -%}
@@ -49,17 +123,18 @@
 {%- set ns.lines = ns.lines + [status_line(row, value, history, scale, '')] -%}
 {%- endif -%}
 {%- endfor -%}
-{#- Each distinct dashboard link once, in first-seen row order. -#}
+{%- endif -%}
+
 {%- set links = namespace(text='', uids=[]) -%}
-{%- for row in status_post_rows -%}
+{%- for row in rows -%}
 {%- set uid = row.dashboard | default('', true) -%}
-{%- if dash_base and uid and uid not in links.uids -%}
+{%- if dashboard_base and uid and uid not in links.uids -%}
 {%- set links.uids = links.uids + [uid] -%}
 {%- set links.text = (links.text ~ ' ' if links.text else '')
-     ~ '<' ~ dash_base ~ '/d/' ~ uid ~ '|dashboard>' -%}
+     ~ '<' ~ dashboard_base ~ '/d/' ~ uid ~ '|dashboard>' -%}
 {%- endif -%}
 {%- endfor -%}
-{#- Worst first: a line ranks by its mark; the no-value marks rank before every colored mark. -#}
+
 {%- set ranked = namespace(entries=[]) -%}
 {%- for line in ns.lines -%}
 {%- set mark = line.split(' ', 1)[0] -%}
@@ -67,13 +142,14 @@
       else (-(plain.index(mark) + 1) if mark in plain else 0) -%}
 {%- set ranked.entries = ranked.entries + [{'rank': rank, 'line': line}] -%}
 {%- endfor -%}
-{%- set header = '*' ~ status_post_title ~ '* · ' ~ status_post_generated_et -%}
+{%- set header = status_post_generated_et -%}
 {%- set n = ns.lines | length -%}
 {%- set whole = ([header] + ns.lines + ([links.text] if links.text else [])) | join('\n') -%}
-{%- if (1 + n + (1 if links.text else 0)) <= max_lines and (whole | length) <= max_chars -%}
+{%- if report.mode == 'change' and n == 0 -%}
+{%- set message = '' -%}
+{%- elif (1 + n + (1 if links.text else 0)) <= max_lines and whole | length <= max_chars -%}
 {%- set message = whole -%}
 {%- else -%}
-{#- Cut to the worst rows: the title and the "+N more" line take two of the eight. -#}
 {%- set shown = ranked.entries | sort(attribute='rank') | map(attribute='line') | list -%}
 {%- set cap = max_lines - 2 -%}
 {%- set cut = namespace(message='', rows=0) -%}
@@ -86,9 +162,10 @@
 {%- endif -%}
 {%- endfor -%}
 {%- if cut.rows == 0 -%}
-{#- Even one row is over the character budget: post the worst row rather than nothing. -#}
 {%- set more = '+' ~ (n - 1) ~ ' more' ~ ((' ' ~ links.text) if links.text else '') -%}
-{%- set cut.message = ([header] + shown[:1] + [more]) | join('\n') -%}
+{%- set line_budget = max_chars - (header | length) - (more | length) - 2 -%}
+{%- set clipped = (shown | first | default('')) | truncate([1, line_budget] | max, true, '…') -%}
+{%- set cut.message = ([header, clipped, more] | join('\n')) -%}
 {%- endif -%}
 {%- set message = cut.message -%}
 {%- endif -%}
