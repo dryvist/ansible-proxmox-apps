@@ -58,6 +58,12 @@
         cribl-stream-01:
           ip: stream.test.example
           tags: [cribl-stream]
+      # The resolver's scrape view of a guest from a separate apps inventory.
+      apps_guests:
+        biz-docker:
+          ip: biz-docker.test.example
+          node: node-alpha
+          tags: [apps, docker]
       docker_vms:
         docker-alpha:
           ip: docker-alpha.test.example
@@ -148,7 +154,7 @@
           - _jobs | length == 1
           - >-
             _jobs[0].static_configs[0].targets
-            == ['apps-docker-lxc.test.example:18080',
+            == ['apps-docker-lxc.test.example:18080', 'biz-docker.test.example:18080',
             'docker-alpha.test.example:18080', 'docker-beta.test.example:18080']
           - >-
             _jobs[0].static_configs[0].targets | length
@@ -195,7 +201,7 @@
           - _guest_jobs | length == 1
           - >-
             _guest_jobs[0].static_configs | map(attribute='labels.guest') | list
-            == ['apps-docker-lxc', 'docker-alpha', 'docker-beta']
+            == ['apps-docker-lxc', 'biz-docker', 'docker-alpha', 'docker-beta']
           - >-
             _guest_jobs[0].static_configs | map(attribute='labels.guest') | list | length
             == (_guest_jobs[0].static_configs | map(attribute='labels.guest') | unique | list | length)
@@ -255,7 +261,9 @@
         quiet: true
         that:
           - _empty_jobs | length == 1
-          - _empty_jobs[0].static_configs[0].targets == ['apps-docker-lxc.test.example:18080']
+          - >-
+            _empty_jobs[0].static_configs[0].targets
+            == ['apps-docker-lxc.test.example:18080', 'biz-docker.test.example:18080']
           - _empty_jobs[0].metric_relabel_configs[0].regex == (cadvisor_keep_metrics | join('|'))
         fail_msg: >-
           The Docker-tagged LXC must remain in the cAdvisor target list after
