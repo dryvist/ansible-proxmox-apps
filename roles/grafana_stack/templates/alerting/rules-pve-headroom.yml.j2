@@ -1,0 +1,51 @@
+## Grafana unified-alerting file provisioning: PVE node headroom.
+## Each Proxmox node keeps a minimum share of its RAM and CPU free. The pve
+## exporter reports every node from every scrape target, so max by (id) folds
+## the duplicate series into one per node.
+apiVersion: 1
+
+groups:
+{% if grafana_stack_prometheus_url | trim | length > 0 %}
+  - orgId: 1
+    name: pve-node-headroom
+    folder: {{ grafana_stack_alert_folder }}
+    interval: {{ grafana_stack_alert_eval_interval }}
+    rules:
+{% for rule in [
+     {'uid': 'pve-node-ram-headroom', 'title': 'PVE node free RAM low', 'what': 'RAM',
+      'expr': '1 - max by (id) (pve_memory_usage_bytes{job="pve_exporter", id=~"node/.*"}) / max by (id) (pve_memory_size_bytes{job="pve_exporter", id=~"node/.*"})'},
+     {'uid': 'pve-node-cpu-headroom', 'title': 'PVE node free CPU low', 'what': 'CPU',
+      'expr': '1 - max by (id) (pve_cpu_usage_ratio{job="pve_exporter", id=~"node/.*"})'}
+   ] %}
+      - uid: {{ rule.uid }}
+        title: {{ rule.title }}
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: {from: 300, to: 0}
+            datasourceUid: prometheus
+            model:
+              expr: >-
+                {{ rule.expr }}
+              instant: true
+              refId: A
+          - refId: B
+            relativeTimeRange: {from: 0, to: 0}
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: lt, params: [{{ grafana_stack_alert_pve_headroom_min_free_ratio }}]}
+              refId: B
+        for: {{ grafana_stack_alert_pve_headroom_for }}
+        noDataState: OK
+        execErrState: Error
+        labels: {severity: warning}
+        annotations:
+          summary: >-
+            PVE node {{ '{{' }} $labels.id {{ '}}' }} has under
+            {{ (grafana_stack_alert_pve_headroom_min_free_ratio * 100) | round | int }}% {{ rule.what }} free
+            for {{ grafana_stack_alert_pve_headroom_for }}.
+{% endfor %}
+{% endif %}

@@ -45,7 +45,7 @@ def rendered_allowlist() -> set[str]:
     }
 
 
-def rendered_dispatch_profile(tofu_data: dict) -> str:
+def rendered_dispatch_profile(tofu_data: dict, **overrides) -> str:
     variables = dict(DEFAULTS)
     variables.update(
         {
@@ -58,6 +58,7 @@ def rendered_dispatch_profile(tofu_data: dict) -> str:
             "tofu_data": tofu_data,
         }
     )
+    variables.update(overrides)
     for name in ("agent_sandbox_pypi_cache_url", "agent_sandbox_package_index_url"):
         variables[name] = render_text(variables[name], variables)
     return render(ROLE / "templates" / "agent-dispatch-profile.sh.j2", variables)
@@ -95,6 +96,21 @@ class AgentSandboxEgressAndPackageIndex(unittest.TestCase):
         profile = rendered_dispatch_profile({})
 
         self.assertNotIn("AGENT_PACKAGE_INDEX_URL=", profile)
+
+    def test_dispatch_profile_exports_the_private_repository_allowlist(self):
+        profile = rendered_dispatch_profile(
+            {},
+            agent_sandbox_dispatch_private_repo_allowlist=["example-org/one", "example-org/two"],
+        )
+
+        self.assertIn(
+            "export AGENT_PRIVATE_REPO_ALLOWLIST=example-org/one,example-org/two", profile
+        )
+
+    def test_dispatch_profile_omits_an_empty_private_repository_allowlist(self):
+        profile = rendered_dispatch_profile({}, agent_sandbox_dispatch_private_repo_allowlist=[])
+
+        self.assertNotIn("AGENT_PRIVATE_REPO_ALLOWLIST=", profile)
 
 
 if __name__ == "__main__":
