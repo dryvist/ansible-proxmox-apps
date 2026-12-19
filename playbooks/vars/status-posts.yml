@@ -1,0 +1,156 @@
+---
+status_post_reports:
+  - id: gpu
+    title: Local LLM utilization, 1 h
+    period: 1h
+    mode: change
+    daily_digest_time: null
+    timezone: America/New_York
+    metrics:
+      - component: lanes
+        label: "slots busy, 1 h avg:"
+        query: >-
+          avg_over_time(sum by (accelerator) (
+            label_replace(llamacpp:requests_processing{job="llm_gpu_engine"}, "serving_engine", "llamacpp", "job", ".*")
+            or label_replace(vllm:num_requests_running{job="llm_gpu_engine"}, "serving_engine", "vllm", "job", ".*")
+          )[1h:1m])
+        by: accelerator
+        unit: ""
+        decimals: 1
+        green: 8
+        higher_is_better: false
+        dashboard: local-llm-scoreboard
+      - component: lanes
+        label: "slots busy, 1 h peak:"
+        query: >-
+          max_over_time(sum by (accelerator) (
+            label_replace(llamacpp:requests_processing{job="llm_gpu_engine"}, "serving_engine", "llamacpp", "job", ".*")
+            or label_replace(vllm:num_requests_running{job="llm_gpu_engine"}, "serving_engine", "vllm", "job", ".*")
+          )[1h:1m])
+        by: accelerator
+        unit: ""
+        decimals: 0
+        green: 12
+        higher_is_better: false
+        dashboard: local-llm-scoreboard
+      - component: lanes
+        label: "tokens, 1 h:"
+        query: '100 * avg_over_time(accelerator:token_utilization:ratio{accelerator!=""}[1h])'
+        by: accelerator
+        unit: "%"
+        decimals: 0
+        green: 90
+        idle_ok: true
+        sparkline: true
+        dashboard: local-llm-scoreboard
+      - component: lanes
+        label: "slot duty, 1 h:"
+        query: '100 * avg_over_time(accelerator:slot_duty_cycle:ratio{accelerator!=""}[1h])'
+        by: accelerator
+        unit: "%"
+        decimals: 0
+        green: 50
+        idle_ok: true
+        dashboard: local-llm-scoreboard
+      - component: lanes
+        label: "busy, 1 h:"
+        query: 'avg_over_time(accelerator:busy_percent:avg5m{accelerator!=""}[1h])'
+        by: accelerator
+        unit: "%"
+        decimals: 0
+        green: 50
+        idle_ok: true
+        dashboard: local-llm-scoreboard
+      - component: lanes
+        label: "prompt cache, 1 h:"
+        query: '100 * avg_over_time(accelerator:prompt_cache_hit:ratio{accelerator!=""}[1h])'
+        by: accelerator
+        unit: "%"
+        decimals: 0
+        green: 80
+        idle_ok: true
+        dashboard: local-llm-scoreboard
+
+  - id: gpu-daily
+    title: Local LLM utilization, 24 h
+    period: 24h
+    mode: daily
+    daily_digest_time: "07:13"
+    timezone: America/New_York
+    window: previous-utc-day
+    line_group: accelerator
+    metrics:
+      - component: lanes
+        label: "busy:"
+        query: 'avg_over_time(accelerator:busy_percent:avg5m{accelerator!=""}[24h])'
+        history_query: 'accelerator:busy_percent:avg5m{accelerator!=""}'
+        by: accelerator
+        unit: "%"
+        decimals: 0
+        green: 50
+        idle_ok: true
+        sparkline: true
+        dashboard: local-llm-scoreboard
+      - component: lanes
+        label: "tokens:"
+        query: '100 * avg_over_time(accelerator:token_utilization:ratio{accelerator!=""}[24h])'
+        by: accelerator
+        unit: "%"
+        decimals: 0
+        green: 90
+        idle_ok: true
+        dashboard: local-llm-scoreboard
+      - component: lanes
+        label: "prompt cache:"
+        query: '100 * avg_over_time(accelerator:prompt_cache_hit:ratio{accelerator!=""}[24h])'
+        by: accelerator
+        unit: "%"
+        decimals: 0
+        green: 80
+        idle_ok: true
+        dashboard: local-llm-scoreboard
+
+  - id: tracker
+    title: Tracker status
+    period: 24h
+    mode: daily
+    daily_digest_time: "07:13"
+    timezone: America/New_York
+    metrics:
+      - component: Vikunja
+        label: "open tasks:"
+        query: sum(vikunja_open_tasks)
+        green: 4000
+        higher_is_better: false
+        sparkline: true
+      - component: Vikunja
+        label: "open over 90 days:"
+        query: 'sum(vikunja_open_tasks_by_age{age="gt_90d"})'
+        green: 400
+        higher_is_better: false
+      - component: Vikunja
+        label: "created in 24 h:"
+        query: sum(vikunja_tasks_created_24h)
+        green: 100
+        higher_is_better: false
+      - component: Vikunja
+        label: "done in 24 h:"
+        query: sum(vikunja_tasks_done_24h)
+        green: 50
+        sparkline: true
+      - component: Zammad
+        label: "open tickets:"
+        query: sum(zammad_open_tickets)
+        green: 500
+        higher_is_better: false
+        sparkline: true
+      - component: Zammad
+        label: "open over 7 days:"
+        query: 'sum(zammad_open_tickets_by_age{age=~"7d_30d|30d_90d|gt_90d"})'
+        green: 300
+        higher_is_better: false
+      - component: Zammad
+        label: "closed in 24 h:"
+        query: sum(zammad_tickets_closed_24h)
+        green: 50
+        sparkline: true

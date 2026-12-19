@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.156.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.155.5...v5.156.0) (2026-12-19)
+
+
+### Features
+
+* **status-post:** post hourly reports on change with one daily GPU summary ([#4703](https://github.com/dryvist/ansible-proxmox-apps/issues/4703)) ([30f81a3](https://github.com/dryvist/ansible-proxmox-apps/commit/30f81a30e1b0125543712ab0f87dde74c2cf2c80))
+
 ## [5.155.5](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.155.4...v5.155.5) (2026-12-19)
 
 

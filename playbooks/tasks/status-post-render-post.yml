@@ -1,0 +1,22 @@
+---
+- name: Load the metric scale for the status marks
+  ansible.builtin.include_tasks: tasks/load-metric-scale.yml
+
+- name: Build the status message from the shared renderer
+  ansible.builtin.set_fact:
+    status_post_message: "{{ lookup('ansible.builtin.template', 'templates/status-post-message.j2') | trim }}"
+  vars:
+    status_post_generated_et: "{{ status_post_eastern_clock.stdout | trim }}"
+  changed_when: false
+
+- name: Post the status to the chat channel
+  ansible.builtin.uri:
+    url: "https://ntfy.{{ status_post_ingress_domain }}/{{ status_post_channel }}"
+    method: POST
+    headers:
+      Title: "{{ status_post_report.title }}"
+      Priority: low
+      Tags: bar_chart
+    body: "{{ status_post_message }}"
+    timeout: 10
+  when: status_post_report.mode != 'change' or status_post_message | length > 0
