@@ -56,12 +56,30 @@ as an AutoKuma static monitor). Pushers `POST
 /api/v1/endpoints/deadman_<name>/external?success=<bool>&error=<msg>` to Gatus
 with the shared bearer token (`bao_monitoring_secrets.GATUS_EXTERNAL_TOKEN`)
 and `GET /api/push/<token>?status=up|down&msg=…` to Kuma, where the push token
-is `sha256("<gatus token>:<name>")[:20]`; a pusher silent for longer than its
+is `sha256("<gatus token>:<endpoint name>")[:20]`; a pusher silent for longer than its
 `heartbeat` goes unhealthy in both and alerts on ntfy. The
 pushers are `roles/service_deadman` (this repo), the media stack's validators,
-and the mlx watchdog; their slugs must appear here first — Gatus rejects a
-report for an undeclared endpoint (`tests/test_deadman_endpoints_declared.py`
-checks the service_deadman names).
+and the mlx watchdog.
+
+| Endpoint source | Name | Heartbeat |
+| --- | --- | --- |
+| Shared `service_deadman_group_checks`, selected per inventory host | `<check>-<inventory_hostname>` | `5m` |
+| `status_stack_deadman_single_endpoints` | `download-vpn` | `10m` |
+| `status_stack_deadman_single_endpoints` | `sqlite-backup` | `26h` |
+| `status_stack_deadman_single_endpoints` | `mlx-watchdog` | `15m` |
+
+The shared catalog and skip rules live in `inventory/group_vars/all/service_deadman.yml`.
+Selection uses each host's groups and variables; a zero-replica host has a
+data-disk endpoint and no runner-pool endpoint. Each selected host has its
+own Gatus state and Kuma push token. The old shared service-check endpoints
+are not rendered. Add other single-pusher receivers to
+`status_stack_deadman_single_endpoints` with their existing names and heartbeats.
+
+Gatus replaces spaces, `.`, `_`, `,`, `/`, `#`, `+`, and `&` in names with
+`-`, then joins the group and name with `_`; the service pusher uses the same
+key. Deadman alerts retain failure/success thresholds of `1` and a `24h`
+minimum reminder interval. `tests/test_deadman_endpoints_declared.py`
+renders a sample inventory and verifies the receiver and pusher names match.
 
 ## Auth overlays
 
