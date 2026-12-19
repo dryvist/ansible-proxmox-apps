@@ -32,6 +32,26 @@ def render_shell(task):
     return jinja2.Environment().from_string(task["ansible.builtin.shell"]["cmd"]).render()
 
 
+UPGRADE = yaml.safe_load((ROOT / "playbooks/tasks/guest-os-upgrade.yml").read_text(encoding="utf-8"))
+
+
+def hold_wanted(needrestart_rc, policy_exists, policy_body=""):
+    """Render the restart-hold decision for a guest."""
+    import base64
+
+    task = next(t for t in UPGRADE if t.get("name") == "Decide whether to hold service restarts")
+    expression = task["ansible.builtin.set_fact"]["guest_os_upgrade_hold_wanted"]
+    env = jinja2.Environment()
+    env.filters["b64decode"] = lambda v: base64.b64decode(v).decode()
+    context = {
+        "guest_os_upgrade_needrestart": {"rc": needrestart_rc},
+        "guest_os_upgrade_policy": {"stat": {"exists": policy_exists}},
+        "guest_os_upgrade_policy_body": {"content": base64.b64encode(policy_body.encode()).decode()},
+        **VARS,
+    }
+    return env.from_string(expression).render(**context).strip() == "True"
+
+
 STUBS = {
     "systemctl": 'printf "%s" "$STUB_FAILED"',
     "ss": 'printf "%s" "$STUB_SOCKETS"',
@@ -53,6 +73,22 @@ class WindowGate(unittest.TestCase):
         end = WINDOW_TASKS[-1]
         self.assertEqual(end["ansible.builtin.meta"], "end_host")
         self.assertEqual(end["when"], "not guest_os_upgrade_window_open | bool")
+
+
+class RestartHold(unittest.TestCase):
+    marker = VARS["guest_os_upgrade_hold_marker"]
+
+    def test_a_guest_without_needrestart_is_not_held(self):
+        self.assertFalse(hold_wanted(1, False))
+
+    def test_a_guest_with_needrestart_and_no_policy_is_held(self):
+        self.assertTrue(hold_wanted(0, False))
+
+    def test_a_guests_own_policy_is_left_alone(self):
+        self.assertFalse(hold_wanted(0, True, "#!/bin/sh\nexit 0\n"))
+
+    def test_a_hold_left_by_an_interrupted_run_is_replaced(self):
+        self.assertTrue(hold_wanted(0, True, f"#!/bin/sh\n{self.marker}\nexit 101\n"))
 
 
 class HealthVerify(unittest.TestCase):

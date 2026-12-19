@@ -106,20 +106,30 @@ class WeeklyGuestUpgradeContract(unittest.TestCase):
         self.assertEqual(apt["environment"]["DEBIAN_FRONTEND"], "noninteractive")
         self.assertEqual(wait["environment"], {"DEBIAN_FRONTEND": "noninteractive"})
 
-    def test_the_upgrade_holds_service_restarts_and_always_releases_the_hold(self):
+    def test_the_upgrade_holds_service_restarts_only_when_it_can_restart_them(self):
         block, apt = _apt_task()
         self.assertEqual(apt["environment"]["NEEDRESTART_MODE"], "l")
         self.assertEqual(apt["environment"]["NEEDRESTART_SUSPEND"], "1")
-        hold = block["block"][0]["ansible.builtin.copy"]
+        hold_task = block["block"][0]
+        hold = hold_task["ansible.builtin.copy"]
         self.assertEqual(hold["dest"], "/usr/sbin/policy-rc.d")
         self.assertIn("exit 101", hold["content"])
-        self.assertEqual(block["always"][0]["ansible.builtin.file"],
-                         {"path": "/usr/sbin/policy-rc.d", "state": "absent"})
-        stale = SHARED[SHARED.index(block) - 1]["ansible.builtin.file"]
-        self.assertEqual(stale, {"path": "/usr/sbin/policy-rc.d", "state": "absent"})
+        self.assertIn("guest_os_upgrade_hold_marker", hold["content"])
+        self.assertEqual(hold_task["when"], "guest_os_upgrade_hold_wanted | bool")
+        release = block["always"][0]
+        self.assertEqual(release["ansible.builtin.file"], {"path": "/usr/sbin/policy-rc.d", "state": "absent"})
+        self.assertEqual(release["when"], "guest_os_upgrade_hold_wanted | bool")
         restart = next(t for t in SHARED if t.get("name") == "Restart the services that run replaced files")
         self.assertEqual(restart["ansible.builtin.command"], "needrestart -r a -b")
+        self.assertEqual(restart["when"], "guest_os_upgrade_hold_wanted | bool")
         self.assertGreater(SHARED.index(restart), SHARED.index(block))
+        lookup = next(t for t in SHARED if t.get("name") == "Look for needrestart")
+        self.assertLess(SHARED.index(lookup), SHARED.index(block))
+
+    def test_only_a_marked_hold_is_removed_before_the_upgrade(self):
+        stale = next(t for t in SHARED if t.get("name") == "Remove a stale service restart hold")
+        self.assertEqual(stale["ansible.builtin.file"], {"path": "/usr/sbin/policy-rc.d", "state": "absent"})
+        self.assertTrue(any("guest_os_upgrade_hold_marker in" in c for c in stale["when"]))
 
     def test_only_vms_reboot_and_the_plane_reboot_is_deferred(self):
         stateless, guarded, vm, plane = PLAYS[2:6]

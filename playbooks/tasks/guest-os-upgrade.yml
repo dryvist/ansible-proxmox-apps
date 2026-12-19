@@ -36,12 +36,43 @@
 # deb-systemd-invoke refuse the start and restart requests of maintainer
 # scripts, and needrestart is told to list only. The restart is the explicit
 # step after the packages are in place, so a play that wraps this file in a
-# health check sees it. A policy-rc.d left behind by an interrupted run is
-# removed first, because it would block package-driven service starts.
+# health check sees it. The hold is placed only on a guest that has needrestart
+# to run that step and no policy-rc.d of its own. A hold left behind by an
+# interrupted run carries a marker and is removed first, because it would block
+# package-driven service starts; a policy-rc.d without the marker is the
+# guest's and stays.
+- name: Look for needrestart
+  ansible.builtin.command: sh -c 'command -v needrestart'
+  register: guest_os_upgrade_needrestart
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Look for a service restart policy
+  ansible.builtin.stat:
+    path: /usr/sbin/policy-rc.d
+  register: guest_os_upgrade_policy
+
+- name: Read the service restart policy
+  ansible.builtin.slurp:
+    src: /usr/sbin/policy-rc.d
+  register: guest_os_upgrade_policy_body
+  when: guest_os_upgrade_policy.stat.exists
+
 - name: Remove a stale service restart hold
   ansible.builtin.file:
     path: /usr/sbin/policy-rc.d
     state: absent
+  when:
+    - guest_os_upgrade_policy.stat.exists
+    - guest_os_upgrade_hold_marker in (guest_os_upgrade_policy_body.content | b64decode)
+
+- name: Decide whether to hold service restarts
+  ansible.builtin.set_fact:
+    guest_os_upgrade_hold_wanted: >-
+      {{ guest_os_upgrade_needrestart.rc == 0
+         and (not guest_os_upgrade_policy.stat.exists
+              or guest_os_upgrade_hold_marker in (guest_os_upgrade_policy_body.content | b64decode)) }}
 
 - name: Upgrade with service restarts held
   block:
@@ -50,8 +81,11 @@
         dest: /usr/sbin/policy-rc.d
         content: |
           #!/bin/sh
+          {{ guest_os_upgrade_hold_marker }}
           exit 101
         mode: "0755"
+      register: guest_os_upgrade_hold
+      when: guest_os_upgrade_hold_wanted | bool
 
     - name: Apply Debian distribution upgrades
       ansible.builtin.apt:
@@ -80,19 +114,13 @@
       ansible.builtin.file:
         path: /usr/sbin/policy-rc.d
         state: absent
-
-- name: Look for needrestart
-  ansible.builtin.command: sh -c 'command -v needrestart'
-  register: guest_os_upgrade_needrestart
-  changed_when: false
-  failed_when: false
-  check_mode: false
+      when: guest_os_upgrade_hold_wanted | bool
 
 - name: Restart the services that run replaced files
   ansible.builtin.command: needrestart -r a -b
   register: guest_os_upgrade_restarted
   changed_when: "'NEEDRESTART-SVC:' in guest_os_upgrade_restarted.stdout"
-  when: guest_os_upgrade_needrestart.rc == 0
+  when: guest_os_upgrade_hold_wanted | bool
   environment:
     DEBIAN_FRONTEND: noninteractive
 
