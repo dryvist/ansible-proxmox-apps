@@ -39,7 +39,7 @@ class NautobotServiceTokensContract(unittest.TestCase):
             {
                 "zone": "int",
                 "service": "nautobot",
-                "instance": "main",
+                "instance": "inventory",
                 "access": "ro",
                 "kind": "API_TOKEN",
             },
@@ -49,7 +49,7 @@ class NautobotServiceTokensContract(unittest.TestCase):
             {
                 "zone": "int",
                 "service": "nautobot",
-                "instance": "main",
+                "instance": "inventory",
                 "access": "rw",
                 "kind": "API_TOKEN",
             },
