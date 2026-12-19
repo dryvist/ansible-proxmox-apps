@@ -1,5 +1,19 @@
 # Changelog
 
+## [5.148.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.147.1...v5.148.0) (2026-12-19)
+
+
+### Features
+
+* **postgres:** add catalog database consumers ([#4611](https://github.com/dryvist/ansible-proxmox-apps/issues/4611)) ([999d243](https://github.com/dryvist/ansible-proxmox-apps/commit/999d2439cbeb4d3728d8e80756ca689d9d1cec6d))
+
+
+### Bug Fixes
+
+* **inventory:** load every configured apps ingress object ([#4616](https://github.com/dryvist/ansible-proxmox-apps/issues/4616)) ([67a5fbb](https://github.com/dryvist/ansible-proxmox-apps/commit/67a5fbbf994be3a523e334211cd1e767525e3110))
+* **status-post:** one title, one dashboard link, eight lines ([#4609](https://github.com/dryvist/ansible-proxmox-apps/issues/4609)) ([c9d0f35](https://github.com/dryvist/ansible-proxmox-apps/commit/c9d0f35b649339c9fd605a5f4937b198482a9032))
+* **status:** respect catalog health probes ([#4615](https://github.com/dryvist/ansible-proxmox-apps/issues/4615)) ([128f286](https://github.com/dryvist/ansible-proxmox-apps/commit/128f286511299652beebdb8785d7a30b47bd2ed9))
+
 ## [5.147.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.147.0...v5.147.1) (2026-12-18)
 
 
