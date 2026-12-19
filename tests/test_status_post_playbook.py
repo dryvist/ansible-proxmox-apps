@@ -5,7 +5,7 @@ from pathlib import Path
 import yaml
 
 from metric_scale_support import _render, expected_mark, metric_scale, no_value_mark
-from status_post_tasks import load_status_post_plays, status_post_text
+from status_post_tasks import load_status_post_plays
 
 ROOT = Path(__file__).resolve().parents[1]
 TEMPLATES = ROOT / "playbooks/templates"
@@ -73,7 +73,7 @@ def test_every_metrics_read_fails_open_and_is_masked():
     tasks = _play()["tasks"]
     reads = [task for task in tasks if "ansible.builtin.uri" in task
              and str(task["ansible.builtin.uri"].get("url", "")).startswith("{{ status_post_metrics_url }}")]
-    assert len(reads) == 3
+    assert len(reads) == 4
     for task in reads:
         assert task["failed_when"] is False
         assert task["no_log"] is True
@@ -95,16 +95,14 @@ def test_the_clock_is_read_before_any_request_and_the_title_is_transport_metadat
     assert post["ansible.builtin.uri"]["headers"]["Title"] == "{{ status_post_report.title }}"
 
 
-def test_existing_reports_and_their_metric_rows_are_in_the_single_list():
+def test_all_reports_and_their_metric_rows_are_in_the_single_list():
     reports = _reports()
     tracker = next(report for report in reports if report["id"] == "tracker")
     assert tracker["title"] == "Tracker status"
     assert tracker["metrics"]
     assert all(row.get("query") for row in tracker["metrics"])
-    playbook = status_post_text()
-    assert "file: vars/status-posts.yml" in playbook
-    assert "selectattr('id', 'equalto', status_post_name)" in playbook
-    assert "templates/status-post-message.j2" in playbook
+    assert next(report for report in reports if report["id"] == "pull-request")["metrics"]
+    assert not (ROOT / "playbooks/templates/pr-status-message.j2").exists()
 
 
 def test_a_message_with_every_read_failed_is_all_unmeasured(metric_scale):
