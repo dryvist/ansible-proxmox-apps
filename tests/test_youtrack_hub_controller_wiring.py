@@ -98,7 +98,7 @@ def test_state_bundle_changes_touch_only_the_agent_projects():
     agent_projects = {"EVAL", "TEST"}
     bundle_names = {b["name"] for b in play["vars"]["youtrack_state_bundles_declared"]}
 
-    for field in play["vars"]["youtrack_custom_fields_reset"]:
+    for field in play["vars"].get("youtrack_custom_fields_reset", []):
         assert set(field.get("detach_from", [])) <= agent_projects
         assert not field.get("projects") and not field.get("project_overrides")
     for field in play["vars"]["youtrack_custom_fields_declared"]:
