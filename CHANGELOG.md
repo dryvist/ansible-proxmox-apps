@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.157.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.156.0...v5.157.0) (2026-12-19)
+
+
+### Features
+
+* **status-post:** fold the pull-request report into the shared status path ([#4704](https://github.com/dryvist/ansible-proxmox-apps/issues/4704)) ([9cd11b2](https://github.com/dryvist/ansible-proxmox-apps/commit/9cd11b24541ad413b60457e84049dd783c774cad))
+
 ## [5.156.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.155.5...v5.156.0) (2026-12-19)
 
 
