@@ -41,6 +41,22 @@ def test_enterprise_defaults_render_the_enterprise_url():
     )
 
 
+def test_runner_container_names_its_image_and_command():
+    scale_set_task = next(
+        task
+        for task in TASKS
+        if str(task.get("kubernetes.core.helm", {}).get("chart_ref", "")).endswith(
+            "gha-runner-scale-set"
+        )
+    )
+    containers = scale_set_task["kubernetes.core.helm"]["values"]["template"]["spec"]["containers"]
+    runner = next(container for container in containers if container["name"] == "runner")
+
+    assert _render_value(runner["image"]) == DEFAULTS["github_runner_arc_runner_image"]
+    assert DEFAULTS["github_runner_arc_runner_image"].startswith("ghcr.io/actions/actions-runner:")
+    assert runner["command"] == ["/home/runner/run.sh"]
+
+
 def test_scale_set_chart_loops_and_token_references_are_hidden():
     matching = [
         task
