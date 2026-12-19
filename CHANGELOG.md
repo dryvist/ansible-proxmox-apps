@@ -1,5 +1,40 @@
 # Changelog
 
+## [5.155.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.155.0...v5.155.1) (2026-12-19)
+
+
+### Bug Fixes
+
+* **grafana_stack:** count Claude Code launch events and sum them per window ([#4679](https://github.com/dryvist/ansible-proxmox-apps/issues/4679)) ([fc1b48e](https://github.com/dryvist/ansible-proxmox-apps/commit/fc1b48eab33e00306846f5f03a183738b42c8ee5))
+
+## [5.155.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.154.3...v5.155.0) (2026-12-19)
+
+
+### Features
+
+* **youtrack:** give agent accounts a role without delete permissions ([#4683](https://github.com/dryvist/ansible-proxmox-apps/issues/4683)) ([f1cf3f8](https://github.com/dryvist/ansible-proxmox-apps/commit/f1cf3f80b8c478d210c998b63ce216e92a097ba7))
+
+## [5.154.3](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.154.2...v5.154.3) (2026-12-19)
+
+
+### Bug Fixes
+
+* **postgres:** scope consumer passwords from the host's own consumer list ([#4680](https://github.com/dryvist/ansible-proxmox-apps/issues/4680)) ([8fd4aa1](https://github.com/dryvist/ansible-proxmox-apps/commit/8fd4aa154de19d10e26a1a1d40e1f90d06e43fdf))
+
+## [5.154.2](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.154.1...v5.154.2) (2026-12-19)
+
+
+### Bug Fixes
+
+* resolve deadman token from shared checks ([#4676](https://github.com/dryvist/ansible-proxmox-apps/issues/4676)) ([d1cf02a](https://github.com/dryvist/ansible-proxmox-apps/commit/d1cf02ae30824596208aa70ab4d8be97009e8f07))
+
+## [5.154.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.154.0...v5.154.1) (2026-12-19)
+
+
+### Bug Fixes
+
+* **youtrack:** ensure agent accounts after the projects exist ([#4673](https://github.com/dryvist/ansible-proxmox-apps/issues/4673)) ([8283e28](https://github.com/dryvist/ansible-proxmox-apps/commit/8283e280da3a32b5700927df62d38aee38c11637))
+
 ## [5.154.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.153.0...v5.154.0) (2026-12-19)
 
 
