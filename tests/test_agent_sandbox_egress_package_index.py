@@ -13,6 +13,13 @@ ROLE = ROOT / "roles" / "agent_sandbox"
 DEFAULTS = yaml.safe_load(
     (ROLE / "defaults" / "main" / "00-runtime.yml").read_text(encoding="utf-8")
 )
+DEFAULTS.update(
+    yaml.safe_load(
+        (ROLE / "defaults" / "main" / "05-package-cache.yml").read_text(
+            encoding="utf-8"
+        )
+    )
+)
 
 
 def render_text(value: str, variables: dict) -> str:
