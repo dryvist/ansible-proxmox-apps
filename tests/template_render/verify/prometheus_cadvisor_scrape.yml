@@ -26,6 +26,7 @@
 
   vars:
     ansible_become: false
+    plane_host: biz-docker
     _pst_tpl: "{{ playbook_dir }}/../../../roles/prometheus_stack/templates/prometheus.yml.j2"
     _fixture_tofu_data:
       domain: test.example
@@ -211,6 +212,24 @@
           A Docker LXC loaded from the apps inventory must render exactly one
           guest_node_exporter target: {{ _guest_jobs }}.
         success_msg: The apps Docker LXC has one node_exporter target.
+
+    - name: Per-mode CPU time is scraped for the plane host only
+      vars:
+        _cpu_jobs: "{{ _seeded.scrape_configs | selectattr('job_name', 'equalto', 'guest_node_exporter_cpu') | list }}"
+      ansible.builtin.assert:
+        quiet: true
+        that:
+          - _cpu_jobs | length == 1
+          - _cpu_jobs[0].static_configs | map(attribute='labels.guest') | list == [plane_host]
+          - _cpu_jobs[0].metric_relabel_configs[0].regex == 'node_cpu_seconds_total'
+          - >-
+            'node_cpu_seconds_total'
+            | regex_search('^(' ~ (guest_node_exporter_keep_metrics | join('|')) ~ ')$') is none
+        fail_msg: >-
+          guest_node_exporter_cpu must target only plane_host and keep only
+          node_cpu_seconds_total, and the fleet-wide keep list must not match it:
+          {{ _cpu_jobs }}.
+        success_msg: node_cpu_seconds_total is scraped for the plane host alone.
 
     - name: Seeded cadvisor job renders the keep regex built from cadvisor_keep_metrics
       ansible.builtin.assert:
