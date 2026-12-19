@@ -239,7 +239,7 @@ def test_agent_hub_role_is_gated_and_hides_the_admin_token():
     assert include["apply"]["no_log"] is True
     assert task["vars"] == {
         "youtrack_url": "{{ youtrack_hub_base_url }}",
-        "youtrack_api_key": "{{ youtrack_hub_admin_token }}",
+        "youtrack_api_key": "{{ youtrack_admin_api_token }}",
         "hub_roles": "{{ youtrack_agent_hub_roles }}",
     }
     assert task["no_log"] is True
@@ -293,7 +293,8 @@ def test_youtrack_scoped_admin_token_is_used_only_for_youtrack_api_includes():
     assert apps["vars"]["youtrack_apps_token"] == "{{ youtrack_admin_api_token }}"
 
     hub_role = _task("Ensure the YouTrack agent Hub role exists")
-    assert hub_role["vars"]["youtrack_api_key"] == "{{ youtrack_hub_admin_token }}"
+    assert hub_role["vars"]["youtrack_api_key"] == "{{ youtrack_admin_api_token }}"
+    assert names.index(fallback["name"]) < names.index(hub_role["name"])
     account_users = _task("Ensure Hub users for YouTrack agent accounts marked for creation")
     assert account_users["vars"]["youtrack_api_key"] == "{{ youtrack_hub_admin_token }}"
     publisher_tasks = yaml.safe_load(

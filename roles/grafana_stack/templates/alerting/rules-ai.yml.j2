@@ -180,8 +180,8 @@ groups:
         annotations:
           summary: "Key {{ '{{' }} $labels.api_key_alias {{ '}}' }} sent requests to {{ '{{' }} $labels.requested_model {{ '}}' }}, which has no zero data retention."
 
-      # Delegation launch rules read agent_launch_events, the per-minute count of
-      # agent_launch lines that the delegation hook and the sandbox dispatcher write.
+      # Delegation launch rules sum non-cumulative 10-second agent_launch_events
+      # counts, which VictoriaMetrics aggregates into one-minute samples.
       - uid: agent-launch-rate-limited
         title: Agent executor rate-limited or out of usage
         condition: B
@@ -191,7 +191,7 @@ groups:
             datasourceUid: victoriametrics
             model:
               expr: >-
-                sum by (executor, outcome) (increase(agent_launch_events{outcome=~"rate_limited|quota_exhausted"}[15m]))
+                sum by (executor, outcome) (sum_over_time(agent_launch_events{outcome=~"rate_limited|quota_exhausted"}[15m]))
               instant: true
               refId: A
           - refId: B
@@ -219,7 +219,7 @@ groups:
             datasourceUid: victoriametrics
             model:
               expr: >-
-                sum by (executor) (increase(agent_launch_events{outcome=~"failed|timeout"}[15m]))
+                sum by (executor) (sum_over_time(agent_launch_events{outcome=~"failed|timeout"}[15m]))
               instant: true
               refId: A
           - refId: B
@@ -247,8 +247,8 @@ groups:
             datasourceUid: victoriametrics
             model:
               expr: >-
-                (sum(increase(agent_launch_events{outcome!~"ok|started"}[15m])) > 0)
-                unless on() (sum(increase(agent_launch_events{outcome="ok"}[15m])) > 0)
+                (sum(sum_over_time(agent_launch_events{outcome!~"ok|started"}[15m])) > 0)
+                unless on() (sum(sum_over_time(agent_launch_events{outcome="ok"}[15m])) > 0)
               instant: true
               refId: A
           - refId: B
@@ -334,7 +334,7 @@ groups:
             datasourceUid: victoriametrics
             model:
               expr: >-
-                sum(increase(agent_launch_events{outcome="stopped"}[15m])) or on() vector(0)
+                sum(sum_over_time(agent_launch_events{outcome="stopped"}[15m])) or on() vector(0)
               instant: true
               refId: A
           - refId: U

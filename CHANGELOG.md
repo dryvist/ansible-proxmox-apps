@@ -1,5 +1,76 @@
 # Changelog
 
+## [5.157.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.157.0...v5.157.1) (2026-12-19)
+
+
+### Bug Fixes
+
+* **youtrack:** run hub_roles with the YouTrack-scoped token on collection v0.12.1 ([#4709](https://github.com/dryvist/ansible-proxmox-apps/issues/4709)) ([196f760](https://github.com/dryvist/ansible-proxmox-apps/commit/196f7606593f7fbfcb8e71e0265b793d66c5886b))
+
+## [5.157.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.156.0...v5.157.0) (2026-12-19)
+
+
+### Features
+
+* **status-post:** fold the pull-request report into the shared status path ([#4704](https://github.com/dryvist/ansible-proxmox-apps/issues/4704)) ([9cd11b2](https://github.com/dryvist/ansible-proxmox-apps/commit/9cd11b24541ad413b60457e84049dd783c774cad))
+
+## [5.156.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.155.5...v5.156.0) (2026-12-19)
+
+
+### Features
+
+* **status-post:** post hourly reports on change with one daily GPU summary ([#4703](https://github.com/dryvist/ansible-proxmox-apps/issues/4703)) ([30f81a3](https://github.com/dryvist/ansible-proxmox-apps/commit/30f81a30e1b0125543712ab0f87dde74c2cf2c80))
+
+## [5.155.5](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.155.4...v5.155.5) (2026-12-19)
+
+
+### Bug Fixes
+
+* **youtrack:** pin the jpe_ansible.youtrack collection to v0.12.0 ([#4699](https://github.com/dryvist/ansible-proxmox-apps/issues/4699)) ([d1badfc](https://github.com/dryvist/ansible-proxmox-apps/commit/d1badfc0528864d3cbf8b276589140225057fba2))
+
+## [5.155.4](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.155.3...v5.155.4) (2026-12-19)
+
+
+### Bug Fixes
+
+* **youtrack:** assign agent accounts Contributor while Agent Writer lacks YouTrack permissions ([#4696](https://github.com/dryvist/ansible-proxmox-apps/issues/4696)) ([7c39fb1](https://github.com/dryvist/ansible-proxmox-apps/commit/7c39fb1053ed6a9667cce93f70eb03d0ee058f45))
+
+## [5.155.3](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.155.2...v5.155.3) (2026-12-19)
+
+
+### Bug Fixes
+
+* **youtrack:** leave attachment and article create permissions out of Agent Writer ([#4690](https://github.com/dryvist/ansible-proxmox-apps/issues/4690)) ([fb847c3](https://github.com/dryvist/ansible-proxmox-apps/commit/fb847c34a3ad51ed416f3ed0edf817e5ac67cc69))
+* **youtrack:** manage the shared agent write account as an exclusive Agent Writer ([#4693](https://github.com/dryvist/ansible-proxmox-apps/issues/4693)) ([d825d73](https://github.com/dryvist/ansible-proxmox-apps/commit/d825d73269170e3920c99de1a8a036e068afff99))
+
+## [5.155.2](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.155.1...v5.155.2) (2026-12-19)
+
+
+### Bug Fixes
+
+* **postgres:** fetch consumer passwords as the semaphore identity ([#4689](https://github.com/dryvist/ansible-proxmox-apps/issues/4689)) ([c1d89a1](https://github.com/dryvist/ansible-proxmox-apps/commit/c1d89a1c23b292cb4437611aecdeb6bc35abf0ef))
+
+## [5.155.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.155.0...v5.155.1) (2026-12-19)
+
+
+### Bug Fixes
+
+* **grafana_stack:** count Claude Code launch events and sum them per window ([#4679](https://github.com/dryvist/ansible-proxmox-apps/issues/4679)) ([fc1b48e](https://github.com/dryvist/ansible-proxmox-apps/commit/fc1b48eab33e00306846f5f03a183738b42c8ee5))
+
+## [5.155.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.154.3...v5.155.0) (2026-12-19)
+
+
+### Features
+
+* **youtrack:** give agent accounts a role without delete permissions ([#4683](https://github.com/dryvist/ansible-proxmox-apps/issues/4683)) ([f1cf3f8](https://github.com/dryvist/ansible-proxmox-apps/commit/f1cf3f80b8c478d210c998b63ce216e92a097ba7))
+
+## [5.154.3](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.154.2...v5.154.3) (2026-12-19)
+
+
+### Bug Fixes
+
+* **postgres:** scope consumer passwords from the host's own consumer list ([#4680](https://github.com/dryvist/ansible-proxmox-apps/issues/4680)) ([8fd4aa1](https://github.com/dryvist/ansible-proxmox-apps/commit/8fd4aa154de19d10e26a1a1d40e1f90d06e43fdf))
+
 ## [5.154.2](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.154.1...v5.154.2) (2026-12-19)
 
 

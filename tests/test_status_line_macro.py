@@ -4,12 +4,13 @@ from pathlib import Path
 
 import jinja2
 import pytest
+import yaml
 
 from metric_scale_support import expected_mark, marks, metric_scale, no_value_mark
+from status_post_tasks import load_status_post_plays
 
 ROOT = Path(__file__).resolve().parents[1]
 TEMPLATES = ROOT / "playbooks/templates"
-PLAYBOOK = ROOT / "playbooks/status-post.yml"
 ENV = jinja2.Environment(loader=jinja2.FileSystemLoader(str(TEMPLATES)), extensions=["jinja2.ext.do"])
 
 
@@ -98,7 +99,8 @@ def test_the_sparkline_draws_every_point_of_the_range_read(metric_scale):
     history = [[i, str(i * 4)] for i in range(13)]
     bars = _line(row, 48, history, scale=metric_scale).split(" ")[-2]
     assert len(bars) == 13
-    assert "step=7200" in PLAYBOOK.read_text(encoding="utf-8")
+    assert "status_post_range_step" in yaml.safe_dump(load_status_post_plays(), sort_keys=False)
+    assert "else 7200" in yaml.safe_dump(load_status_post_plays(), sort_keys=False)
 
 
 def test_every_share_band_renders_its_own_mark(metric_scale):
