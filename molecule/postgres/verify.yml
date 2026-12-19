@@ -135,58 +135,19 @@
   vars:
     nautobot_db_password: molecule-nautobot-pw
     postgres_cluster_name: main
-    postgres_database_consumer_cluster: molecule-cluster
-    bao_apps_secrets: {}
-    bao_db_consumer_secrets:
-      synthetic_consumer: molecule-synthetic-consumer-pw
-    postgres_database_consumers:
-      - name: synthetic_consumer
-        cluster: molecule-cluster
-        source_area: synthetic
-        password_secret:
-          service: postgres
-          instance: synthetic-consumer
-          access: rw
-          kind: password
-        connection_limit: 20
     # This play re-runs the role (see the reconcile task below), so it needs
     # the same override converge.yml carries: the PITR tier is on by default
     # and asserts an S3 endpoint CI cannot supply. Set at play level so any
     # future role re-run inherits it rather than rediscovering this.
     postgres_pgbackrest_enabled: false
-    postgres_managed_databases:
+    drill_managed_databases:
       - name: nautobot
         user: nautobot
         password: molecule-nautobot-pw
         client_cidr: 127.0.0.1/32
-      - name: vikunja
-        user: vikunja
-        password: molecule-vikunja-pw
-        client_cidr: 127.0.0.1/32
-      - name: homebox
-        user: homebox
-        password: molecule-homebox-pw
-        client_cidr: 127.0.0.1/32
-      - name: zammad
-        user: zammad
-        password: molecule-zammad-pw
-        client_cidr: 127.0.0.1/32
-      - name: immich
-        user: immich
-        password: molecule-immich-pw
-        client_cidr: 127.0.0.1/32
-      - name: n8n
-        user: n8n
-        password: molecule-n8n-pw
-        client_cidr: 127.0.0.1/32
-      - name: hatchet
-        user: hatchet
-        password: molecule-hatchet-pw
-        client_cidr: 127.0.0.1/32
-    drill_managed_databases: "{{ postgres_managed_databases }}"
 
   tasks:
-    - name: Verify databases, catalog consumers, and backups
+    - name: Verify databases, roles, and backups
       ansible.builtin.import_tasks: tasks/verify_databases.yml
 
     - name: Verify replication reconciliation and standby key restrictions
