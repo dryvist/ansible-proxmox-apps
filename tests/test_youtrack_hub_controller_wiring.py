@@ -35,9 +35,9 @@ def test_youtrack_settings_run_on_localhost_with_controller_apps_secrets():
         "youtrack_hub_admin_token"
     ]
     assert play["vars"]["youtrack_agent_hub_roles"] == []
-    assert play["vars"]["youtrack_clerk_hub_roles"] == [{"role": "Contributor"}]
+    assert play["vars"]["youtrack_agent_clerk_roles"] == [{"role": "Contributor"}]
     assert play["vars"]["youtrack_admin_api_token_publish_openbao"] is True
-    assert play["vars"]["youtrack_clerk_token_publish_openbao"] is True
+    assert play["vars"]["youtrack_agent_token_publish_openbao"] is True
     assert play["vars"]["youtrack_closure_log_enabled"] is True
     assert not (ROOT / "inventory/group_vars/youtrack_group.yml").exists()
 
@@ -98,7 +98,7 @@ def test_state_bundle_changes_touch_only_the_agent_projects():
     agent_projects = {"EVAL", "TEST"}
     bundle_names = {b["name"] for b in play["vars"]["youtrack_state_bundles_declared"]}
 
-    for field in play["vars"]["youtrack_custom_fields_reset"]:
+    for field in play["vars"].get("youtrack_custom_fields_reset", []):
         assert set(field.get("detach_from", [])) <= agent_projects
         assert not field.get("projects") and not field.get("project_overrides")
     for field in play["vars"]["youtrack_custom_fields_declared"]:
@@ -122,3 +122,12 @@ def test_state_bundle_changes_touch_only_the_agent_projects():
         "{{ youtrack_custom_fields_reset }}",
         "{{ youtrack_custom_fields_declared }}",
     ]
+
+
+def test_only_the_agent_projects_are_declared_and_both_track_time():
+    # The acceptance suite logs work items on EVAL; the role changes time tracking only on declared projects.
+    play = _play(_yaml(SITE_PLAYBOOK), "Configure YouTrack Hub settings")
+    projects = {p["short_name"]: p for p in play["vars"]["youtrack_projects_declared"]}
+
+    assert set(projects) == {"EVAL", "TEST"}
+    assert all(p.get("time_tracking") is True for p in projects.values())

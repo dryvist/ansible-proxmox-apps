@@ -1,5 +1,106 @@
 # Changelog
 
+## [5.154.2](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.154.1...v5.154.2) (2026-12-19)
+
+
+### Bug Fixes
+
+* resolve deadman token from shared checks ([#4676](https://github.com/dryvist/ansible-proxmox-apps/issues/4676)) ([d1cf02a](https://github.com/dryvist/ansible-proxmox-apps/commit/d1cf02ae30824596208aa70ab4d8be97009e8f07))
+
+## [5.154.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.154.0...v5.154.1) (2026-12-19)
+
+
+### Bug Fixes
+
+* **youtrack:** ensure agent accounts after the projects exist ([#4673](https://github.com/dryvist/ansible-proxmox-apps/issues/4673)) ([8283e28](https://github.com/dryvist/ansible-proxmox-apps/commit/8283e280da3a32b5700927df62d38aee38c11637))
+
+## [5.154.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.153.0...v5.154.0) (2026-12-19)
+
+
+### Features
+
+* **grafana_stack:** alert on delegation launch failures and stopped spawns ([#4667](https://github.com/dryvist/ansible-proxmox-apps/issues/4667)) ([e3b47a3](https://github.com/dryvist/ansible-proxmox-apps/commit/e3b47a3939d4df6ed636a7d37994675ad42e7dd2))
+* **youtrack:** one key per agent service account ([#4592](https://github.com/dryvist/ansible-proxmox-apps/issues/4592)) ([54f1178](https://github.com/dryvist/ansible-proxmox-apps/commit/54f11782886ebabc47f5ff5a1f5cbe1c76ee0480))
+
+## [5.153.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.152.2...v5.153.0) (2026-12-19)
+
+
+### Features
+
+* **agent_sandbox:** ship dispatcher launch events to the log platform ([#4668](https://github.com/dryvist/ansible-proxmox-apps/issues/4668)) ([b7ced65](https://github.com/dryvist/ansible-proxmox-apps/commit/b7ced65b5e7e9233533a120c430b11bce368b704))
+
+## [5.152.2](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.152.1...v5.152.2) (2026-12-19)
+
+
+### Bug Fixes
+
+* **grafana_stack:** report a crash loop only when the last start is recent ([#4664](https://github.com/dryvist/ansible-proxmox-apps/issues/4664)) ([84b7da8](https://github.com/dryvist/ansible-proxmox-apps/commit/84b7da828f51c936c54428e517d165e936dd2d2f))
+
+## [5.152.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.152.0...v5.152.1) (2026-12-19)
+
+
+### Bug Fixes
+
+* **grafana_stack:** name a grafana crash loop in the verify failure message ([#4661](https://github.com/dryvist/ansible-proxmox-apps/issues/4661)) ([1cc7db3](https://github.com/dryvist/ansible-proxmox-apps/commit/1cc7db3c64a9ee4b06494befa75ea475dd8fb969))
+* **grafana_stack:** pin dashboards v1.59.1 and test that its templates load in grafana ([#4658](https://github.com/dryvist/ansible-proxmox-apps/issues/4658)) ([0a974ce](https://github.com/dryvist/ansible-proxmox-apps/commit/0a974cebd316d8d0360352e96792e84bc66774e3))
+
+## [5.152.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.151.2...v5.152.0) (2026-12-19)
+
+
+### Features
+
+* **youtrack:** turn on time tracking for the agent projects ([#4657](https://github.com/dryvist/ansible-proxmox-apps/issues/4657)) ([2371158](https://github.com/dryvist/ansible-proxmox-apps/commit/237115821dadeada1ce47dac7d3f0e7541915e87))
+
+## [5.151.2](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.151.1...v5.151.2) (2026-12-19)
+
+
+### Bug Fixes
+
+* **grafana_stack:** wait out Grafana plugin load before the health verify fails ([#4653](https://github.com/dryvist/ansible-proxmox-apps/issues/4653)) ([6095827](https://github.com/dryvist/ansible-proxmox-apps/commit/6095827146155990169df596bb078ec744b20c7f))
+* **grafana_stack:** wait out Grafana's plugin load before the health verify fails ([6095827](https://github.com/dryvist/ansible-proxmox-apps/commit/6095827146155990169df596bb078ec744b20c7f))
+
+## [5.151.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.151.0...v5.151.1) (2026-12-19)
+
+
+### Bug Fixes
+
+* **agent_sandbox:** allow the package cache host through the egress proxy ([#4651](https://github.com/dryvist/ansible-proxmox-apps/issues/4651)) ([83b003c](https://github.com/dryvist/ansible-proxmox-apps/commit/83b003c918a86a59a405acb4a41ad0c1c0bd303a))
+
+## [5.151.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.150.1...v5.151.0) (2026-12-19)
+
+
+### Features
+
+* **agent_sandbox:** run nix-agent-sandbox 1.33.0 ([#4646](https://github.com/dryvist/ansible-proxmox-apps/issues/4646)) ([876cf34](https://github.com/dryvist/ansible-proxmox-apps/commit/876cf343b954c66b3c6f483b93c8746e35a0f7ef))
+
+## [5.150.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.150.0...v5.150.1) (2026-12-19)
+
+
+### Bug Fixes
+
+* **homeassistant:** stop converging Home Assistant from this repository ([#4644](https://github.com/dryvist/ansible-proxmox-apps/issues/4644)) ([c7698ca](https://github.com/dryvist/ansible-proxmox-apps/commit/c7698cabac522166f981a30ad4eda65841f9bda5))
+
+## [5.150.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.149.0...v5.150.0) (2026-12-19)
+
+
+### Features
+
+* **agent_sandbox:** pass a private-repository allowlist to the dispatcher ([#4639](https://github.com/dryvist/ansible-proxmox-apps/issues/4639)) ([4c3d97e](https://github.com/dryvist/ansible-proxmox-apps/commit/4c3d97ee004bbb74ee4ee511920e362a6b95bb1e))
+* **grafana_stack:** alert when a PVE node keeps under 25% RAM or CPU free ([#4636](https://github.com/dryvist/ansible-proxmox-apps/issues/4636)) ([f7f1f49](https://github.com/dryvist/ansible-proxmox-apps/commit/f7f1f4967b1220490b0491a08d1ee6aeb8b755e5))
+* **grafana:** alert when a filesystem will fill within 7 days ([#4641](https://github.com/dryvist/ansible-proxmox-apps/issues/4641)) ([fb54b03](https://github.com/dryvist/ansible-proxmox-apps/commit/fb54b0338a2c5f1bc9f30fdadf81b456aadebf0c))
+* **prometheus_stack:** scrape per-mode CPU time for the plane host ([#4631](https://github.com/dryvist/ansible-proxmox-apps/issues/4631)) ([056f84e](https://github.com/dryvist/ansible-proxmox-apps/commit/056f84e89ad9917e4f1efa6bf3bce0ccf3de4a8c))
+* **youtrack:** move EVAL and TEST onto a declared state bundle ([#4634](https://github.com/dryvist/ansible-proxmox-apps/issues/4634)) ([f1e853d](https://github.com/dryvist/ansible-proxmox-apps/commit/f1e853db76cbb4d632885e85247b3ceeb5d1b304))
+
+
+### Bug Fixes
+
+* **agent_sandbox:** GitHub download hosts and PyPI cache for sandbox jobs ([#4625](https://github.com/dryvist/ansible-proxmox-apps/issues/4625)) ([61bdc0a](https://github.com/dryvist/ansible-proxmox-apps/commit/61bdc0a4041d20eef6157792d19750878e80e862))
+* **github_runner_arc:** look for listener pods in the controller namespace ([#4630](https://github.com/dryvist/ansible-proxmox-apps/issues/4630)) ([fb2b8ce](https://github.com/dryvist/ansible-proxmox-apps/commit/fb2b8ce3da4e38aaa43e332eda69dafef16794b6))
+* **github_runner_arc:** name the runner container image and command ([#4628](https://github.com/dryvist/ansible-proxmox-apps/issues/4628)) ([0166696](https://github.com/dryvist/ansible-proxmox-apps/commit/0166696c7ebc75ff4076911bbbfa8ba4acc2ebe5))
+* **leantime:** double backslashes in the database password literal ([#4640](https://github.com/dryvist/ansible-proxmox-apps/issues/4640)) ([ab5319a](https://github.com/dryvist/ansible-proxmox-apps/commit/ab5319a5b5d520e7bc0f6f097ff5d6fae7237f5c))
+* **upgrade:** gate the weekly guest upgrade by window, batch and health check ([#4635](https://github.com/dryvist/ansible-proxmox-apps/issues/4635)) ([4a2c00c](https://github.com/dryvist/ansible-proxmox-apps/commit/4a2c00c42fb52eeeec8b349aef8011f0d7e2ecf5))
+* **youtrack:** attach the agent state bundle through project overrides ([#4637](https://github.com/dryvist/ansible-proxmox-apps/issues/4637)) ([1aad34a](https://github.com/dryvist/ansible-proxmox-apps/commit/1aad34afd7b3a838fdb8a00d159554ffd543d57b))
+
 ## [5.149.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.148.0...v5.149.0) (2026-12-19)
 
 

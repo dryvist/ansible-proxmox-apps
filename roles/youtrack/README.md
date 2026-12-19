@@ -32,19 +32,27 @@ ansible-playbook -i inventory/hosts.yml playbooks/site.yml --tags youtrack
   state. The desired scope is `openid profile email`; it does not include
   `groups`.
 - Adds the configured Authelia identity link to existing Hub users when absent.
-- When `youtrack_agent_token_publish_openbao` is enabled, ensures the named
-  permanent token exists for the existing service user and publishes a newly
-  minted value to its agent-tier leaf. KV siblings are preserved. If the token already
-  exists but its tier field is empty, the task fails and names the re-mint
-  switch needed to recover.
+- When `youtrack_agent_token_publish_openbao` is enabled, ensures each account
+  in `youtrack_agent_accounts` has its named permanent token and publishes newly
+  minted values to the declared OpenBao leaf. KV siblings are preserved. If a
+  token already exists but its field is empty, the task fails and names the
+  account's `token_remint` switch.
 - When `youtrack_admin_api_token_publish_openbao` is enabled, ensures the
   named permanent YouTrack-scoped API token exists for the admin login and
   publishes newly minted values to its OpenBao leaf. The projects and closure-log
   app API calls use this token; Hub API calls continue to use the Hub token.
-- Set `youtrack_clerk_token_publish_openbao: true` and provide a non-empty
-  `youtrack_clerk_hub_roles` inventory list to create the separate YouTrack
-  clerk service user and publish its token. Each Hub role entry has a `role`
-  and may include `project`.
+- The clerk account is created through
+  `jpe_ansible.youtrack.service_users` before token minting. Its Hub roles come
+  from `youtrack_agent_clerk_roles`, which must be configured before enabling
+  account publication; the playbook assigns Contributor globally, as before.
+- The clerk token is published to `int/youtrack/youtrack-clerk/rw` in field
+  `YOUTRACK_YOUTRACK_CLERK_RW_API_TOKEN`. Its remint switch defaults to false;
+  enabling it mints a token for `svc-ai-youtrack-clerk` and publishes it to the
+  same leaf.
+- The eval account is created with Contributor scoped only to EVAL and TEST.
+  Its token is published to `int/youtrack/youtrack-eval/rw` in field
+  `YOUTRACK_YOUTRACK_EVAL_RW_API_TOKEN`; `youtrack_agent_eval_token_remint`
+  defaults to false.
 - Set `youtrack_closure_log_enabled: true` to install the optional YouTrack
   closure-log app. Its Slack channel and bot token are read from the apps-domain
   OpenBao data supplied to the YouTrack play.
@@ -69,10 +77,13 @@ create it or manage its client secret.
 | `youtrack_agent_write_login` | `svc-ai` | Existing YouTrack service-user login for the token |
 | `youtrack_agent_write_token_name` | `agent-tier-youtrack-write` | Permanent YouTrack token name |
 | `youtrack_agent_write_token_remint` | `false` | Deletes and re-creates the named token when explicitly enabled |
-| `youtrack_clerk_token_remint` | `false` | Deletes and re-creates only the clerk's named token when explicitly enabled |
 | `youtrack_agent_write_openbao_mount` | `agent-tier` | KV mount for the agent token |
 | `youtrack_agent_write_openbao_path` | `youtrack-write` | Agent-token KV leaf path |
 | `youtrack_agent_write_openbao_field` | `YOUTRACK_AGENT_WRITE_TOKEN` | Agent-token KV field |
+| `youtrack_agent_accounts` | Existing write account, clerk, and eval | Accounts whose named tokens are ensured and published |
+| `youtrack_agent_clerk_roles` | `[]` | Hub roles assigned to the clerk; must be nonempty when its account is ensured |
+| `youtrack_agent_clerk_token_remint` | `false` | Deletes and re-creates the clerk's named token when explicitly enabled |
+| `youtrack_agent_eval_token_remint` | `false` | Deletes and re-creates the eval account's named token when explicitly enabled |
 | `youtrack_admin_api_token_publish_openbao` | `false`; true in `playbooks/site/04e-youtrack.yml` | Publishes the admin's YouTrack-scoped API token |
 | `youtrack_admin_api_login` | `admin` | YouTrack Hub login for the admin API token |
 | `youtrack_admin_api_token_name` | `ansible-youtrack-api` | Permanent YouTrack API token name |
@@ -85,8 +96,10 @@ create it or manage its client secret.
 
 With the repository inventory, the publication task runs under `--tags youtrack`
 without an extra flag. To recover a token that exists in Hub while its
-agent-tier field is empty, run once with
-`-e youtrack_agent_write_token_remint=true`.
+OpenBao field is empty, enable `token_remint` for that account
+(`youtrack_agent_write_token_remint` for the existing account or
+`youtrack_agent_clerk_token_remint` for the clerk or
+`youtrack_agent_eval_token_remint` for eval).
 
 An empty `DEFAULT_USERNAME` skips the default identity link. Supply an explicit
 `youtrack_hub_identity_links` list to manage other Hub users.

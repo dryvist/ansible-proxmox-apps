@@ -118,12 +118,14 @@
         # Task vars outrank the defaults loaded through vars_files.
         grafana_stack_prometheus_url: http://prometheus.example.test:9090
 
-    - name: Assert the five rules render with their matchers and safe ZDR alert states
+    - name: Assert the rules render with their matchers and safe ZDR alert states
       ansible.builtin.assert:
         that:
           - _ai_rules | map(attribute='uid') | list
             == ['llm-router-down', 'llm-router-fallback-rate-high',
-                'llm-judge-failing', 'hermes-llm-failures', 'zdr-key-non-zdr-model']
+                'llm-judge-failing', 'hermes-llm-failures', 'zdr-key-non-zdr-model',
+                'agent-launch-rate-limited', 'agent-launch-failures', 'agent-launch-none-ok',
+                'qwencloud-rate-limited', 'agent-launch-telemetry-silent', 'agent-delegation-stopped']
           - ('api_key_alias=~`litellm\\-local\\-workstation|hindsight`') in _zdr_expr
           - ('requested_model=~`free\\-zdrless`') in _zdr_expr
           - ('api_key_alias!=""') in _zdr_expr
@@ -143,6 +145,25 @@
               | first).data[1].model.conditions[0].evaluator.params[0] }}
         _hermes_rule: >-
           {{ _ai_rules | selectattr('uid', 'equalto', 'hermes-llm-failures') | first }}
+
+    - name: Assert the launch rules page critical for a stopped spawn and warn for rate limits
+      ansible.builtin.assert:
+        that:
+          - _stopped_rule.labels.severity == 'critical'
+          - _stopped_rule.data | map(attribute='datasourceUid') | list
+            == ['victoriametrics', 'prometheus', '__expr__']
+          - _stopped_rule.data[2].model.expression == '$A > 0 && $U > 0'
+          - "'outcome=\"stopped\"' in _stopped_rule.data[0].model.expr"
+          - _limited_rule.labels.severity == 'warning'
+          - "'rate_limited|quota_exhausted' in _limited_rule.data[0].model.expr"
+          - _ai_rules | selectattr('uid', 'match', '^agent-|^qwencloud-')
+            | map(attribute='noDataState') | unique | list == ['OK']
+        fail_msg: >-
+          Launch rules must read agent_launch_events, page critical only for a
+          stopped spawn while the router is up, and stay OK with no data.
+      vars:
+        _stopped_rule: "{{ _ai_rules | selectattr('uid', 'equalto', 'agent-delegation-stopped') | first }}"
+        _limited_rule: "{{ _ai_rules | selectattr('uid', 'equalto', 'agent-launch-rate-limited') | first }}"
 
     - name: Assert the fallback-rate rule reads both LiteLLM fallback counters per model group
       ansible.builtin.assert:
@@ -198,7 +219,9 @@
       ansible.builtin.assert:
         that:
           - _ai_rules_no_prom | map(attribute='uid') | list
-            == ['llm-judge-failing', 'hermes-llm-failures', 'zdr-key-non-zdr-model']
+            == ['llm-judge-failing', 'hermes-llm-failures', 'zdr-key-non-zdr-model',
+                'agent-launch-rate-limited', 'agent-launch-failures', 'agent-launch-none-ok',
+                'qwencloud-rate-limited', 'agent-launch-telemetry-silent']
 
     - name: Assert the judge rule reads the Edge process metric
       ansible.builtin.assert:
