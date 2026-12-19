@@ -10,16 +10,11 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 ROLE = ROOT / "roles" / "agent_sandbox"
-DEFAULTS = yaml.safe_load(
-    (ROLE / "defaults" / "main" / "00-runtime.yml").read_text(encoding="utf-8")
-)
-DEFAULTS.update(
-    yaml.safe_load(
-        (ROLE / "defaults" / "main" / "05-package-cache.yml").read_text(
-            encoding="utf-8"
-        )
+DEFAULTS = {}
+for defaults_file in sorted((ROLE / "defaults" / "main").glob("*.yml")):
+    DEFAULTS.update(
+        yaml.safe_load(defaults_file.read_text(encoding="utf-8")) or {}
     )
-)
 
 
 def render_text(value: str, variables: dict) -> str:
