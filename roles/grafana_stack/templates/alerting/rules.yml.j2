@@ -203,6 +203,36 @@ groups:
           summary: "Disk usage on {{ '{{' }} $labels.instance {{ '}}' }} ({{ '{{' }} $labels.mountpoint {{ '}}' }}) above {{ disk.pct }}%."
 {% endfor %}
 
+      - uid: disk-fill-projected
+        title: Disk projected full within {{ grafana_stack_alert_disk_fill.horizon_days }} days
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: {from: 300, to: 0}
+            datasourceUid: prometheus
+            model:
+              expr: >-
+                predict_linear(node_filesystem_avail_bytes{ {{- _fs -}} }[{{ grafana_stack_alert_disk_fill.window }}], {{ grafana_stack_alert_disk_fill.horizon_days * 86400 }})
+                and node_filesystem_size_bytes{ {{- _fs -}} } > {{ grafana_stack_alert_disk_fill.min_size_bytes }}
+              instant: true
+              refId: A
+          - refId: B
+            relativeTimeRange: {from: 0, to: 0}
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: lt, params: [0]}
+              refId: B
+        for: {{ grafana_stack_alert_disk_fill.for }}
+        keepFiringFor: 1h
+        noDataState: OK
+        execErrState: Error
+        labels: {severity: warning}
+        annotations:
+          summary: "Disk on {{ '{{' }} $labels.instance {{ '}}' }} ({{ '{{' }} $labels.mountpoint {{ '}}' }}) is projected full within {{ grafana_stack_alert_disk_fill.horizon_days }} days at the {{ grafana_stack_alert_disk_fill.window }} trend."
+
       # pve_lock_state{id,state} is the guest's instantaneous config lock (1
       # when held), not an age, so "held too long" is the pending period: the
       # backup lock must stay held for grafana_stack_alert_pve_backup_lock_hold
