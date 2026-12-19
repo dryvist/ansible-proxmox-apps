@@ -1,0 +1,79 @@
+## Grafana unified-alerting file provisioning: physical-disk SMART health.
+## SMART metrics report drive health, sector errors, and the last smartctl run.
+apiVersion: 1
+
+groups:
+{% if grafana_stack_prometheus_url | trim | length > 0 %}
+  - orgId: 1
+    name: drive-health
+    folder: {{ grafana_stack_alert_folder }}
+    interval: {{ grafana_stack_alert_eval_interval }}
+    rules:
+{% for rule in [
+     {'uid': 'smart-disk-unhealthy', 'title': 'Disk SMART health failing',
+      'expr': 'min by (instance, disk) (smartmon_device_smart_healthy)',
+      'operator': 'lt', 'threshold': 1},
+     {'uid': 'smart-disk-sector-errors', 'title': 'Disk has pending, reallocated or uncorrectable sectors',
+      'expr': (
+        'max by (instance, disk) ({__name__=~"'
+        ~ 'smartmon_current_pending_sector_raw_value|'
+        ~ 'smartmon_reallocated_sector_ct_raw_value|'
+        ~ 'smartmon_offline_uncorrectable_raw_value"})'
+      ),
+      'operator': 'gt', 'threshold': 0},
+     {'uid': 'smart-data-stale', 'title': 'Disk SMART data is stale',
+      'expr': 'time() - max by (instance) (smartmon_smartctl_run)',
+      'operator': 'gt', 'threshold': grafana_stack_alert_smart_stale_seconds},
+     {'uid': 'smart-data-missing', 'title': 'Physical disk has no SMART data',
+      'expr': (
+        'count by (instance, device) (node_disk_info{device=~"sd[a-z]+|nvme[0-9]+n[0-9]+"}) '
+        ~ 'unless on (instance, device) count by (instance, device) '
+        ~ '(label_replace(smartmon_device_info, "device", "$1", "disk", "/dev/(.+)"))'
+      ),
+      'operator': 'gt', 'threshold': 0}
+   ] %}
+      - uid: {{ rule.uid }}
+        title: {{ rule.title }}
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: {from: 300, to: 0}
+            datasourceUid: prometheus
+            model:
+              expr: >-
+                {{ rule.expr }}
+              instant: true
+              refId: A
+          - refId: B
+            relativeTimeRange: {from: 0, to: 0}
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: {{ rule.operator }}, params: [{{ rule.threshold }}]}
+              refId: B
+        for: {{ grafana_stack_alert_smart_for }}
+        noDataState: OK
+        execErrState: Error
+        labels: {severity: critical}
+        annotations:
+{% if rule.uid == 'smart-disk-unhealthy' %}
+          summary: >-
+            Disk {{ '{{' }} $labels.disk {{ '}}' }} on instance
+            {{ '{{' }} $labels.instance {{ '}}' }} reports failing SMART health.
+{% elif rule.uid == 'smart-disk-sector-errors' %}
+          summary: >-
+            Disk {{ '{{' }} $labels.disk {{ '}}' }} on instance
+            {{ '{{' }} $labels.instance {{ '}}' }} has pending, reallocated, or uncorrectable sectors.
+{% elif rule.uid == 'smart-data-stale' %}
+          summary: >-
+            SMART data on instance {{ '{{' }} $labels.instance {{ '}}' }} is stale; the last smartctl run
+            is older than {{ (grafana_stack_alert_smart_stale_seconds / 60) | int }} minutes.
+{% else %}
+          summary: >-
+            Physical disk {{ '{{' }} $labels.device {{ '}}' }} on instance
+            {{ '{{' }} $labels.instance {{ '}}' }} has no SMART data.
+{% endif %}
+{% endfor %}
+{% endif %}
