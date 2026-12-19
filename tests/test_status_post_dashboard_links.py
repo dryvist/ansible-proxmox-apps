@@ -3,9 +3,9 @@
 from pathlib import Path
 
 import jinja2
-import yaml
 
 from metric_scale_support import metric_scale, no_value_mark
+from status_post_tasks import load_status_post_plays
 
 ROOT = Path(__file__).resolve().parents[1]
 TEMPLATES = ROOT / "playbooks/templates"
@@ -13,7 +13,7 @@ ENV = jinja2.Environment(loader=jinja2.FileSystemLoader(str(TEMPLATES)), extensi
 
 
 def _play():
-    plays = yaml.safe_load((ROOT / "playbooks/status-post.yml").read_text(encoding="utf-8"))
+    plays = load_status_post_plays()
     assert len(plays) == 1
     return plays[0]
 

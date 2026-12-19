@@ -6,16 +6,21 @@ import pytest
 import yaml
 
 from metric_scale_support import _render, expected_mark, metric_scale, no_value_mark
+from status_post_tasks import load_status_post_plays
 
 ROOT = Path(__file__).resolve().parents[1]
-PLAYBOOK = ROOT / "playbooks/status-post.yml"
 TEMPLATES = ROOT / "playbooks/templates"
 MESSAGE_TEMPLATE = TEMPLATES / "status-post-message.j2"
-TRACKER = ROOT / "playbooks/vars/status-posts/tracker.yml"
+REPORTS = ROOT / "playbooks/vars/status-posts.yml"
+
+
+def _tracker():
+    reports = yaml.safe_load(REPORTS.read_text(encoding="utf-8"))["status_post_reports"]
+    return next(report for report in reports if report["id"] == "tracker")
 
 
 def _play():
-    plays = yaml.safe_load(PLAYBOOK.read_text(encoding="utf-8"))
+    plays = load_status_post_plays()
     assert len(plays) == 1
     return plays[0]
 
@@ -85,14 +90,14 @@ def test_the_header_clock_is_us_eastern_and_runs_before_any_request():
 
 
 def test_the_tracker_spec_has_a_title_and_a_query_on_every_row():
-    spec = yaml.safe_load(TRACKER.read_text(encoding="utf-8"))
-    assert spec["status_post_title"] == "Tracker status"
-    assert spec["status_post_rows"]
-    assert all(row.get("query") for row in spec["status_post_rows"])
+    report = _tracker()
+    assert report["title"] == "Tracker status"
+    assert report["metrics"]
+    assert all(row.get("query") for row in report["metrics"])
 
 
 def test_a_message_with_every_read_failed_is_all_unmeasured(metric_scale):
-    rows = yaml.safe_load(TRACKER.read_text(encoding="utf-8"))["status_post_rows"]
+    rows = _tracker()["metrics"]
     lines = _message(rows, [{"status": -1} for _ in rows], scale=metric_scale).splitlines()
     assert lines[0] == "*Tracker status* · 04:35"
     assert len(lines) == len(rows) + 1

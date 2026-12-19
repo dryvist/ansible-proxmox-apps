@@ -1,16 +1,14 @@
 """The status and pull-request messages must never carry two marks next to each other."""
 
-import yaml
-
 from metric_scale_support import metric_scale
 from test_pr_status_post_playbook import _render
-from test_status_post_playbook import TRACKER, _message, _ok
+from test_status_post_playbook import _message, _ok, _tracker
 
 
 def test_no_message_line_carries_two_marks_next_to_each_other(metric_scale):
     marks = (set(metric_scale["scale"]) | set(metric_scale.get("slack_scale", []))
              | {entry["mark"] for entry in metric_scale["no_value"]})
-    rows = yaml.safe_load(TRACKER.read_text(encoding="utf-8"))["status_post_rows"]
+    rows = _tracker()["metrics"]
     status_text = _message(rows, [_ok(7) for _ in rows], scale=metric_scale)
     pr_text = _render({
         "pr_status_generated_utc": "2026-01-01 12:00 UTC",
