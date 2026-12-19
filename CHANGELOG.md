@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.150.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.150.0...v5.150.1) (2026-12-19)
+
+
+### Bug Fixes
+
+* **homeassistant:** stop converging Home Assistant from this repository ([#4644](https://github.com/dryvist/ansible-proxmox-apps/issues/4644)) ([c7698ca](https://github.com/dryvist/ansible-proxmox-apps/commit/c7698cabac522166f981a30ad4eda65841f9bda5))
+
 ## [5.150.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.149.0...v5.150.0) (2026-12-19)
 
 
