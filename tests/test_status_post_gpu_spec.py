@@ -16,7 +16,7 @@ def _reports():
 
 def test_every_status_report_is_one_list_entry():
     reports = _reports()
-    assert [report["id"] for report in reports] == ["gpu", "gpu-daily", "tracker"]
+    assert [report["id"] for report in reports] == ["gpu", "gpu-daily", "tracker", "pull-request"]
     assert all({"id", "title", "metrics", "period", "mode", "daily_digest_time", "timezone"}
                <= report.keys() for report in reports)
     assert all(report["metrics"] for report in reports)
