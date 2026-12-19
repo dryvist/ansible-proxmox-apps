@@ -5,7 +5,7 @@ from pathlib import Path
 import jinja2
 import pytest
 
-from metric_scale_support import expected_mark, metric_scale, no_value_mark
+from metric_scale_support import expected_mark, marks, metric_scale, no_value_mark
 
 ROOT = Path(__file__).resolve().parents[1]
 TEMPLATES = ROOT / "playbooks/templates"
@@ -103,16 +103,16 @@ def test_the_sparkline_draws_every_point_of_the_range_read(metric_scale):
 
 def test_every_share_band_renders_its_own_mark(metric_scale):
     row = {"component": "lane", "label": "busy:", "green": 100}
-    marks = set(metric_scale["scale"]) | {entry["mark"] for entry in metric_scale["no_value"]}
+    line_marks = set(marks(metric_scale)) | {entry["mark"] for entry in metric_scale["no_value"]}
     lines = [_line(row, band, scale=metric_scale) for band in metric_scale["example_share_of_target_bands"]]
     for index, line in enumerate(lines):
-        assert line.startswith(metric_scale["scale"][index] + " ")
+        assert line.startswith(marks(metric_scale)[index] + " ")
     for line in lines:
-        assert line.split(" ", 1)[0] in marks
+        assert line.split(" ", 1)[0] in line_marks
 
 
 def test_a_row_uses_its_own_bands_instead_of_example_bands(metric_scale):
-    band_count = len(metric_scale["scale"])
+    band_count = len(marks(metric_scale))
     row_bands = [100 * index / (band_count - 1) for index in range(band_count)]
     row = {"component": "lane", "label": "busy:", "green": 100, "bands": row_bands}
     value = 50
@@ -126,4 +126,4 @@ def test_a_row_uses_its_own_bands_instead_of_example_bands(metric_scale):
     )
 
     assert row_index != example_index
-    assert _line(row, value, scale=metric_scale).startswith(f"{metric_scale['scale'][row_index]} ")
+    assert _line(row, value, scale=metric_scale).startswith(f"{marks(metric_scale)[row_index]} ")
