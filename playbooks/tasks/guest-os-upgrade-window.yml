@@ -1,0 +1,22 @@
+---
+# Ends each host outside the weekly upgrade window. The controller clock is the
+# only clock, so every host sees the same window, and a host reached after the
+# window closes is skipped instead of upgraded late.
+- name: Check the upgrade window
+  ansible.builtin.set_fact:
+    guest_os_upgrade_window_open: >-
+      {{ now(utc=true).isoweekday() == guest_os_upgrade_window_weekday
+         and guest_os_upgrade_window_start_hour <= now(utc=true).hour < guest_os_upgrade_window_end_hour }}
+
+- name: Say why the host is skipped
+  ansible.builtin.debug:
+    msg: >-
+      Outside the upgrade window (ISO weekday {{ guest_os_upgrade_window_weekday }},
+      {{ guest_os_upgrade_window_start_hour }}:00 to {{ guest_os_upgrade_window_end_hour }}:00 UTC);
+      nothing is upgraded.
+  run_once: true
+  when: not guest_os_upgrade_window_open | bool
+
+- name: End the host outside the upgrade window
+  ansible.builtin.meta: end_host
+  when: not guest_os_upgrade_window_open | bool

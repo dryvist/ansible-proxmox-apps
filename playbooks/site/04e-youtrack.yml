@@ -35,6 +35,40 @@
         name: Test
         leader: admin
         description: Permanent open sandbox for anyone to try things. Never real work.
+    # The agent projects use the real projects' states plus Won't fix, the closure policy's target set.
+    youtrack_state_bundles_declared:
+      - name: Agent Tracker States
+        values:
+          - {name: Submitted, is_resolved: false}
+          - {name: Open, is_resolved: false}
+          - {name: To do, is_resolved: false}
+          - {name: Backlog, is_resolved: false}
+          - {name: In Progress, is_resolved: false}
+          - {name: Waiting, is_resolved: false}
+          - {name: Hold, is_resolved: false}
+          - {name: Done, is_resolved: true}
+          - {name: Canceled, is_resolved: true}
+          - {name: Duplicate, is_resolved: true}
+          - {name: "Won't fix", is_resolved: true}
+    # One-time move of EVAL and TEST off the default State bundle; both hold no real work, so their
+    # State values are dropped. Empty this list once the move has converged.
+    youtrack_custom_fields_reset:
+      - name: State
+        field_type: state[1]
+        bundle: States
+        detach_from: [EVAL, TEST]
+        detach_with_values: true
+    # States stays the field's default bundle; an override sends the agent bundle in the attach request.
+    youtrack_custom_fields_declared:
+      - name: State
+        field_type: state[1]
+        bundle: States
+        projects: [EVAL, TEST]
+        project_overrides:
+          - {project: EVAL, bundle: Agent Tracker States}
+          - {project: TEST, bundle: Agent Tracker States}
+        can_be_empty: false
+        default_values: [Submitted]
     bao_apps_secrets: >-
       {{ hostvars['localhost'].openbao_secrets_by_domain['apps'] | default({}) }}
     youtrack_hub_admin_token: >-
