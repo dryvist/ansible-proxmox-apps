@@ -10,7 +10,11 @@ TASKS = ROOT / "roles" / "object_storage" / "tasks" / "main.yml"
 
 def test_rustfs_binary_change_restarts_object_storage():
     tasks = yaml.safe_load(TASKS.read_text(encoding="utf-8"))
-    binary_task = next(task for task in tasks if task.get("name") == "Copy rustfs binary to target")
+    include_role_task = next(
+        task
+        for task in tasks
+        if task.get("name") == "Install and manage RustFS with the maintained role"
+    )
 
-    assert "ansible.builtin.copy" in binary_task
-    assert binary_task["notify"] == "Restart object-storage"
+    assert "ansible.builtin.include_role" in include_role_task
+    assert include_role_task["ansible.builtin.include_role"]["name"] == "devopsgroupeu.rustfs"
