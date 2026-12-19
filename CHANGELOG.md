@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.157.4](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.157.3...v5.157.4) (2026-12-19)
+
+
+### Bug Fixes
+
+* **youtrack:** pin ansible-youtrack v0.12.2 for the closure-log fix ([#4718](https://github.com/dryvist/ansible-proxmox-apps/issues/4718)) ([f42cd30](https://github.com/dryvist/ansible-proxmox-apps/commit/f42cd307b4b42933b8f10223f358562af01e4a48))
+
 ## [5.157.3](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.157.2...v5.157.3) (2026-12-19)
 
 
