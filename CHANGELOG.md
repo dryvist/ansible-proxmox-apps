@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.157.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.157.0...v5.157.1) (2026-12-19)
+
+
+### Bug Fixes
+
+* **youtrack:** run hub_roles with the YouTrack-scoped token on collection v0.12.1 ([#4709](https://github.com/dryvist/ansible-proxmox-apps/issues/4709)) ([196f760](https://github.com/dryvist/ansible-proxmox-apps/commit/196f7606593f7fbfcb8e71e0265b793d66c5886b))
+
 ## [5.157.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.156.0...v5.157.0) (2026-12-19)
 
 
