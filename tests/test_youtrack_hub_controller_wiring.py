@@ -122,3 +122,12 @@ def test_state_bundle_changes_touch_only_the_agent_projects():
         "{{ youtrack_custom_fields_reset }}",
         "{{ youtrack_custom_fields_declared }}",
     ]
+
+
+def test_only_the_agent_projects_are_declared_and_both_track_time():
+    # The acceptance suite logs work items on EVAL; the role changes time tracking only on declared projects.
+    play = _play(_yaml(SITE_PLAYBOOK), "Configure YouTrack Hub settings")
+    projects = {p["short_name"]: p for p in play["vars"]["youtrack_projects_declared"]}
+
+    assert set(projects) == {"EVAL", "TEST"}
+    assert all(p.get("time_tracking") is True for p in projects.values())
