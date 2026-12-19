@@ -44,15 +44,16 @@ ansible-playbook -i inventory/hosts.yml playbooks/site.yml --tags youtrack
 - The clerk account is created through
   `jpe_ansible.youtrack.service_users` before token minting. Its Hub roles come
   from `youtrack_agent_clerk_roles`, which must be configured before enabling
-  account publication; the playbook assigns Contributor globally, as before.
+  account publication; the playbook assigns Agent Writer globally.
 - The clerk token is published to `int/youtrack/youtrack-clerk/rw` in field
   `YOUTRACK_YOUTRACK_CLERK_RW_API_TOKEN`. Its remint switch defaults to false;
   enabling it mints a token for `svc-ai-youtrack-clerk` and publishes it to the
   same leaf.
-- The eval account is created with Contributor scoped only to EVAL and TEST.
+- The eval account is created with Agent Writer scoped only to EVAL and TEST.
   Its token is published to `int/youtrack/youtrack-eval/rw` in field
   `YOUTRACK_YOUTRACK_EVAL_RW_API_TOKEN`; `youtrack_agent_eval_token_remint`
   defaults to false.
+- Agent Writer is Contributor without issue delete, comment delete or article writes; no agent account holds Contributor.
 - Set `youtrack_closure_log_enabled: true` to install the optional YouTrack
   closure-log app. Its Slack channel and bot token are read from the apps-domain
   OpenBao data supplied to the YouTrack play.
