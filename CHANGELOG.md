@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.151.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.151.0...v5.151.1) (2026-12-19)
+
+
+### Bug Fixes
+
+* **agent_sandbox:** allow the package cache host through the egress proxy ([#4651](https://github.com/dryvist/ansible-proxmox-apps/issues/4651)) ([83b003c](https://github.com/dryvist/ansible-proxmox-apps/commit/83b003c918a86a59a405acb4a41ad0c1c0bd303a))
+
 ## [5.151.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.150.1...v5.151.0) (2026-12-19)
 
 
