@@ -31,8 +31,14 @@ def test_youtrack_agent_token_publisher_is_gated_and_uses_the_collection_contrac
         "youtrack_agent_write_openbao_path": defaults["youtrack_agent_write_openbao_path"],
         "youtrack_agent_write_openbao_field": defaults["youtrack_agent_write_openbao_field"],
     }
-    assert {key: _render(value, legacy_values) for key, value in first.items()} == {
+    assert {
+        key: _render(value, legacy_values) if isinstance(value, str) else value for key, value in first.items()
+    } == {
         "login": "svc-ai",
+        "full_name": "AI agents",
+        "roles": [{"role": "Agent Writer"}],
+        "ensure_user": True,
+        "exclusive": True,
         "token_name": "agent-tier-youtrack-write",
         "token_remint": False,
         "openbao_mount": "agent-tier",

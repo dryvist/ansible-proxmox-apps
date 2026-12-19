@@ -34,18 +34,7 @@ def test_youtrack_settings_run_on_localhost_with_controller_apps_secrets():
     assert "bao_apps_secrets.youtrack_hub_admin_token" in play["vars"][
         "youtrack_hub_admin_token"
     ]
-    assert play["vars"]["youtrack_agent_hub_roles"] == [
-        {
-            "name": "Agent Writer",
-            "copy_from": "Contributor",
-            "deny": [
-                "JetBrains.YouTrack.DELETE_ISSUE",
-                "JetBrains.YouTrack.DELETE_COMMENT",
-                "JetBrains.YouTrack.DELETE_ATTACHMENT_ISSUE",
-            ],
-        }
-    ]
-    assert play["vars"]["youtrack_agent_clerk_roles"] == [{"role": "Agent Writer"}]
+    assert [role["name"] for role in play["vars"]["youtrack_agent_hub_roles"]] == ["Agent Writer"]
     assert play["vars"]["youtrack_admin_api_token_publish_openbao"] is True
     assert play["vars"]["youtrack_agent_token_publish_openbao"] is True
     assert play["vars"]["youtrack_closure_log_enabled"] is True

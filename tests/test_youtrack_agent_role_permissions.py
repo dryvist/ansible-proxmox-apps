@@ -6,6 +6,9 @@ DELETE_PERMISSION_KEYS = [
     "JetBrains.YouTrack.DELETE_ISSUE",
     "JetBrains.YouTrack.DELETE_COMMENT",
     "JetBrains.YouTrack.DELETE_ATTACHMENT_ISSUE",
+    "JetBrains.YouTrack.CREATE_ATTACHMENT_ISSUE",
+    "JetBrains.YouTrack.CREATE_ARTICLE_COMMENT",
+    "JetBrains.YouTrack.CREATE_ARTICLE",
 ]
 
 
@@ -25,9 +28,11 @@ def test_agent_accounts_use_only_agent_writer_without_delete_permissions():
 
     accounts = defaults["youtrack_agent_accounts"]
     assert len(accounts) == 3
-    assert accounts[0]["login"] == "{{ youtrack_agent_write_login }}"
-    assert "ensure_user" not in accounts[0]
-    assert "exclusive" not in accounts[0]
+    shared = accounts[0]
+    assert shared["login"] == "{{ youtrack_agent_write_login }}"
+    assert shared["roles"] == [{"role": "Agent Writer"}]
+    assert shared["ensure_user"] is True
+    assert shared["exclusive"] is True
 
     for account in accounts:
         roles = account.get("roles", [])
