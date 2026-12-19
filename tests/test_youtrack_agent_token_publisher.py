@@ -260,3 +260,20 @@ def test_youtrack_publisher_writes_only_the_tier_leaf_and_hides_tokens():
                 )
             ):
                 assert task.get("no_log") is True, task.get("name")
+
+
+def test_agent_accounts_are_ensured_after_projects_with_the_youtrack_api_credential():
+    main = _yaml("roles/youtrack/tasks/main.yml")
+    names = [task.get("name") for task in main]
+    # Project-scoped roles need the projects, and the YouTrack-scoped admin credential, to exist first.
+    assert names.index("Publish the YouTrack agent token to OpenBao") > names.index(
+        "Ensure the declared YouTrack projects exist"
+    )
+    assert names.index("Publish the YouTrack agent token to OpenBao") > names.index(
+        "Use the Hub token for YouTrack API calls when scoped publication is disabled"
+    )
+    users = _task(
+        _yaml("roles/youtrack/tasks/publish_agent_token.yml"),
+        "Ensure Hub users for YouTrack agent accounts marked for creation",
+    )
+    assert users["vars"]["service_users_youtrack_api_key"] == "{{ youtrack_admin_api_token }}"

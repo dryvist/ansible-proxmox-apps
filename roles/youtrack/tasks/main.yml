@@ -146,14 +146,6 @@
 - name: Reconcile YouTrack Hub OAuth identity links
   ansible.builtin.include_tasks: identity_links.yml
 
-- name: Publish the YouTrack agent token to OpenBao
-  ansible.builtin.include_tasks:
-    file: publish_agent_token.yml
-    apply:
-      no_log: true
-  when: youtrack_agent_token_publish_openbao | bool
-  no_log: true
-
 - name: Ensure the YouTrack agent Hub role exists
   ansible.builtin.include_role:
     name: jpe_ansible.youtrack.hub_roles
@@ -220,6 +212,15 @@
     youtrack_api_key: "{{ youtrack_admin_api_token }}"
     projects_declared: "{{ youtrack_projects_declared }}"
   when: youtrack_projects_declared | length > 0
+  no_log: true
+
+# Agent accounts can hold project-scoped roles, so their users are ensured after the projects exist.
+- name: Publish the YouTrack agent token to OpenBao
+  ansible.builtin.include_tasks:
+    file: publish_agent_token.yml
+    apply:
+      no_log: true
+  when: youtrack_agent_token_publish_openbao | bool
   no_log: true
 
 - name: Ensure the declared YouTrack state bundles exist
