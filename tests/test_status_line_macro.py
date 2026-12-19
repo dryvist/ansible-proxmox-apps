@@ -99,7 +99,8 @@ def test_the_sparkline_draws_every_point_of_the_range_read(metric_scale):
     history = [[i, str(i * 4)] for i in range(13)]
     bars = _line(row, 48, history, scale=metric_scale).split(" ")[-2]
     assert len(bars) == 13
-    assert "step=7200" in yaml.safe_dump(load_status_post_plays(), sort_keys=False)
+    assert "status_post_range_step" in yaml.safe_dump(load_status_post_plays(), sort_keys=False)
+    assert "else 7200" in yaml.safe_dump(load_status_post_plays(), sort_keys=False)
 
 
 def test_every_share_band_renders_its_own_mark(metric_scale):

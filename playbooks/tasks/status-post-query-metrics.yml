@@ -1,9 +1,11 @@
 ---
-- name: Read each row's instant query
+- name: Read each metric's current value
   ansible.builtin.uri:
-    url: "{{ status_post_metrics_url }}/api/v1/query?query={{ status_post_row.query | urlencode }}"
+    url: >-
+      {{ status_post_metrics_url }}/api/v1/query?query={{
+      status_post_row.query | urlencode }}&time={{ status_post_query_time }}
     method: GET
-  register: status_post_instant_reads
+  register: status_post_prometheus_instant_reads
   loop: "{{ status_post_rows }}"
   loop_control:
     loop_var: status_post_row
@@ -11,14 +13,36 @@
   changed_when: false
   failed_when: false
   no_log: true
+  when: status_post_report.source | default('prometheus') != 'github'
 
-- name: Read 24 h of history for each sparkline row
+- name: Read each metric one period earlier for change reports
   ansible.builtin.uri:
     url: >-
-      {{ status_post_metrics_url }}/api/v1/query_range?query={{ status_post_row.query | urlencode
-      }}&start={{ status_post_range_start }}&end={{ status_post_range_end }}&step=7200
+      {{ status_post_metrics_url }}/api/v1/query?query={{
+      (status_post_row.query ~ ' offset ' ~ status_post_report.period) | urlencode
+      }}&time={{ status_post_now_epoch }}
     method: GET
-  register: status_post_history_reads
+  register: status_post_prometheus_previous_reads
+  loop: "{{ status_post_rows }}"
+  loop_control:
+    loop_var: status_post_row
+    label: "{{ status_post_row.component }} {{ status_post_row.label | default('') }}"
+  changed_when: false
+  failed_when: false
+  no_log: true
+  when:
+    - status_post_report.source | default('prometheus') != 'github'
+    - status_post_report.mode == 'change'
+
+- name: Read history for sparkline metrics
+  ansible.builtin.uri:
+    url: >-
+      {{ status_post_metrics_url }}/api/v1/query_range?query={{
+      (status_post_row.history_query | default(status_post_row.query)) | urlencode
+      }}&start={{ status_post_range_start }}&end={{ status_post_range_end }}
+      &step={{ status_post_range_step }}
+    method: GET
+  register: status_post_prometheus_history_reads
   loop: "{{ status_post_rows | selectattr('sparkline', 'defined') | selectattr('sparkline') | list }}"
   loop_control:
     loop_var: status_post_row
@@ -26,3 +50,12 @@
   changed_when: false
   failed_when: false
   no_log: true
+  when: status_post_report.source | default('prometheus') != 'github'
+
+- name: Use the Prometheus reads in the shared renderer
+  ansible.builtin.set_fact:
+    status_post_instant_reads: "{{ status_post_prometheus_instant_reads }}"
+    status_post_previous_reads: "{{ status_post_prometheus_previous_reads | default({'results': []}) }}"
+    status_post_history_reads: "{{ status_post_prometheus_history_reads | default({'results': []}) }}"
+  changed_when: false
+  when: status_post_report.source | default('prometheus') != 'github'
