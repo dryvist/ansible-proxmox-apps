@@ -64,27 +64,6 @@
         grafana_stack_prometheus_url: http://prometheus.example.test:9090
         grafana_stack_vm_port: 8428
 
-    - name: Assert Grafana installs the mirrored plugin list synchronously
-      ansible.builtin.assert:
-        that:
-          - >-
-            _grafana_compose['services']['grafana']['environment']['GF_PLUGINS_PREINSTALL_SYNC']
-            == grafana_stack_plugin_preinstall
-          - >-
-            _grafana_compose['services']['grafana']['environment']['GF_PLUGINS_PREINSTALL_AUTO_UPDATE']
-            == 'false'
-          - "'GF_PLUGINS_PREINSTALL' not in _grafana_compose['services']['grafana']['environment']"
-          - grafana_stack_llm_router_env_file in _grafana_compose['services']['grafana']['env_file']
-          - >-
-            grafana_stack_data_dir ~ '/provisioning/plugins:/etc/grafana/provisioning/plugins:ro'
-            in _grafana_compose['services']['grafana']['volumes']
-
-    - name: Assert Grafana enables SQLite WAL and locked-query retries
-      ansible.builtin.assert:
-        that:
-          - _grafana_compose['services']['grafana']['environment']['GF_DATABASE_WAL'] == 'true'
-          - _grafana_compose['services']['grafana']['environment']['GF_DATABASE_QUERY_RETRIES'] == '5'
-
     - name: Render the datasource and compose with LiteLLM prices disabled
       ansible.builtin.set_fact:
         _grafana_datasources_disabled: >-
@@ -100,16 +79,8 @@
         grafana_stack_prometheus_url: http://prometheus.example.test:9090
         grafana_stack_vm_port: 8428
 
-    - name: Assert disabling LiteLLM prices retains the mirrored plugin list
-      ansible.builtin.assert:
-        that:
-          - >-
-            _grafana_datasources_disabled.datasources
-            | selectattr('uid', 'equalto', 'litellm-prices') | list | length == 0
-          - >-
-            _grafana_compose_disabled['services']['grafana']['environment']['GF_PLUGINS_PREINSTALL_SYNC']
-            == grafana_stack_plugin_preinstall
-          - "'GF_PLUGINS_PREINSTALL' not in _grafana_compose_disabled['services']['grafana']['environment']"
+    - name: Verify the rendered provisioning and compose details
+      ansible.builtin.import_tasks: grafana_ai_alert_rules_provisioning.yml
 
     - name: Render the AI alert rules
       ansible.builtin.set_fact:
