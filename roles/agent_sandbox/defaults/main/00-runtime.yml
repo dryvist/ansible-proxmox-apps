@@ -119,6 +119,13 @@ agent_sandbox_dispatch_stage_prefix: "/tmp/agent-sandbox-{{ agent_sandbox_dispat
 agent_sandbox_dispatch_dispatcher: /usr/local/bin/agent-dispatch
 agent_sandbox_dispatch_state_dir: /var/lib/agent-dispatch
 agent_sandbox_job_github_write: false
+# Use the published devpi PyPI mirror when inventory provides one.
+agent_sandbox_pypi_cache_url: >-
+  {{ (tofu_data | default({})).get('cache_proxy_urls', {}).get('pypi_cache', [])
+     | first | default('', true) }}
+agent_sandbox_package_index_url: >-
+  {{ (agent_sandbox_pypi_cache_url | regex_replace('/+$', '') ~ '/root/pypi/+simple/')
+     if agent_sandbox_pypi_cache_url else '' }}
 # shortcut: matches the medium lane's served window (RTX 6000 vLLM
 # max_model_len); update with the GPU profile until the router exposes it.
 agent_sandbox_opencode_context_tokens: 98304
