@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.152.2](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.152.1...v5.152.2) (2026-12-19)
+
+
+### Bug Fixes
+
+* **grafana_stack:** report a crash loop only when the last start is recent ([#4664](https://github.com/dryvist/ansible-proxmox-apps/issues/4664)) ([84b7da8](https://github.com/dryvist/ansible-proxmox-apps/commit/84b7da828f51c936c54428e517d165e936dd2d2f))
+
 ## [5.152.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.152.0...v5.152.1) (2026-12-19)
 
 
