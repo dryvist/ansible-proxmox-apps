@@ -1,5 +1,26 @@
 # Changelog
 
+## [5.150.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.149.0...v5.150.0) (2026-12-19)
+
+
+### Features
+
+* **agent_sandbox:** pass a private-repository allowlist to the dispatcher ([#4639](https://github.com/dryvist/ansible-proxmox-apps/issues/4639)) ([4c3d97e](https://github.com/dryvist/ansible-proxmox-apps/commit/4c3d97ee004bbb74ee4ee511920e362a6b95bb1e))
+* **grafana_stack:** alert when a PVE node keeps under 25% RAM or CPU free ([#4636](https://github.com/dryvist/ansible-proxmox-apps/issues/4636)) ([f7f1f49](https://github.com/dryvist/ansible-proxmox-apps/commit/f7f1f4967b1220490b0491a08d1ee6aeb8b755e5))
+* **grafana:** alert when a filesystem will fill within 7 days ([#4641](https://github.com/dryvist/ansible-proxmox-apps/issues/4641)) ([fb54b03](https://github.com/dryvist/ansible-proxmox-apps/commit/fb54b0338a2c5f1bc9f30fdadf81b456aadebf0c))
+* **prometheus_stack:** scrape per-mode CPU time for the plane host ([#4631](https://github.com/dryvist/ansible-proxmox-apps/issues/4631)) ([056f84e](https://github.com/dryvist/ansible-proxmox-apps/commit/056f84e89ad9917e4f1efa6bf3bce0ccf3de4a8c))
+* **youtrack:** move EVAL and TEST onto a declared state bundle ([#4634](https://github.com/dryvist/ansible-proxmox-apps/issues/4634)) ([f1e853d](https://github.com/dryvist/ansible-proxmox-apps/commit/f1e853db76cbb4d632885e85247b3ceeb5d1b304))
+
+
+### Bug Fixes
+
+* **agent_sandbox:** GitHub download hosts and PyPI cache for sandbox jobs ([#4625](https://github.com/dryvist/ansible-proxmox-apps/issues/4625)) ([61bdc0a](https://github.com/dryvist/ansible-proxmox-apps/commit/61bdc0a4041d20eef6157792d19750878e80e862))
+* **github_runner_arc:** look for listener pods in the controller namespace ([#4630](https://github.com/dryvist/ansible-proxmox-apps/issues/4630)) ([fb2b8ce](https://github.com/dryvist/ansible-proxmox-apps/commit/fb2b8ce3da4e38aaa43e332eda69dafef16794b6))
+* **github_runner_arc:** name the runner container image and command ([#4628](https://github.com/dryvist/ansible-proxmox-apps/issues/4628)) ([0166696](https://github.com/dryvist/ansible-proxmox-apps/commit/0166696c7ebc75ff4076911bbbfa8ba4acc2ebe5))
+* **leantime:** double backslashes in the database password literal ([#4640](https://github.com/dryvist/ansible-proxmox-apps/issues/4640)) ([ab5319a](https://github.com/dryvist/ansible-proxmox-apps/commit/ab5319a5b5d520e7bc0f6f097ff5d6fae7237f5c))
+* **upgrade:** gate the weekly guest upgrade by window, batch and health check ([#4635](https://github.com/dryvist/ansible-proxmox-apps/issues/4635)) ([4a2c00c](https://github.com/dryvist/ansible-proxmox-apps/commit/4a2c00c42fb52eeeec8b349aef8011f0d7e2ecf5))
+* **youtrack:** attach the agent state bundle through project overrides ([#4637](https://github.com/dryvist/ansible-proxmox-apps/issues/4637)) ([1aad34a](https://github.com/dryvist/ansible-proxmox-apps/commit/1aad34afd7b3a838fdb8a00d159554ffd543d57b))
+
 ## [5.149.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.148.0...v5.149.0) (2026-12-19)
 
 
