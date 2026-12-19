@@ -12,7 +12,8 @@
  The mark is one symbol from the metric-scale block passed in as scale (loaded
  by playbooks/tasks/load-metric-scale.yml): a missing value takes the no_value
  mark labelled "unmeasured", a row without a green target takes the no_value
- mark labelled "informational", and a measured row takes the scale mark for
+ mark labelled "informational", and a measured row takes the slack_scale mark
+ (scale when the block has no slack_scale) for
  the last band in row.bands, or example_share_of_target_bands when row.bands
  is unset,
  that its share of the target reaches — value / green when higher is better,
@@ -60,7 +61,7 @@
 {%- set band.index = loop.index0 -%}
 {%- endif -%}
 {%- endfor -%}
-{%- set mark = scale.scale[band.index] -%}
+{%- set mark = (scale.slack_scale | default(scale.scale))[band.index] -%}
 {%- endif -%}
 {{ mark }} {{ name }} {{ status_number(number, decimals) }}{{ row.unit | default('') }}
 {%- if row.sparkline | default(false) and history | length > 1 -%}

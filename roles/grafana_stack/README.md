@@ -48,7 +48,7 @@ and its shared `daemon.json` renderer come from the `docker_engine` meta
 dependency; this role does not write the file.
 
 Dashboards come from
-[`dryvist/grafana-dashboards`](https://github.com/dryvist/grafana-dashboards)
+[`jpe-siem-observability/grafana-dashboards`](https://github.com/jpe-siem-observability/grafana-dashboards)
 at the release tag in `grafana_stack_dashboards_version` (Renovate bumps it).
 The role extracts that release's `dashboards/*.json` into the provisioned
 dashboard directory; add or change a dashboard in that repository, not here.

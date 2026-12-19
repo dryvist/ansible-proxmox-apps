@@ -26,11 +26,14 @@ monitors.
 
 ## How it works
 
-Checks are declared per inventory group in `service_deadman_group_checks`. The
+Checks are declared once in `inventory/group_vars/all/service_deadman.yml`, in
+`service_deadman_group_checks`. The
 role selects every check whose group this host belongs to (`group_names`), so a
 single `site.yml` play can target the union of keystone groups and each host
 watches only its own services. A host with no matching checks gets any earlier
 validator (units, script, state) removed.
+The shared `service_deadman_skip_checks` rule removes the runner-pool check
+when `github_runner_replicas` is zero; the data-disk check still applies.
 
 Each check is a functional probe (not merely `systemctl is-active`), with unit
 names verified against the live services:
@@ -52,21 +55,25 @@ from the check name, so a new check needs no per-check secret:
 
 | Receiver | Report | Credential |
 | --- | --- | --- |
-| Gatus external endpoint `deadman_<name>` | `POST …/api/v1/endpoints/deadman_<name>/external` | `bao_monitoring_secrets.GATUS_EXTERNAL_TOKEN` |
-| Uptime Kuma push monitor `<name>` | `…/api/push/<token>?status=up\|down`, token derived from the Gatus token | same token |
+| Gatus endpoint `deadman_<name>-<inventory_hostname>` | `POST …/api/v1/endpoints/<endpoint-key>/external` | `bao_monitoring_secrets.GATUS_EXTERNAL_TOKEN` |
+| Uptime Kuma monitor `<name>-<inventory_hostname>` | `…/api/push/<token>?status=up\|down`, derived from the Gatus token | same token |
 | Healthchecks check `<name>` (self-hosted) | `…/ping/<ping key>/<name>`, `/fail` on breach | `bao_monitoring_secrets.HEALTHCHECK_PING_KEY` |
 | Off-site healthchecks deadman `<name>` | same wire form, different (third-party) base URL | `bao_monitoring_secrets.HEALTHCHECKS_OFFSITE_PING_URL` |
 
 Details each receiver's report format omits: Gatus takes `success=<bool>&error=<msg>`;
-Kuma's push token is `sha256("<gatus token>:<name>")[:20]`; the two Healthchecks
+Gatus replaces spaces, `.`, `_`, `,`, `/`, `#`, `+`, and `&` in the endpoint
+name with `-`; the pusher applies the same replacement, keeping the
+`deadman_` group separator. Kuma's push token is
+`sha256("<gatus token>:<name>-<inventory_hostname>")[:20]`; the two Healthchecks
 rows both append `?create=1` so the check exists after the first report, and
 `/fail` on a breach. The off-site row's URL, unique id included, is the whole
 credential — no separate ping key.
 
 The Gatus endpoints and the Kuma push monitors are both rendered by
-`roles/status_stack` from `status_stack_deadman_endpoints` (one entry per check
-name with its heartbeat); a name missing there is rejected by Gatus and unknown
-to Kuma, so add the entry there when adding a check here. The Healthchecks
+`roles/status_stack` from `status_stack_deadman_endpoints`. That list derives
+one entry per selected check and inventory host, including the shared skip
+rules, so adding a check to the shared catalog also adds its receivers.
+The Healthchecks
 report is skipped until a `healthchecks` backend is present in the published
 ingress table; an empty URL/token skips only that receiver, self-hosted or
 off-site. The journal entry and ntfy alert always fire.

@@ -20,11 +20,11 @@ def _play():
     return plays[0]
 
 
-def _message(rows, instant, history=None, *, scale):
+def _message(rows, instant, history=None, *, scale, et="04:35"):
     return _render(MESSAGE_TEMPLATE, {
         "status_post_rows": rows,
         "status_post_title": "Tracker status",
-        "status_post_generated_utc": "2026-11-20 08:37 UTC",
+        "status_post_generated_et": et,
         "status_post_instant_reads": {"results": instant},
         "status_post_history_reads": {"results": history or []},
         "status_metric_scale": scale,
@@ -68,6 +68,22 @@ def test_every_metrics_read_fails_open_and_is_masked():
         assert task["changed_when"] is False
 
 
+def test_the_header_clock_is_us_eastern_and_runs_before_any_request():
+    tasks = _play()["tasks"]
+    first_uri = next(index for index, task in enumerate(tasks) if "ansible.builtin.uri" in task)
+    clock_index = next(index for index, task in enumerate(tasks) if "ansible.builtin.command" in task)
+    clock = tasks[clock_index]
+    assert clock_index < first_uri
+    assert clock["changed_when"] is False
+    assert "America/New_York" in str(clock["ansible.builtin.command"]["argv"])
+    assert not [task for task in tasks if "status_post_generated_utc" in str(task)]
+    # The clock's stdout is what the message header prints.
+    builder = next(task for task in tasks
+                   if "status_post_message" in task.get("ansible.builtin.set_fact", {}))
+    assert builder["vars"]["status_post_generated_et"] == \
+        "{{ status_post_eastern_clock.stdout | trim }}"
+
+
 def test_the_tracker_spec_has_a_title_and_a_query_on_every_row():
     spec = yaml.safe_load(TRACKER.read_text(encoding="utf-8"))
     assert spec["status_post_title"] == "Tracker status"
@@ -78,7 +94,7 @@ def test_the_tracker_spec_has_a_title_and_a_query_on_every_row():
 def test_a_message_with_every_read_failed_is_all_unmeasured(metric_scale):
     rows = yaml.safe_load(TRACKER.read_text(encoding="utf-8"))["status_post_rows"]
     lines = _message(rows, [{"status": -1} for _ in rows], scale=metric_scale).splitlines()
-    assert lines[0] == "2026-11-20 08:37 UTC Tracker status"
+    assert lines[0] == "*Tracker status* · 04:35"
     assert len(lines) == len(rows) + 1
     unmeasured = no_value_mark(metric_scale, "unmeasured")
     assert all(line.startswith(unmeasured) and line.endswith("unmeasured") for line in lines[1:])

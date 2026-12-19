@@ -98,7 +98,22 @@ def _domain_groups() -> dict:
 def _declared_domain_names() -> set[str]:
     with DOMAINS_FILE.open() as f:
         data = yaml.safe_load(f)
-    return {domain["name"] for domain in data["openbao_secrets_domains"]}
+    return {domain["name"] for domain in data["openbao_secrets_domains"]} | _repo_built_domain_names()
+
+
+# Domains this repository adds to the catalog at run time from inventory data.
+REPO_BUILT_DOMAIN_FILES = (ROOT / "playbooks" / "tasks" / "scope_database_consumer_secrets.yml",)
+
+
+def _repo_built_domain_names() -> set[str]:
+    names = set()
+    for path in REPO_BUILT_DOMAIN_FILES:
+        with path.open() as f:
+            for task in yaml.safe_load(f):
+                for name, value in (task.get("vars") or {}).items():
+                    if name.endswith("_domain") and isinstance(value, dict) and "name" in value:
+                        names.add(value["name"])
+    return names
 
 
 def _legacy_prefetch_groups() -> set[str]:

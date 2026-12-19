@@ -38,17 +38,46 @@ def test_no_link_without_a_dashboard_uid_or_a_base(metric_scale):
         f"{no_value_mark(metric_scale, 'informational')} Vikunja open tasks: 8")
 
 
-def test_the_message_passes_the_dashboard_base_to_every_row(metric_scale):
+def test_the_message_carries_each_dashboard_link_once_at_the_end(metric_scale):
     text = ENV.get_template("status-post-message.j2").render(
-        status_post_rows=[{"component": "lane", "label": "busy:", "dashboard": "abc"}],
+        status_post_rows=[
+            {"component": "lane", "label": "busy:", "dashboard": "abc"},
+            {"component": "lane", "label": "tokens:", "dashboard": "abc"},
+        ],
         status_post_title="t",
-        status_post_generated_utc="u",
-        status_post_instant_reads={"results": [_ok(5)]},
+        status_post_generated_et="04:35",
+        status_post_instant_reads={"results": [_ok(5), _ok(6)]},
         status_post_history_reads={"results": []},
         status_post_dashboard_base="https://grafana.example.test",
         status_metric_scale=metric_scale,
     )
-    assert "<https://grafana.example.test/d/abc|dashboard>" in text
+    link = "<https://grafana.example.test/d/abc|dashboard>"
+    lines = text.splitlines()
+    assert text.count(link) == 1
+    assert lines[-1] == link
+    assert all(link not in line for line in lines[:-1])
+
+
+def test_distinct_dashboard_uids_each_link_once_on_the_final_line(metric_scale):
+    text = ENV.get_template("status-post-message.j2").render(
+        status_post_rows=[
+            {"component": "lane", "label": "busy:", "dashboard": "abc"},
+            {"component": "board", "label": "errors:", "dashboard": "def"},
+        ],
+        status_post_title="t",
+        status_post_generated_et="04:35",
+        status_post_instant_reads={"results": [_ok(5), _ok(6)]},
+        status_post_history_reads={"results": []},
+        status_post_dashboard_base="https://grafana.example.test",
+        status_metric_scale=metric_scale,
+    )
+    lines = text.splitlines()
+    assert lines[-1] == (
+        "<https://grafana.example.test/d/abc|dashboard> "
+        "<https://grafana.example.test/d/def|dashboard>")
+    for uid in ("abc", "def"):
+        link = f"<https://grafana.example.test/d/{uid}|dashboard>"
+        assert text.count(link) == 1
 
 
 def test_the_dashboard_base_is_the_grafana_vhost_from_the_environment():
