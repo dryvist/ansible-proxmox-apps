@@ -1,0 +1,40 @@
+---
+# Waits for a guest to serve again what guest-health-snapshot.yml recorded: no
+# new failed unit, every socket that listened is listening, every container that
+# ran is running. It retries because a restarted service needs time to come
+# back, and it fails the host when the time runs out, which stops the run.
+- name: Wait for the guest to serve what it served before the upgrade
+  ansible.builtin.shell:
+    cmd: |
+      set -u -o pipefail
+      now_failed=$(systemctl list-units --state=failed --no-legend --plain | awk '{print $1}' | sort -u)
+      now_ports=$(ss -H -ltn | awk '{print $4}' | sort -u)
+      now_containers=""
+      if command -v docker >/dev/null 2>&1; then
+        now_containers=$(docker ps --format '{% raw %}{{.Names}}{% endraw %}' | sort -u)
+      fi
+      problems=""
+      for unit in $now_failed; do
+        grep -qxF -- "$unit" <<<"$BEFORE_FAILED" || problems="$problems failed-unit:$unit"
+      done
+      for port in $BEFORE_PORTS; do
+        grep -qxF -- "$port" <<<"$now_ports" || problems="$problems not-listening:$port"
+      done
+      for name in $BEFORE_CONTAINERS; do
+        grep -qxF -- "$name" <<<"$now_containers" || problems="$problems not-running:$name"
+      done
+      if [ -n "$problems" ]; then
+        echo "not healthy yet:$problems" >&2
+        exit 1
+      fi
+    executable: /bin/bash
+  environment:
+    BEFORE_FAILED: "{{ guest_health_failed_before.stdout }}"
+    BEFORE_PORTS: "{{ guest_health_ports_before.stdout }}"
+    BEFORE_CONTAINERS: "{{ guest_health_containers_before.stdout }}"
+  register: guest_health_verify
+  until: guest_health_verify.rc == 0
+  retries: "{{ guest_os_upgrade_health_retries }}"
+  delay: "{{ guest_os_upgrade_health_delay }}"
+  changed_when: false
+  check_mode: false

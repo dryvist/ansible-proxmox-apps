@@ -2,27 +2,63 @@
 # Weekly Debian guest OS upgrade: LXC containers, split into upgrade_wave_<n>
 # groups that Semaphore runs as separate tasks, then VMs one at a time, then
 # the execution plane last with a deferred reboot. Semaphore runs it every
-# Saturday, and every run upgrades the guests it targets.
+# Saturday, and every run upgrades the guests it targets, inside the window
+# declared in inventory/group_vars/all/guest_os_upgrade.yml: a run that starts,
+# or reaches a host, outside the window skips it.
+#
+# Stateless containers upgrade in batches of a tenth of the targeted hosts.
+# Stateful and user-facing containers, and every VM, upgrade one at a time, each
+# between a health snapshot and a health verification. In every play one failed
+# host stops the run before the next batch (max_fail_percentage: 0).
 - name: Start the wall-clock budget
   import_playbook: site/budget-gate.yml
 
 - name: Load infrastructure inventory
   import_playbook: site/00-load-and-telemetry.yml
 
-- name: Upgrade Debian LXC containers
-  hosts: "lxc_containers:!windows_group:!llm_vllm_group:!nixos_guests:!unmanaged_guests"
-  # Above the 12-container wave size, so each upgrade_wave_<n> runs as one batch.
-  serial: 14
+- name: Upgrade stateless Debian LXC containers
+  hosts: "lxc_containers:!windows_group:!llm_vllm_group:!nixos_guests:!unmanaged_guests:!zammad_group:\
+      !vikunja_group:!postgres_group:!postgres_ai_group:!mssql_group:!clickhouse_group:!authelia_group:\
+      !openbao_group:!llm_router_group:!haproxy_group:!traefik_group:!technitium_dns_group:\
+      !object_storage_group"
+  serial: "10%"
+  max_fail_percentage: 0
   gather_facts: false
   tasks:
+    - name: Stay inside the upgrade window
+      ansible.builtin.import_tasks: tasks/guest-os-upgrade-window.yml
+
     - name: Upgrade the container
+      ansible.builtin.import_tasks: tasks/guest-os-upgrade.yml
+
+- name: Upgrade stateful and user-facing Debian LXC containers one at a time
+  hosts: "zammad_group:vikunja_group:postgres_group:postgres_ai_group:mssql_group:clickhouse_group:\
+      authelia_group:openbao_group:llm_router_group:haproxy_group:traefik_group:technitium_dns_group:\
+      object_storage_group:&lxc_containers:!windows_group:!llm_vllm_group:!nixos_guests:\
+      !unmanaged_guests"
+  serial: 1
+  max_fail_percentage: 0
+  gather_facts: false
+  vars:
+    guest_os_upgrade_health_check: true
+  tasks:
+    - name: Stay inside the upgrade window
+      ansible.builtin.import_tasks: tasks/guest-os-upgrade-window.yml
+
+    - name: Upgrade the container between a health snapshot and a health check
       ansible.builtin.import_tasks: tasks/guest-os-upgrade.yml
 
 - name: Upgrade Debian virtual machines
   hosts: "vms:docker_vms:splunk_vms:!windows_group:!llm_vllm_group"
   serial: 1
+  max_fail_percentage: 0
   gather_facts: false
+  vars:
+    guest_os_upgrade_health_check: true
   tasks:
+    - name: Stay inside the upgrade window
+      ansible.builtin.import_tasks: tasks/guest-os-upgrade-window.yml
+
     - name: Leave the execution plane to the last play
       ansible.builtin.meta: end_host
       when: inventory_hostname == plane_host
@@ -34,10 +70,17 @@
       ansible.builtin.reboot:
       when: guest_os_upgrade_reboot_required.stat.exists
 
+    - name: Check that the virtual machine serves what it served before after the reboot
+      ansible.builtin.import_tasks: tasks/guest-health-verify.yml
+      when: guest_os_upgrade_reboot_required.stat.exists
+
 - name: Upgrade the execution plane
   hosts: docker_vms
   gather_facts: false
   tasks:
+    - name: Stay inside the upgrade window
+      ansible.builtin.import_tasks: tasks/guest-os-upgrade-window.yml
+
     - name: End the host outside the execution plane
       ansible.builtin.meta: end_host
       when: inventory_hostname != plane_host
