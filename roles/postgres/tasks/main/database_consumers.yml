@@ -1,6 +1,6 @@
 ---
-# The existing resource-domain prefetch publishes OpenBao fields in
-# `bao_apps_secrets`; catalog `password_secret.field` names that top-level key.
+# The existing resource-domain prefetch publishes database-consumer passwords
+# by consumer name in `bao_db_consumer_secrets`.
 # The existing network contract exposes area ranges as NETWORK_CIDR_<AREA>.
 - name: Validate the database consumer catalog input
   ansible.builtin.assert:
@@ -46,10 +46,12 @@
       - item.name is match('^[a-z_][a-z0-9_]{0,62}$')
       - item.source_area is match('^[A-Za-z0-9]+([_-][A-Za-z0-9]+)*$')
       - item.password_secret is mapping
-      - item.password_secret.mount | default('', true) | length > 0
-      - item.password_secret.path | default('', true) | length > 0
-      - item.password_secret.field | default('', true) | length > 0
-      - item.password_secret.field in (bao_apps_secrets | default({}))
+      - item.password_secret.service | default('', true) | length > 0
+      - item.password_secret.instance | default('', true) | length > 0
+      - item.password_secret.access | default('', true) | length > 0
+      - item.password_secret.kind | default('', true) | lower == 'password'
+      - item.name in (bao_db_consumer_secrets | default({}))
+      - (bao_db_consumer_secrets | default({})).get(item.name, '') | length > 0
       - >-
         lookup('env', 'NETWORK_CIDR_' ~
           (item.source_area | upper | replace('-', '_')))
@@ -57,8 +59,8 @@
       - item.extensions is not defined or (item.extensions is sequence and item.extensions is not string)
       - item.connection_limit is not defined or (item.connection_limit is integer and item.connection_limit > 0)
     fail_msg: >-
-      A database consumer is missing a valid name, source area, OpenBao field,
-      area CIDR, extension list, or positive connection limit.
+      A database consumer is missing a valid name, source area, OpenBao
+      arrangement, area CIDR, extension list, or positive connection limit.
     quiet: true
   loop: "{{ postgres_database_consumers_for_cluster }}"
   loop_control:
@@ -88,7 +90,7 @@
            {
              'name': item.name,
              'user': item.name,
-             'password': bao_apps_secrets[item.password_secret.field],
+             'password': bao_db_consumer_secrets[item.name],
              'client_cidr': lookup('env', 'NETWORK_CIDR_' ~
                (item.source_area | upper | replace('-', '_'))),
              'extensions': item.extensions | default([])
@@ -101,3 +103,8 @@
   loop_control:
     label: "{{ item.name }}"
   no_log: true
+
+- name: Compute effective managed databases after resolving consumers
+  ansible.builtin.set_fact:
+    postgres_managed_databases_effective: >-
+      {{ postgres_managed_databases + postgres_database_consumer_databases }}

@@ -136,16 +136,18 @@
     nautobot_db_password: molecule-nautobot-pw
     postgres_cluster_name: main
     postgres_database_consumer_cluster: molecule-cluster
-    bao_apps_secrets:
-      synthetic_consumer_db_password: molecule-synthetic-consumer-pw
+    bao_apps_secrets: {}
+    bao_db_consumer_secrets:
+      synthetic_consumer: molecule-synthetic-consumer-pw
     postgres_database_consumers:
       - name: synthetic_consumer
         cluster: molecule-cluster
         source_area: synthetic
         password_secret:
-          mount: secret
-          path: apps/synthetic-consumer
-          field: synthetic_consumer_db_password
+          service: postgres
+          instance: synthetic-consumer
+          access: rw
+          kind: password
         connection_limit: 20
     # This play re-runs the role (see the reconcile task below), so it needs
     # the same override converge.yml carries: the PITR tier is on by default
@@ -185,10 +187,10 @@
 
   tasks:
     - name: Verify databases, catalog consumers, and backups
-      ansible.builtin.import_tasks: verify_database_consumers.yml
+      ansible.builtin.import_tasks: tasks/verify_database_consumers.yml
 
     - name: Verify replication reconciliation and standby key restrictions
-      ansible.builtin.import_tasks: verify_replication.yml
+      ansible.builtin.import_tasks: tasks/verify_replication.yml
 
     - name: Verify database restore safeguards
-      ansible.builtin.import_tasks: verify_dr_restore.yml
+      ansible.builtin.import_tasks: tasks/verify_dr_restore.yml
