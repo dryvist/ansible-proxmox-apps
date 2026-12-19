@@ -2,9 +2,9 @@
  status_line(row, value, history, scale, dashboard_base=''): one status-post line,
    <mark> <component> <label> <value><unit>[ <sparkline> <arrow>][ <base/d/uid|dashboard>]
  row keys: component, label, unit (optional suffix), green (optional target),
- higher_is_better (default true), bands (optional per-row thresholds, same
- length as scale), decimals (optional), sparkline, dashboard (optional Grafana
- dashboard uid).
+ higher_is_better (default true), idle_ok (default false; zero is
+ informational), bands (optional per-row thresholds, same length as scale),
+ decimals (optional), sparkline, dashboard (optional Grafana dashboard uid).
  value is a number, a numeric string, or none when unmeasured. history is the
  Prometheus query_range values ([time, "value"] pairs) or plain numbers,
  oldest first; the caller's range read sets how many points are drawn.
@@ -40,17 +40,16 @@
 {%- endif -%}
 {%- endmacro -%}
 
-{%- macro status_line(row, value, history, scale, dashboard_base='') -%}
-{%- set name = ([row.component | default('')] + [row.label | default('')]) | reject('equalto', '') | join(' ') -%}
+{%- macro status_mark(row, value, scale) -%}
+{%- set informational_mark = (scale.no_value | selectattr('label', 'equalto', 'informational') | first).mark -%}
 {%- if value is none or value | string | length == 0 -%}
-{{ (scale.no_value | selectattr('label', 'equalto', 'unmeasured') | first).mark }} {{ name }} unmeasured
+{{ (scale.no_value | selectattr('label', 'equalto', 'unmeasured') | first).mark }}
+{%- elif row.green is not defined or row.green is none -%}
+{{ informational_mark }}
+{%- elif row.idle_ok | default(false) and (value | float) == 0 -%}
+{{ informational_mark }}
 {%- else -%}
 {%- set number = value | float -%}
-{%- set decimals = row.decimals | default(none) -%}
-{#- scaled >= band * base exactly when the share is at least band percent, with no division. -#}
-{%- if row.green is not defined or row.green is none -%}
-{%- set mark = (scale.no_value | selectattr('label', 'equalto', 'informational') | first).mark -%}
-{%- else -%}
 {%- set higher = row.higher_is_better | default(true) -%}
 {%- set scaled = (number * 100) if higher else ((row.green | float) * 100) -%}
 {%- set base = (row.green | float) if higher else number -%}
@@ -61,8 +60,31 @@
 {%- set band.index = loop.index0 -%}
 {%- endif -%}
 {%- endfor -%}
-{%- set mark = (scale.slack_scale | default(scale.scale))[band.index] -%}
+{{ (scale.slack_scale | default(scale.scale))[band.index] }}
 {%- endif -%}
+{%- endmacro -%}
+
+{%- macro status_value(row, value) -%}
+{%- if value is none or value | string | length == 0 -%}
+unmeasured
+{%- else -%}
+{{ status_number(value | float, row.decimals | default(none)) }}{{ row.unit | default('') }}
+{%- endif -%}
+{%- endmacro -%}
+
+{%- macro status_change_line(row, component, previous_value, value, scale) -%}
+{%- set name = ([component] + [row.label | default('')]) | reject('equalto', '') | join(' ') -%}
+{{ status_mark(row, value, scale) }} {{ name }} {{ status_value(row, previous_value) }} -> {{ status_value(row, value) }}
+{%- endmacro -%}
+
+{%- macro status_line(row, value, history, scale, dashboard_base='') -%}
+{%- set name = ([row.component | default('')] + [row.label | default('')]) | reject('equalto', '') | join(' ') -%}
+{%- set mark = status_mark(row, value, scale) -%}
+{%- if value is none or value | string | length == 0 -%}
+{{ mark }} {{ name }} unmeasured
+{%- else -%}
+{%- set number = value | float -%}
+{%- set decimals = row.decimals | default(none) -%}
 {{ mark }} {{ name }} {{ status_number(number, decimals) }}{{ row.unit | default('') }}
 {%- if row.sparkline | default(false) and history | length > 1 -%}
 {%- set ns = namespace(points=[], bars='') -%}
