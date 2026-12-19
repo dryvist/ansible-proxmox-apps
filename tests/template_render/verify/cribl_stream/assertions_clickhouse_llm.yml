@@ -120,14 +120,14 @@
       - "_ch_outputs.splunk_hec.pipeline == cribl_stream_splunk_hec_post_processing_pipeline"
     fail_msg: "the Splunk output changed when the ClickHouse copies were added"
 
-- name: Each AI session input keeps its Splunk connection unchanged
+- name: Each AI session input keeps its Splunk and metrics connections unchanged
   ansible.builtin.assert:
     quiet: true
     that:
-      - "_claude_splunk == _ai_splunk_baseline"
+      - "_claude_splunk == _ai_splunk_baseline + _claude_metrics_baseline"
       - "_codex_splunk == _ai_splunk_baseline"
       - "_agy_splunk == _ai_splunk_baseline"
-    fail_msg: "an AI input's Splunk connection changed; only clickhouse_llm_ connections may be added"
+    fail_msg: "an AI input's Splunk or metrics connection changed when ClickHouse copies were added"
   vars:
     _claude_splunk: >-
       {{ _ch_inputs['tcpjson:in_ai_claude_code'].connections | rejectattr('output', 'match', '^clickhouse_llm_') |
@@ -139,6 +139,9 @@
     _ai_splunk_baseline:
       - output: splunk_hec
         pipeline: ai_stamp
+    _claude_metrics_baseline:
+      - output: victoriametrics_rw
+        pipeline: agent_launch_to_metrics
 
 - name: The S2S input keeps every Splunk connection unchanged
   ansible.builtin.assert:
