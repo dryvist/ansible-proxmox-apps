@@ -197,14 +197,6 @@ class AgentSandboxOpenBaoClient(unittest.TestCase):
             self.profile,
             r"(?m)^export AGENT_TIMEOUT_FLASH=\{\{ agent_sandbox_job_timeout_flash \| int \}\}$",
         )
-        self.assertRegex(
-            self.defaults,
-            r"(?m)^agent_sandbox_zcode_refresh_stall_seconds: 2700$",
-        )
-        self.assertRegex(
-            self.defaults,
-            r"(?m)^agent_sandbox_zcode_refresh_stall_seconds_flash: 1500$",
-        )
         self.assertNotRegex(self.profile, r"AGENT_TIMEOUT_DEFAULT=[0-9]")
 
     def test_every_sandbox_job_approle_token_outlives_the_job_guard(self):

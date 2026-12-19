@@ -30,7 +30,7 @@ class AgentSandboxCriblRoute(unittest.TestCase):
             defaults["agent_sandbox_cribl_s2s_port"],
         )
 
-    def test_zcode_jsonl_spool_uses_generic_s2s_with_splunk_metadata(self):
+    def test_launch_events_spool_uses_generic_s2s_with_launch_metadata(self):
         inputs = render(
             ROLE / "templates/cribl/inputs.yml.j2",
             {
@@ -38,12 +38,14 @@ class AgentSandboxCriblRoute(unittest.TestCase):
                 "agent_sandbox_spool_mount": "/spool",
                 "agent_sandbox_allowlist_log_dir": "/var/log/agent-sandbox",
             },
-        )["inputs"]["in_agent_zcode"]
+        )["inputs"]["in_agent_launch_events"]
 
-        self.assertEqual(inputs["filenames"], ["*/zcode/*.jsonl"])
+        self.assertEqual(inputs["path"], "/spool")
+        self.assertEqual(inputs["filenames"], ["*/launch/events.jsonl"])
+        self.assertEqual(inputs["breakerRulesets"], ["AI CLI JSONL"])
         self.assertEqual(
             {item["name"]: item["value"] for item in inputs["metadata"]},
-            {"index": "'llm'", "sourcetype": "'zcode:cli'", "source": "'zcode-cli'"},
+            {"index": "'llm'", "sourcetype": "'agent:launch'"},
         )
         self.assertEqual(inputs["connections"], [{"output": "cribl_stream_s2s"}])
 
