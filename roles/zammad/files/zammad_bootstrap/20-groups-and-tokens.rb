@@ -1,7 +1,8 @@
 # Top-level org holds the humans + the interactive-AI account; hermes gets its
 # OWN non-shared org so its 24/7 auto-filed tickets live in a separate
 # container (filter, bulk-manage, or purge them without touching the rest).
-hermes_user, ai_user = service_users
+hermes_user = bot_users.fetch('hermes')
+ai_user = bot_users.fetch('ai')
 org_name = ENV['ZAMMAD_ORGANIZATION']
 if org_name && !org_name.empty?
   org = Organization.find_by(name: org_name)
@@ -36,20 +37,18 @@ end
 # override, so a narrow grant 403s the first time a detector points elsewhere,
 # and that failure surfaces as an incident that was never opened -- silent alert
 # loss, discovered during the outage it should have reported. Least privilege is
-# enforced on the token's scopes instead (see splunk_prefs below).
-# The app-agent writer is matched by email so list order cannot widen its grant.
-agent_write_user = service_users.find { |u| u.email == agent_write_email } or raise "svc-agent-write missing"
-# The tracker agents' users are matched by email too and get only their own grants below.
-triage_user = service_users.find { |u| u.email == triage_email } or raise "svc-zammad-triage missing"
-clerk_user = service_users.find { |u| u.email == clerk_email } or raise "svc-zammad-clerk missing"
-scoped_user_ids = [agent_write_user.id, triage_user.id, clerk_user.id]
+# enforced on the token's scopes instead (see the rows' permissions).
+# A row with `access` gets exactly those rights below and never the broad grant;
+# users are matched by row name, so list order cannot widen a grant.
+scoped_bots = service_bots.select { |bot| bot['access'] }
+scoped_user_ids = scoped_bots.map { |bot| bot_users.fetch(bot['name']).id }
 groups.each do |gname|
   group = Group.find_by(name: gname)
   if group.nil?
     group = Group.create!(name: gname, active: true)
     changed = true
   end
-  ([admin] + service_users).reject { |u| scoped_user_ids.include?(u.id) }.each do |u|
+  ([admin] + bot_users.values).reject { |u| scoped_user_ids.include?(u.id) }.each do |u|
     next if u.group_ids_access('full').include?(group.id)
     u.group_names_access_map = u.group_names_access_map.merge(group.name => ['full'])
     u.save!
@@ -57,34 +56,14 @@ groups.each do |gname|
   end
 end
 
-# The dedicated app-agent writer gets only its declared incident groups and
-# only the ticket actions required by create/update/article operations.
-agent_write_group_names = JSON.parse(ENV.fetch('ZAMMAD_AGENT_WRITE_GROUPS'))
-unless agent_write_group_names.is_a?(Array) && agent_write_group_names.all? { |name| name.is_a?(String) }
-  raise 'ZAMMAD_AGENT_WRITE_GROUPS must be a JSON array of group names'
-end
-agent_write_access = agent_write_group_names.to_h do |group_name|
-  group = Group.find_by!(name: group_name)
-  [group.name, %w[create change read]]
-end
-current_agent_write_access = agent_write_user.group_names_access_map.transform_values { |access| Array(access).sort }
-desired_agent_write_access = agent_write_access.transform_values(&:sort)
-unless current_agent_write_access == desired_agent_write_access
-  agent_write_user.group_names_access_map = agent_write_access
-  agent_write_user.save!
-  changed = true
-end
-
-# zammad-triage reads every incident group and writes none. zammad-clerk writes only its
-# declared groups, with the same ticket actions as the app-agent writer.
-clerk_group_names = JSON.parse(ENV.fetch('ZAMMAD_CLERK_GROUPS'))
-unless clerk_group_names.is_a?(Array) && clerk_group_names.all? { |name| name.is_a?(String) }
-  raise 'ZAMMAD_CLERK_GROUPS must be a JSON array of group names'
-end
-{
-  triage_user => groups.to_h { |group_name| [Group.find_by!(name: group_name).name, %w[read]] },
-  clerk_user => clerk_group_names.to_h { |group_name| [Group.find_by!(name: group_name).name, %w[create change read]] },
-}.each do |user, access|
+# Each scoped bot holds exactly its declared groups and rights: svc-agent-write
+# and zammad-clerk write only their groups, zammad-triage reads every group and
+# writes none, and each registry caller writes every group.
+scoped_bots.each do |bot|
+  user = bot_users.fetch(bot['name'])
+  access = bot['access']['groups'].to_h do |group_name|
+    [Group.find_by!(name: group_name).name, bot['access']['rights']]
+  end
   current = user.group_names_access_map.transform_values { |values| Array(values).sort }
   next if current == access.transform_values(&:sort)
 
@@ -111,29 +90,11 @@ end
 #   3. Scopes ride the TOKEN's preferences, not the user's roles -- which is the
 #      real mechanism behind "this credential 401s on create". A token whose
 #      preferences omit a scope is rejected however privileged its user is, so
-#      least privilege is set here rather than by trimming roles.
-agent_prefs = { 'permission' => %w[ticket.agent knowledge_base.editor] }
-# svc-splunk creates tickets, appends articles, and searches by title for the
-# dedup lookup. ticket.agent is the smallest permission that covers all three --
-# Zammad has no finer split -- and knowledge_base.editor is withheld because the
-# alert action has no use for it. svc-ntfy gets the same scope as svc-splunk:
-# it opens tickets, appends articles, closes on a resolved tag, and searches
-# by title for the dedup lookup -- no knowledge_base use either.
-splunk_prefs = { 'permission' => %w[ticket.agent] }
-ntfy_prefs = { 'permission' => %w[ticket.agent] }
-# svc-cribl only creates tickets (dedup happens in the pipeline's Suppress).
-cribl_prefs = { 'permission' => %w[ticket.agent] }
-agent_write_prefs = { 'permission' => %w[ticket.agent] }
-service_tokens = [
-  ['hermes', service_users[0], api_token, agent_prefs],
-  ['ai', service_users[1], ai_api_token, agent_prefs],
-  ['splunk', service_users[2], splunk_api_token, splunk_prefs],
-  ['ntfy', service_users[3], ntfy_api_token, ntfy_prefs],
-  ['cribl', service_users[4], cribl_api_token, cribl_prefs],
-  ['agent-write', agent_write_user, agent_write_api_token, agent_write_prefs],
-  ['zammad-triage', triage_user, triage_api_token, { 'permission' => %w[ticket.agent] }],
-  ['zammad-clerk', clerk_user, clerk_api_token, { 'permission' => %w[ticket.agent] }],
-]
+#      least privilege is set on each row's permissions rather than by
+#      trimming roles.
+service_tokens = service_bots.map do |bot|
+  [bot['name'], bot_users.fetch(bot['name']), bot['token'], { 'permission' => bot['permissions'] }]
+end
 # The token column is unique, so a declared value can only be set while no
 # other api row holds it. Give any such holder row a random token and keep the
 # row; a declared holder gets its own value back in the loop below. The line
@@ -167,6 +128,6 @@ service_tokens.each do |name, user, value, token_prefs|
 end
 
 # Read back the persisted token row without exposing the token value. The
-# converge verifies this marker against agent_write_prefs from this source.
+# converge verifies this marker against the agent-write row's permissions.
 agent_write_token = Token.find_by!(action: 'api', name: 'agent-write').reload
 puts "ZAMMAD_AGENT_WRITE_TOKEN_PERMISSIONS=#{Array(agent_write_token.preferences['permission']).sort.to_json}"

@@ -59,37 +59,20 @@ unless agent_role_record.permissions.map(&:name).sort == agent_role_permission_n
   changed = true
 end
 agent_role = [agent_role_record]
-# hermes also carries Customer: the zammad-incidents skill omits the customer
-# field, so Zammad makes the token's user the ticket customer — which routes
-# every Hermes-filed ticket into the dedicated Hermes org (blast-radius
-# isolation for a 24/7 autonomous filer).
-hermes_roles = [Role.find_by!(name: 'Agent'), Role.find_by!(name: 'Customer')]
-# svc-splunk also carries Customer, for the same reason hermes does: the Splunk
-# alert action omits the customer field, so Zammad makes the token's user the
-# ticket customer. That keeps Splunk-opened incidents attributable to Splunk
-# without the action having to invent or provision a customer.
-splunk_roles = [Role.find_by!(name: 'Agent'), Role.find_by!(name: 'Customer')]
-# svc-ntfy: same reasoning as svc-splunk — the ntfy-zammad subscriber (ntfy CLI
-# `command:` hook) omits the customer field too, so its token's user becomes
-# the ticket customer.
-ntfy_roles = [Role.find_by!(name: 'Agent'), Role.find_by!(name: 'Customer')]
-# svc-cribl: same again -- Cribl Edge's zammad_security_ids webhook omits the
-# customer, so its token's user becomes the customer of every IDS ticket.
-cribl_roles = [Role.find_by!(name: 'Agent'), Role.find_by!(name: 'Customer')]
-service_users = [
-  [hermes_email, 'Hermes', 'Agent', hermes_roles],
-  [ai_email, 'AI', 'Assistant', agent_role],
-  [splunk_email, 'Splunk', 'Alerting', splunk_roles],
-  [ntfy_email, 'ntfy', 'Alerting', ntfy_roles],
-  [cribl_email, 'Cribl', 'Alerting', cribl_roles],
-  [agent_write_email, 'Service', 'Agent Write', agent_role],
-  [triage_email, 'Zammad', 'Triage', agent_role],
-  [clerk_email, 'Zammad', 'Clerk', agent_role],
-].map do |email, first, last, desired_roles|
-  u = User.find_by(email: email.downcase)
+# A row with customer true also carries Customer: hermes, svc-splunk, svc-ntfy
+# and svc-cribl file tickets without a customer field, so Zammad makes the
+# token's user the ticket customer. That keeps each one's tickets attributable
+# to it (Hermes' also land in the dedicated Hermes org, for blast-radius
+# isolation of a 24/7 autonomous filer) with no customer to invent.
+customer_roles = [agent_role_record, Role.find_by!(name: 'Customer')]
+# Each bot's user, by its row name; later fragments look users up here.
+bot_users = service_bots.to_h do |bot|
+  email = bot['email'].downcase
+  desired_roles = bot['customer'] ? customer_roles : agent_role
+  u = User.find_by(email: email)
   if u.nil?
-    u = User.create!(login: email.downcase, firstname: first, lastname: last,
-                     email: email.downcase, roles: desired_roles, active: true)
+    u = User.create!(login: email, firstname: bot['firstname'], lastname: bot['lastname'],
+                     email: email, roles: desired_roles, active: true)
     changed = true
   elsif u.role_ids.sort != desired_roles.map(&:id).sort || !u.active
     # Reconcile drift: service accounts carry exactly their desired roles and
@@ -98,7 +81,7 @@ service_users = [
     u.update!(roles: desired_roles, active: true)
     changed = true
   end
-  u
+  [bot['name'], u]
 end
 
 # --- Organizations ------------------------------------------------------------

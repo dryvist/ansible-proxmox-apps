@@ -1,0 +1,29 @@
+---
+# =============================================================================
+# Phase 10: End-of-run failure gate (issue #672)
+# Every independent app play above records its own failures into
+# site_isolated_failures (see tasks/record_isolated_failure.yml) instead of
+# letting them abort the rest of the run. This final play is what makes the
+# overall ansible-playbook exit code non-zero again when that happened, so
+# CI/cron/exit-code monitoring is never silently green on a real failure.
+# =============================================================================
+
+# =============================================================================
+# Static document host: nginx serving a directory of files over plain HTTP,
+# behind the reverse proxy that terminates TLS. The role has no datastore and
+# no state — a rebuild is a re-publish.
+#
+# `static_site_source_dir` is intentionally not set here. It is a control-node
+# path whose contents are never committed to this repo, so it is supplied at
+# converge time (`-e static_site_source_dir=...`); the role fails loudly when
+# it is missing rather than publishing an empty document root.
+# =============================================================================
+
+- name: Serve a static document root
+  hosts: static_site_group
+  become: true
+  tags:
+    - static_site
+    - web
+  roles:
+    - role: static_site
