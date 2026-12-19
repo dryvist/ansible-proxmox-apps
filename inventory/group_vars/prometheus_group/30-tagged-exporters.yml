@@ -31,9 +31,10 @@ cadvisor_scrape_hosts: >-
 cadvisor_scrape_targets: >-
   {%- set out = [] -%}
   {%- for name in cadvisor_scrape_hosts -%}
-  {%- set meta = prometheus_guest_scrape_meta.get(name, {}) -%}
-  {%- if meta.get('has_ip', false) -%}
-  {%- set _ = out.append(meta.address ~ ':' ~ (cadvisor_scrape_port | string)) -%}
+  {%- set address = prometheus_guest_scrape_meta.get(name, {}).get('address', '')
+                    or (tofu_data['docker_vms'] | default({})).get(name, {}).get('ip', '') -%}
+  {%- if address | length > 0 -%}
+  {%- set _ = out.append(address ~ ':' ~ (cadvisor_scrape_port | string)) -%}
   {%- endif -%}
   {%- endfor -%}
   {{ out }}
