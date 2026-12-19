@@ -27,7 +27,7 @@ def render(path: Path, variables: dict) -> str:
     return render_text(path.read_text(encoding="utf-8"), variables)
 
 
-def rendered_allowlist() -> set[str]:
+def rendered_allowlist(pypi_cache_url: str = "") -> set[str]:
     text = render(
         ROLE / "templates" / "allowed-domains.txt.j2",
         {
@@ -35,6 +35,7 @@ def rendered_allowlist() -> set[str]:
             "agent_sandbox_dispatch_bao_addr": "https://openbao.example.invalid",
             "agent_sandbox_egress_domains": DEFAULTS["agent_sandbox_egress_domains"],
             "agent_sandbox_extra_egress_domains": [],
+            "agent_sandbox_pypi_cache_url": pypi_cache_url,
             "agent_sandbox_router_host": "router.example.invalid",
         },
     )
@@ -45,7 +46,7 @@ def rendered_allowlist() -> set[str]:
     }
 
 
-def rendered_dispatch_profile(tofu_data: dict) -> str:
+def rendered_dispatch_profile(tofu_data: dict, **overrides) -> str:
     variables = dict(DEFAULTS)
     variables.update(
         {
@@ -58,6 +59,7 @@ def rendered_dispatch_profile(tofu_data: dict) -> str:
             "tofu_data": tofu_data,
         }
     )
+    variables.update(overrides)
     for name in ("agent_sandbox_pypi_cache_url", "agent_sandbox_package_index_url"):
         variables[name] = render_text(variables[name], variables)
     return render(ROLE / "templates" / "agent-dispatch-profile.sh.j2", variables)
@@ -80,6 +82,15 @@ class AgentSandboxEgressAndPackageIndex(unittest.TestCase):
         self.assertNotIn(public_pypi_host, domains)
         self.assertNotIn(public_files_host, domains)
 
+    def test_the_package_cache_host_is_allowlisted(self):
+        domains = rendered_allowlist("http://pypi-cache.example.invalid:3141/")
+
+        self.assertIn("pypi-cache.example.invalid", domains)
+
+    def test_no_cache_host_is_added_without_a_cache_url(self):
+        self.assertEqual(rendered_allowlist(), rendered_allowlist(""))
+        self.assertNotIn("pypi-cache.example.invalid", rendered_allowlist())
+
     def test_dispatch_profile_exports_the_first_cached_simple_index(self):
         cache_url = "https://pypi-cache.example.invalid:3141///"
         expected_index = "https://pypi-cache.example.invalid:3141/root/pypi/+simple/"
@@ -95,6 +106,21 @@ class AgentSandboxEgressAndPackageIndex(unittest.TestCase):
         profile = rendered_dispatch_profile({})
 
         self.assertNotIn("AGENT_PACKAGE_INDEX_URL=", profile)
+
+    def test_dispatch_profile_exports_the_private_repository_allowlist(self):
+        profile = rendered_dispatch_profile(
+            {},
+            agent_sandbox_dispatch_private_repo_allowlist=["example-org/one", "example-org/two"],
+        )
+
+        self.assertIn(
+            "export AGENT_PRIVATE_REPO_ALLOWLIST=example-org/one,example-org/two", profile
+        )
+
+    def test_dispatch_profile_omits_an_empty_private_repository_allowlist(self):
+        profile = rendered_dispatch_profile({}, agent_sandbox_dispatch_private_repo_allowlist=[])
+
+        self.assertNotIn("AGENT_PRIVATE_REPO_ALLOWLIST=", profile)
 
 
 if __name__ == "__main__":

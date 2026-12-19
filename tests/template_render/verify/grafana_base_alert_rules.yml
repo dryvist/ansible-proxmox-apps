@@ -107,6 +107,30 @@
           {{ _base_rule_groups.groups | map(attribute='rules') | flatten
              | selectattr('uid', 'match', '^disk-usage-') | list }}
 
+    - name: Assert the disk-fill rule projects free space over the declared horizon
+      ansible.builtin.assert:
+        that:
+          - _fill_rules | length == 1
+          - _fill_rules[0].labels.severity == 'warning'
+          - _fill_rules[0].data[0].model.expr is search('^predict_linear\\(node_filesystem_avail_bytes\\{')
+          - _fill_rules[0].data[0].model.expr is search('\\[24h\\], 604800\\)')
+          - "'node_filesystem_size_bytes' in _fill_rules[0].data[0].model.expr"
+          - _fill_rules[0].data[0].model.expr is search('> 1000000000$')
+          - "'pve_node_exporter' in _fill_rules[0].data[0].model.expr"
+          - "'mountpoint!~' in _fill_rules[0].data[0].model.expr"
+          - "_fill_rules[0].data[1].model.conditions[0].evaluator == {'type': 'lt', 'params': [0]}"
+          - _fill_rules[0]['for'] == '2h'
+          - _fill_rules[0].title is search('7 days')
+        fail_msg: >-
+          The disk-fill rule must extrapolate each real filesystem's free
+          space over the declared window to the 7 day horizon, skip small
+          filesystems, and fire when the projection drops below zero.
+        success_msg: The disk-fill rule projects free space seven days out.
+      vars:
+        _fill_rules: >-
+          {{ _base_rule_groups.groups | map(attribute='rules') | flatten
+             | selectattr('uid', 'equalto', 'disk-fill-projected') | list }}
+
     - name: Assert the frozen-ETL rule tests the aggregate, not every series
       ansible.builtin.assert:
         that:
