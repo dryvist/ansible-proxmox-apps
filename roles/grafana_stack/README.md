@@ -48,7 +48,7 @@ and its shared `daemon.json` renderer come from the `docker_engine` meta
 dependency; this role does not write the file.
 
 Dashboards come from
-[`dryvist/grafana-dashboards`](https://github.com/dryvist/grafana-dashboards)
+[`jpe-siem-observability/grafana-dashboards`](https://github.com/jpe-siem-observability/grafana-dashboards)
 at the release tag in `grafana_stack_dashboards_version` (Renovate bumps it).
 The role extracts that release's `dashboards/*.json` into the provisioned
 dashboard directory; add or change a dashboard in that repository, not here.
@@ -96,13 +96,6 @@ The group is rendered only when inventory contains a host in
 `git_mirror_group`; both rules keep `noDataState: Alerting` so a deployed mirror
 that goes silent still alerts.
 Both require the condition to hold for 15 minutes.
-
-`templates/alerting/rules-cadvisor.yml.j2` provisions critical rules for
-container restart loops, failing health checks and disappeared containers.
-The rules use only cAdvisor metrics and apply across the Docker VM group and
-Docker-tagged guest group. Compose one-off jobs are excluded by their exported
-container label. The cAdvisor health metric is evaluated for five minutes;
-the restart and disappearance rules use 15-minute lookbacks.
 
 A receiver API request sends a sample alert with its rule title. It checks
 the notification path without stopping a target or evaluating the metric
