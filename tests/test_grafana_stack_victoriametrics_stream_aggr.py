@@ -1,4 +1,4 @@
-"""VictoriaMetrics combines only the Cribl span-metric deltas per minute."""
+"""VictoriaMetrics combines only the declared Cribl metric deltas per minute."""
 
 from pathlib import Path
 
@@ -21,7 +21,7 @@ def _defaults():
 def test_stream_aggregation_rule_is_rendered_and_mounted_read_only():
     defaults = _defaults()
     metrics = defaults["grafana_stack_vm_stream_aggr_metrics"]
-    assert metrics == ["llm_span_.*", "agent_runs"]
+    assert metrics == ["llm_span_.*", "agent_runs", "agent_launch_events"]
 
     environment = jinja2.Environment(undefined=jinja2.StrictUndefined)
     environment.filters["bool"] = lambda value: value is True or str(value).lower() == "true"
@@ -48,7 +48,7 @@ def test_stream_aggregation_rule_is_rendered_and_mounted_read_only():
     rule_template = (ROLE / "templates/victoriametrics-stream-aggr.yml.j2").read_text(encoding="utf-8")
     rules = yaml.safe_load(environment.from_string(rule_template).render(defaults))
     assert rules == [{
-        "match": '{__name__=~"llm_span_.*|agent_runs"}',
+        "match": '{__name__=~"llm_span_.*|agent_runs|agent_launch_events"}',
         "interval": "1m",
         "outputs": ["sum_samples"],
         "keep_metric_names": True,
