@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.152.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.151.2...v5.152.0) (2026-12-19)
+
+
+### Features
+
+* **youtrack:** turn on time tracking for the agent projects ([#4657](https://github.com/dryvist/ansible-proxmox-apps/issues/4657)) ([2371158](https://github.com/dryvist/ansible-proxmox-apps/commit/237115821dadeada1ce47dac7d3f0e7541915e87))
+
 ## [5.151.2](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.151.1...v5.151.2) (2026-12-19)
 
 
