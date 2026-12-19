@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.155.5](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.155.4...v5.155.5) (2026-12-19)
+
+
+### Bug Fixes
+
+* **youtrack:** pin the jpe_ansible.youtrack collection to v0.12.0 ([#4699](https://github.com/dryvist/ansible-proxmox-apps/issues/4699)) ([d1badfc](https://github.com/dryvist/ansible-proxmox-apps/commit/d1badfc0528864d3cbf8b276589140225057fba2))
+
 ## [5.155.4](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.155.3...v5.155.4) (2026-12-19)
 
 
