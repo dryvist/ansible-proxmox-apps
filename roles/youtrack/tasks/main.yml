@@ -146,18 +146,6 @@
 - name: Reconcile YouTrack Hub OAuth identity links
   ansible.builtin.include_tasks: identity_links.yml
 
-- name: Ensure the YouTrack agent Hub role exists
-  ansible.builtin.include_role:
-    name: jpe_ansible.youtrack.hub_roles
-    apply:
-      no_log: true
-  vars:
-    youtrack_url: "{{ youtrack_hub_base_url }}"
-    youtrack_api_key: "{{ youtrack_hub_admin_token }}"
-    hub_roles: "{{ youtrack_agent_hub_roles }}"
-  when: youtrack_agent_hub_roles | length > 0
-  no_log: true
-
 - name: Publish the YouTrack-scoped admin API token
   when: youtrack_admin_api_token_publish_openbao | bool
   no_log: true
@@ -200,6 +188,19 @@
     youtrack_admin_api_token: "{{ youtrack_hub_admin_token }}"
   when: not youtrack_admin_api_token_publish_openbao | bool
   changed_when: false
+  no_log: true
+
+# The hub_roles role writes YouTrack roles through /api/roles, so it needs the YouTrack-scoped token.
+- name: Ensure the YouTrack agent Hub role exists
+  ansible.builtin.include_role:
+    name: jpe_ansible.youtrack.hub_roles
+    apply:
+      no_log: true
+  vars:
+    youtrack_url: "{{ youtrack_hub_base_url }}"
+    youtrack_api_key: "{{ youtrack_admin_api_token }}"
+    hub_roles: "{{ youtrack_agent_hub_roles }}"
+  when: youtrack_agent_hub_roles | length > 0
   no_log: true
 
 - name: Ensure the declared YouTrack projects exist
