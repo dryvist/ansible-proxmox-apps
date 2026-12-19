@@ -110,7 +110,16 @@ ansible-playbook playbooks/verify-approle-ttls.yml
 
 # Weekly Debian guest OS upgrade. Semaphore splits the Saturday run into waves,
 # one task per upgrade_wave_<n> group (at most 12 LXC containers each). Every
-# run upgrades the guests it targets. Rerun one wave with the comma form of
+# run upgrades the guests it targets, but only inside the window declared in
+# inventory/group_vars/all/guest_os_upgrade.yml (UTC): a run that starts late, or
+# reaches a host after the window closes, skips it. Stateless containers upgrade
+# in batches of a tenth of the targeted hosts. Stateful and user-facing
+# containers (the groups named in playbooks/upgrade.yml) and every VM upgrade one
+# at a time, each between a health snapshot (failed units, listening sockets,
+# running containers) and a health check that must see the same afterwards. A
+# failed host stops the run before the next batch. The apt upgrade runs with
+# service restarts held; the restart is a step of its own after the packages
+# are in place. Rerun one wave with the comma form of
 # --limit; do not join group names with ':'. Under a wave limit the VM and
 # execution-plane plays match no hosts and skip.
 ansible-playbook -i inventory/hosts.yml playbooks/upgrade.yml \
