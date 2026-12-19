@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.157.2](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.157.1...v5.157.2) (2026-12-19)
+
+
+### Bug Fixes
+
+* **nautobot:** read the sync-in tokens from grammar leaves through the resolver ([#4712](https://github.com/dryvist/ansible-proxmox-apps/issues/4712)) ([63ea85f](https://github.com/dryvist/ansible-proxmox-apps/commit/63ea85f0daa88fdc203f9741af4049f619fe1857))
+
 ## [5.157.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.157.0...v5.157.1) (2026-12-19)
 
 
