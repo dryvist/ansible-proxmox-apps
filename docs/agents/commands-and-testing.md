@@ -117,9 +117,10 @@ ansible-playbook playbooks/verify-approle-ttls.yml
 # containers (the groups named in playbooks/upgrade.yml) and every VM upgrade one
 # at a time, each between a health snapshot (failed units, listening sockets,
 # running containers) and a health check that must see the same afterwards. A
-# failed host stops the run before the next batch. The apt upgrade runs with
-# service restarts held when the guest has needrestart; the restart is a step of its own after the packages
-# are in place. Rerun one wave with the comma form of
+# failed host stops the run before the next batch. On a guest with needrestart
+# and no restart policy of its own, the apt upgrade runs with service restarts
+# held, and the restart is a step of its own after the packages are in place.
+# Rerun one wave with the comma form of
 # --limit; do not join group names with ':'. Under a wave limit the VM and
 # execution-plane plays match no hosts and skip.
 ansible-playbook -i inventory/hosts.yml playbooks/upgrade.yml \
