@@ -179,3 +179,182 @@ groups:
         labels: {severity: critical}
         annotations:
           summary: "Key {{ '{{' }} $labels.api_key_alias {{ '}}' }} sent requests to {{ '{{' }} $labels.requested_model {{ '}}' }}, which has no zero data retention."
+
+      # Delegation launch rules read agent_launch_events, the per-minute count of
+      # agent_launch lines that the delegation hook and the sandbox dispatcher write.
+      - uid: agent-launch-rate-limited
+        title: Agent executor rate-limited or out of usage
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: {from: 900, to: 0}
+            datasourceUid: victoriametrics
+            model:
+              expr: >-
+                sum by (executor, outcome) (increase(agent_launch_events{outcome=~"rate_limited|quota_exhausted"}[15m]))
+              instant: true
+              refId: A
+          - refId: B
+            relativeTimeRange: {from: 0, to: 0}
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [0]}
+              refId: B
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        labels: {severity: warning}
+        annotations:
+          summary: "Executor {{ '{{' }} $labels.executor {{ '}}' }} reported {{ '{{' }} $labels.outcome {{ '}}' }} {{ '{{' }} $values.A.Value {{ '}}' }} times in 15m."
+
+      - uid: agent-launch-failures
+        title: Agent launches failing
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: {from: 900, to: 0}
+            datasourceUid: victoriametrics
+            model:
+              expr: >-
+                sum by (executor) (increase(agent_launch_events{outcome=~"failed|timeout"}[15m]))
+              instant: true
+              refId: A
+          - refId: B
+            relativeTimeRange: {from: 0, to: 0}
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [3]}
+              refId: B
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        labels: {severity: warning}
+        annotations:
+          summary: "Executor {{ '{{' }} $labels.executor {{ '}}' }} failed or timed out {{ '{{' }} $values.A.Value {{ '}}' }} times in 15m."
+
+      - uid: agent-launch-none-ok
+        title: No agent executor answering
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: {from: 900, to: 0}
+            datasourceUid: victoriametrics
+            model:
+              expr: >-
+                (sum(increase(agent_launch_events{outcome!~"ok|started"}[15m])) > 0)
+                unless on() (sum(increase(agent_launch_events{outcome="ok"}[15m])) > 0)
+              instant: true
+              refId: A
+          - refId: B
+            relativeTimeRange: {from: 0, to: 0}
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [0]}
+              refId: B
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        labels: {severity: critical}
+        annotations:
+          summary: "No agent launch succeeded in 15m; {{ '{{' }} $values.A.Value {{ '}}' }} attempts ended without ok."
+
+      - uid: qwencloud-rate-limited
+        title: Qwen Cloud requests rate-limited
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: {from: 900, to: 0}
+            datasourceUid: victoriametrics
+            model:
+              expr: >-
+                sum by (requested_model) (increase(litellm_proxy_failed_requests_metric_total{requested_model=~"qwencloud-.+",exception_status="429"}[15m]))
+              instant: true
+              refId: A
+          - refId: B
+            relativeTimeRange: {from: 0, to: 0}
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [0]}
+              refId: B
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ '{{' }} $labels.requested_model {{ '}}' }} returned 429 {{ '{{' }} $values.A.Value {{ '}}' }} times in 15m."
+
+      - uid: agent-launch-telemetry-silent
+        title: Agent launch telemetry silent
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: {from: 21600, to: 0}
+            datasourceUid: victoriametrics
+            model:
+              expr: >-
+                absent_over_time(agent_launch_events{source="hook"}[6h])
+                or absent_over_time(agent_launch_events{source="dispatcher"}[6h])
+              instant: true
+              refId: A
+          - refId: B
+            relativeTimeRange: {from: 0, to: 0}
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [0.5]}
+              refId: B
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        labels: {severity: warning}
+        annotations:
+          summary: "No agent_launch events from {{ '{{' }} $labels.source {{ '}}' }} in 6h."
+{% if grafana_stack_prometheus_url | trim | length > 0 %}
+
+      - uid: agent-delegation-stopped
+        title: Delegation stopped while the router is up
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: {from: 900, to: 0}
+            datasourceUid: victoriametrics
+            model:
+              expr: >-
+                sum(increase(agent_launch_events{outcome="stopped"}[15m])) or on() vector(0)
+              instant: true
+              refId: A
+          - refId: U
+            relativeTimeRange: {from: 300, to: 0}
+            datasourceUid: prometheus
+            model:
+              expr: sum(up{job="llm_router"}) or on() vector(0)
+              instant: true
+              refId: U
+          - refId: B
+            relativeTimeRange: {from: 0, to: 0}
+            datasourceUid: __expr__
+            model:
+              type: math
+              expression: "$A > 0 && $U > 0"
+              refId: B
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        labels: {severity: critical}
+        annotations:
+          summary: "{{ '{{' }} $values.A.Value {{ '}}' }} delegated tasks found no executor in 15m while the router was up."
+{% endif %}

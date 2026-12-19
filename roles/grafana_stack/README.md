@@ -10,6 +10,8 @@ observability backend — contract in terraform-proxmox
   `victoriametrics`). Retention defaults to 2y;
   `-opentelemetry.usePrometheusNaming` keeps OTLP-originated metric names in
   the Prometheus form the dashboards query.
+  Cribl's `agent_launch_events` window deltas are summed into one-minute
+  samples with their metric name and labels retained, alongside the span metrics.
 - LiteLLM prices is a non-default Infinity datasource (uid litellm-prices) for
   the public model price JSON. It is enabled by default and limits requests to
   [raw.githubusercontent.com](https://raw.githubusercontent.com).
