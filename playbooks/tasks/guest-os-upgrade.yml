@@ -1,7 +1,7 @@
 ---
 # Shared steps of playbooks/upgrade.yml: end the hosts this upgrade does not
 # own (non-Debian and NVIDIA-driver guests), then apply the Debian distribution
-# upgrade.
+# upgrade with service restarts held and run afterwards.
 - name: Gather minimal guest facts
   ansible.builtin.setup:
     gather_subset:
@@ -26,26 +26,79 @@
   ansible.builtin.import_role:
     name: apt_recovery
 
-- name: Apply Debian distribution upgrades
-  ansible.builtin.apt:
-    update_cache: true
-    upgrade: dist
-    autoremove: true
-  async: 1800
-  poll: 0
-  register: guest_os_upgrade_job
+# A play that sets guest_os_upgrade_health_check wraps the upgrade in a health
+# check: the guest is recorded before and must serve the same afterwards.
+- name: Record what the guest serves
+  ansible.builtin.import_tasks: guest-health-snapshot.yml
+  when: guest_os_upgrade_health_check | default(false) | bool
+
+# The upgrade holds every service restart: policy-rc.d makes invoke-rc.d and
+# deb-systemd-invoke refuse the start and restart requests of maintainer
+# scripts, and needrestart is told to list only. The restart is the explicit
+# step after the packages are in place, so a play that wraps this file in a
+# health check sees it. A policy-rc.d left behind by an interrupted run is
+# removed first, because it would block package-driven service starts.
+- name: Remove a stale service restart hold
+  ansible.builtin.file:
+    path: /usr/sbin/policy-rc.d
+    state: absent
+
+- name: Upgrade with service restarts held
+  block:
+    - name: Hold service restarts
+      ansible.builtin.copy:
+        dest: /usr/sbin/policy-rc.d
+        content: |
+          #!/bin/sh
+          exit 101
+        mode: "0755"
+
+    - name: Apply Debian distribution upgrades
+      ansible.builtin.apt:
+        update_cache: true
+        upgrade: dist
+        autoremove: true
+      async: 1800
+      poll: 0
+      register: guest_os_upgrade_job
+      environment:
+        DEBIAN_FRONTEND: noninteractive
+        NEEDRESTART_MODE: l
+        NEEDRESTART_SUSPEND: "1"
+
+    - name: Wait for Debian distribution upgrades
+      ansible.builtin.async_status:
+        jid: "{{ guest_os_upgrade_job.ansible_job_id }}"
+      register: guest_os_upgrade_status
+      until: guest_os_upgrade_status.finished
+      retries: 180
+      delay: 10
+      environment:
+        DEBIAN_FRONTEND: noninteractive
+  always:
+    - name: Release the service restart hold
+      ansible.builtin.file:
+        path: /usr/sbin/policy-rc.d
+        state: absent
+
+- name: Look for needrestart
+  ansible.builtin.command: sh -c 'command -v needrestart'
+  register: guest_os_upgrade_needrestart
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Restart the services that run replaced files
+  ansible.builtin.command: needrestart -r a -b
+  register: guest_os_upgrade_restarted
+  changed_when: "'NEEDRESTART-SVC:' in guest_os_upgrade_restarted.stdout"
+  when: guest_os_upgrade_needrestart.rc == 0
   environment:
     DEBIAN_FRONTEND: noninteractive
 
-- name: Wait for Debian distribution upgrades
-  ansible.builtin.async_status:
-    jid: "{{ guest_os_upgrade_job.ansible_job_id }}"
-  register: guest_os_upgrade_status
-  until: guest_os_upgrade_status.finished
-  retries: 180
-  delay: 10
-  environment:
-    DEBIAN_FRONTEND: noninteractive
+- name: Check that the guest serves what it served before
+  ansible.builtin.import_tasks: guest-health-verify.yml
+  when: guest_os_upgrade_health_check | default(false) | bool
 
 - name: Check whether a reboot is required
   ansible.builtin.stat:
