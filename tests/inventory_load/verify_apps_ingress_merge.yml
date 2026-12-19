@@ -1,0 +1,73 @@
+---
+- name: Verify multiple Apps inventory objects merge and reject hostname clashes
+  hosts: localhost
+  gather_facts: false
+  vars:
+    inventory_resolve_ingress_base_domain: example.test
+    _apps_base_inventory:
+      domain: example.test
+      ingress:
+        - name: authelia
+          hostname: authelia
+          group: authentication
+          ip: authelia.example.test
+          port: 9091
+          scheme: http
+          sso: true
+          public: false
+    _apps_fixture_dir: "{{ playbook_dir }}/apps_ingress"
+    _apps_distinct_sources:
+      - path: "{{ _apps_fixture_dir }}/one.json"
+      - path: "{{ _apps_fixture_dir }}/two.json"
+    _apps_duplicate_sources:
+      - path: "{{ _apps_fixture_dir }}/one.json"
+      - path: "{{ _apps_fixture_dir }}/duplicate-hostname.json"
+  tasks:
+    - name: Start with the shared ingress route
+      ansible.builtin.set_fact:
+        tofu_data: "{{ _apps_base_inventory }}"
+
+    - name: Merge two distinct Apps inventory objects
+      ansible.builtin.include_role:
+        name: dryvist.homelab.inventory_resolve
+        tasks_from: merge_ingress_source.yml
+      loop: "{{ _apps_distinct_sources }}"
+      loop_control:
+        loop_var: inventory_resolve_ingress_source
+        label: "{{ inventory_resolve_ingress_source.path }}"
+
+    - name: Both Apps objects append routes to the shared ingress table
+      ansible.builtin.assert:
+        that:
+          - "tofu_data.ingress | map(attribute='name') | list == ['authelia', 'app-one', 'app-two']"
+          - tofu_data.ingress[1:] | selectattr('public', 'defined') | list | length == 0
+        fail_msg: Both app ingress objects must merge into tofu_data.ingress without their input-only marker.
+        quiet: true
+
+    - name: Reset the base inventory before the duplicate-hostname case
+      ansible.builtin.set_fact:
+        tofu_data: "{{ _apps_base_inventory }}"
+
+    - name: Reject a hostname shared by two Apps objects
+      block:
+        - name: Merge an Apps object and one with a duplicate hostname
+          ansible.builtin.include_role:
+            name: dryvist.homelab.inventory_resolve
+            tasks_from: merge_ingress_source.yml
+          loop: "{{ _apps_duplicate_sources }}"
+          loop_control:
+            loop_var: inventory_resolve_ingress_source
+            label: "{{ inventory_resolve_ingress_source.path }}"
+
+        - name: Fail if the duplicate hostname was accepted
+          ansible.builtin.fail:
+            msg: Duplicate Apps frontend hostname was not rejected.
+      rescue:
+        - name: Confirm the shared resolver rejected the hostname clash
+          ansible.builtin.assert:
+            that:
+              - >-
+                'imported ingress route conflicts with an existing route name or frontend hostname.'
+                in (ansible_failed_result | to_json)
+            fail_msg: The duplicate case failed for a reason other than a route name or frontend hostname clash.
+            quiet: true
