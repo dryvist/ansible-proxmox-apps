@@ -3,14 +3,14 @@
 # Labels carry `guest` plus `pve_node` when the guest declares a Proxmox node.
 # Splunk and Docker VMs are published in their own maps, the same shape as a
 # vms entry, so they join here like every other managed guest. Apps guests join
-# from tofu_data.apps_guests, the resolver's scrape view of each apps inventory.
+# from inventory_resolve_apps_guests, the resolver's scrape view of each apps inventory.
 prometheus_guest_scrape_meta: >-
   {%- set out = {} -%}
   {%- set guests = (tofu_data['containers'] | default({}))
                    | combine(tofu_data['vms'] | default({}))
                    | combine(tofu_data['splunk_vm'] | default({}))
                    | combine(tofu_data['docker_vms'] | default({}))
-                   | combine(tofu_data['apps_guests'] | default({})) -%}
+                   | combine(hostvars.get('localhost', {}).get('inventory_resolve_apps_guests', {})) -%}
   {%- for name, g in guests | dictsort -%}
   {%- set _ip = g.ip | default('') -%}
   {%- set _has_ip = _ip | length > 0 -%}
@@ -39,7 +39,7 @@ prometheus_guest_scrape_meta: >-
 # uses as the host for index=host_metrics.
 guest_node_exporter_static_configs: >-
   {%- set linux_guests = (groups['managed_linux_guests'] | default([])) + (groups['nixos_guests'] | default([]))
-                         + ((tofu_data['apps_guests'] | default({})).keys() | list) -%}
+                         + (hostvars.get('localhost', {}).get('inventory_resolve_apps_guests', {}).keys() | list) -%}
   {%- set out = [] -%}
   {%- for name, meta in prometheus_guest_scrape_meta | dictsort -%}
   {%- if name in linux_guests and meta.has_ip and not meta.winrm -%}

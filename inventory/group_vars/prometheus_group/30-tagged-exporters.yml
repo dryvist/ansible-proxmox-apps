@@ -17,7 +17,7 @@ gatus_scrape_targets: >-
 # cAdvisor per-container metrics on Docker guests (roles/cadvisor, applied to
 # docker_vms and the docker-tag group). The latter includes Docker LXCs from the
 # shared inventory loader. Apps guests tagged docker join from
-# tofu_data.apps_guests. Merge them before rendering so a Docker VM
+# inventory_resolve_apps_guests. Merge them before rendering so a Docker VM
 # that belongs to both groups is targeted once.
 cadvisor_scrape_port: >-
   {{ hostvars['localhost']['tofu_data']['constants']['service_ports']['cadvisor']
@@ -25,7 +25,7 @@ cadvisor_scrape_port: >-
 cadvisor_scrape_hosts: >-
   {{ ((groups['docker_vms'] | default([]))
       + (groups['docker_group'] | default([]))
-      + (hostvars['localhost']['tofu_data']['apps_guests'] | default({}) | dict2items
+      + (hostvars.get('localhost', {}).get('inventory_resolve_apps_guests', {}) | dict2items
          | selectattr('value.tags', 'contains', 'docker') | map(attribute='key') | list))
      | unique | sort }}
 cadvisor_scrape_targets: >-
