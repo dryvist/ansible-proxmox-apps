@@ -55,7 +55,7 @@ from the check name, so a new check needs no per-check secret:
 
 | Receiver | Report | Credential |
 | --- | --- | --- |
-| Gatus endpoint `deadman_<name>-<inventory_hostname>` | `POST …/api/v1/endpoints/<endpoint-key>/external` | `bao_monitoring_secrets.GATUS_EXTERNAL_TOKEN` |
+| Gatus deadman endpoint | External-endpoint POST | Controller OpenBao `monitoring.GATUS_EXTERNAL_TOKEN`; checked hosts only |
 | Uptime Kuma monitor `<name>-<inventory_hostname>` | `…/api/push/<token>?status=up\|down`, derived from the Gatus token | same token |
 | Healthchecks check `<name>` (self-hosted) | `…/ping/<ping key>/<name>`, `/fail` on breach | `bao_monitoring_secrets.HEALTHCHECK_PING_KEY` |
 | Off-site healthchecks deadman `<name>` | same wire form, different (third-party) base URL | `bao_monitoring_secrets.HEALTHCHECKS_OFFSITE_PING_URL` |

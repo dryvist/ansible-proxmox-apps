@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.154.2](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.154.1...v5.154.2) (2026-12-19)
+
+
+### Bug Fixes
+
+* resolve deadman token from shared checks ([#4676](https://github.com/dryvist/ansible-proxmox-apps/issues/4676)) ([d1cf02a](https://github.com/dryvist/ansible-proxmox-apps/commit/d1cf02ae30824596208aa70ab4d8be97009e8f07))
+
 ## [5.154.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.154.0...v5.154.1) (2026-12-19)
 
 
