@@ -3,9 +3,8 @@
 # role runs when one is empty. The application fields (Nautobot URL and the
 # Proxmox credentials) come from the shared apps domain facts. This file fetches
 # that domain itself, because the collection playbooks run on localhost with no
-# pre-fetch. The read and write credentials under apps/nautobot/pipeline and
-# apps/nautobot/sync-write still come from the run's own token. Secret paths and
-# fields are declared once in inventory/group_vars/nautobot_group.yml.
+# pre-fetch. The read and write credentials still come from the run's own token.
+# Their grammar leaves are declared once in inventory/group_vars/nautobot_group.yml.
 #
 # Inputs: nautobot_collection_write_required (bool, default false),
 #         nautobot_collection_pve_required (bool, default false).
@@ -35,8 +34,8 @@
     url: "{{ lookup('env', 'BAO_ADDR') }}"
     auth_method: token
     token: "{{ lookup('env', 'BAO_TOKEN') | default(lookup('env', 'VAULT_TOKEN'), true) }}"
-    engine_mount_point: secret
-    path: "{{ nautobot_collection_read_token_secret.path }}"
+    engine_mount_point: "{{ nautobot_collection_read_token_secret | dryvist.homelab.secret_path('mount') }}"
+    path: "{{ nautobot_collection_read_token_secret | dryvist.homelab.secret_path('path') }}"
   register: nautobot_collection_read_credential
   no_log: true
 
@@ -45,8 +44,8 @@
     url: "{{ lookup('env', 'BAO_ADDR') }}"
     auth_method: token
     token: "{{ lookup('env', 'BAO_TOKEN') | default(lookup('env', 'VAULT_TOKEN'), true) }}"
-    engine_mount_point: secret
-    path: "{{ nautobot_collection_write_token_secret.path }}"
+    engine_mount_point: "{{ nautobot_collection_write_token_secret | dryvist.homelab.secret_path('mount') }}"
+    path: "{{ nautobot_collection_write_token_secret | dryvist.homelab.secret_path('path') }}"
   register: nautobot_collection_write_credential
   no_log: true
   when: nautobot_collection_write_required | default(false) | bool
@@ -54,11 +53,15 @@
 - name: Collect the credentials in one place
   ansible.builtin.set_fact:
     nautobot_collection_read_token: >-
-      {{ nautobot_collection_read_values[nautobot_collection_read_token_secret.field] | default('', true) }}
+      {{ nautobot_collection_read_values[
+           nautobot_collection_read_token_secret | dryvist.homelab.secret_path('field')
+         ] | default('', true) }}
     nautobot_collection_nautobot_url: >-
       {{ bao_apps_secrets[nautobot_collection_app_secret.fields.nautobot_url] | default('', true) }}
     nautobot_collection_write_token: >-
-      {{ nautobot_collection_write_values[nautobot_collection_write_token_secret.field] | default('', true)
+      {{ nautobot_collection_write_values[
+           nautobot_collection_write_token_secret | dryvist.homelab.secret_path('field')
+         ] | default('', true)
          if nautobot_collection_write_required | default(false) | bool else 'unused' }}
     nautobot_collection_pve_token_id: >-
       {{ bao_apps_secrets[nautobot_collection_app_secret.fields.pve_token_id] | default('', true)
