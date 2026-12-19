@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.155.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.154.3...v5.155.0) (2026-12-19)
+
+
+### Features
+
+* **youtrack:** give agent accounts a role without delete permissions ([#4683](https://github.com/dryvist/ansible-proxmox-apps/issues/4683)) ([f1cf3f8](https://github.com/dryvist/ansible-proxmox-apps/commit/f1cf3f80b8c478d210c998b63ce216e92a097ba7))
+
 ## [5.154.3](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.154.2...v5.154.3) (2026-12-19)
 
 
