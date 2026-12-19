@@ -124,6 +124,32 @@ class GatusCatalogProbe(unittest.TestCase):
             "[CERTIFICATE_EXPIRATION] > 240h",
         ])
 
+    def test_catalog_probe_uses_configured_path_and_expected_status(self):
+        for expect_status in (200, 204):
+            with self.subTest(expect_status=expect_status):
+                ep = render(services=[{
+                    "name": "catalog-app",
+                    "url": "https://catalog-app.example.test",
+                    "probe_path": "/healthz",
+                    "expect_status": expect_status,
+                }])["catalog-app"]
+                self.assertEqual(ep["url"], "https://catalog-app.example.test/healthz")
+                self.assertIn(f"[STATUS] == {expect_status}", ep["conditions"])
+
+    def test_catalog_row_without_probe_fields_keeps_the_default_output(self):
+        ep = render(services=[{
+            "name": "catalog-app",
+            "url": "https://catalog-app.example.test",
+        }])["catalog-app"]
+        self.assertEqual(ep["url"], "https://catalog-app.example.test")
+        self.assertEqual(ep["conditions"], [
+            "[STATUS] < 500",
+            "[STATUS] != 504",
+            "[BODY] != pat(*invalid_client*)",
+            "[RESPONSE_TIME] < 3000",
+            "[CERTIFICATE_EXPIRATION] > 240h",
+        ])
+
     def test_sso_row_without_a_probe_url_uses_the_public_url(self):
         ep = render(services=[{"name": "pool", "sso": True, "url": "https://pool.example.test",
                       "probe_url": ""}])["pool"]
