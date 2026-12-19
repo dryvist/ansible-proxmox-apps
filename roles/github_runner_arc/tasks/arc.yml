@@ -111,11 +111,13 @@
   loop_control:
     label: "{{ item.name }}"
 
+# The controller creates each scale set's listener pod in the controller
+# namespace, not in the namespace that holds the runner pods.
 - name: Wait for ARC listener pods
   kubernetes.core.k8s_info:
     kubeconfig: /etc/rancher/k3s/k3s.yaml
     kind: Pod
-    namespace: "{{ github_runner_arc_scale_set_namespace }}"
+    namespace: "{{ github_runner_arc_controller_namespace }}"
     label_selectors:
       - "app.kubernetes.io/component=runner-scale-set-listener"
   register: github_runner_arc_listener
@@ -138,8 +140,8 @@
     fail_msg: >-
       Fewer than {{ github_runner_arc_scale_sets | length }} Running pods carry
       app.kubernetes.io/component=runner-scale-set-listener in
-      {{ github_runner_arc_scale_set_namespace }}. Check
-      `kubectl -n {{ github_runner_arc_scale_set_namespace }} get pods` and
+      {{ github_runner_arc_controller_namespace }}. Check
+      `kubectl -n {{ github_runner_arc_controller_namespace }} get pods` and
       the controller's own logs — a listener that never starts means the
       GitHub App credentials or githubConfigUrl are wrong.
 
@@ -157,7 +159,7 @@
       kind: Service
       metadata:
         name: "{{ github_runner_arc_listener_metrics_service_name }}"
-        namespace: "{{ github_runner_arc_scale_set_namespace }}"
+        namespace: "{{ github_runner_arc_controller_namespace }}"
       spec:
         type: NodePort
         selector:

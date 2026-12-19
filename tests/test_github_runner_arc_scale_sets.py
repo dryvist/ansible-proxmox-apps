@@ -57,6 +57,24 @@ def test_runner_container_names_its_image_and_command():
     assert runner["command"] == ["/home/runner/run.sh"]
 
 
+def test_listener_pods_and_their_metrics_service_use_the_controller_namespace():
+    listener_label = "app.kubernetes.io/component=runner-scale-set-listener"
+    wait = next(
+        task
+        for task in TASKS
+        if listener_label in task.get("kubernetes.core.k8s_info", {}).get("label_selectors", [])
+    )
+    service = next(
+        task
+        for task in TASKS
+        if task.get("kubernetes.core.k8s", {}).get("definition", {}).get("kind") == "Service"
+    )
+
+    controller_namespace = "{{ github_runner_arc_controller_namespace }}"
+    assert wait["kubernetes.core.k8s_info"]["namespace"] == controller_namespace
+    assert service["kubernetes.core.k8s"]["definition"]["metadata"]["namespace"] == controller_namespace
+
+
 def test_scale_set_chart_loops_and_token_references_are_hidden():
     matching = [
         task
