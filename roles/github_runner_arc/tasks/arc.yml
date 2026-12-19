@@ -149,7 +149,18 @@
 # (gha_job_startup_duration_seconds, gha_assigned_jobs, gha_started_jobs_total,
 # gha_completed_jobs_total) to the estate's Prometheus, which runs outside
 # this k3s cluster. Fixed NodePort so the scrape target is stable across a
-# listener pod restart.
+# listener pod restart. The Service is absent from the runner namespace so the
+# fixed NodePort belongs to one Service only.
+- name: Remove the ARC listener metrics Service from the runner namespace
+  kubernetes.core.k8s:
+    kubeconfig: /etc/rancher/k3s/k3s.yaml
+    state: absent
+    api_version: v1
+    kind: Service
+    name: "{{ github_runner_arc_listener_metrics_service_name }}"
+    namespace: "{{ github_runner_arc_scale_set_namespace }}"
+  when: github_runner_arc_scale_set_namespace != github_runner_arc_controller_namespace
+
 - name: Expose the ARC listener metrics
   kubernetes.core.k8s:
     kubeconfig: /etc/rancher/k3s/k3s.yaml

@@ -69,10 +69,21 @@ def test_listener_pods_and_their_metrics_service_use_the_controller_namespace():
         for task in TASKS
         if task.get("kubernetes.core.k8s", {}).get("definition", {}).get("kind") == "Service"
     )
+    stale_service = next(
+        task
+        for task in TASKS
+        if task.get("kubernetes.core.k8s", {}).get("kind") == "Service"
+        and task["kubernetes.core.k8s"].get("state") == "absent"
+    )
 
     controller_namespace = "{{ github_runner_arc_controller_namespace }}"
     assert wait["kubernetes.core.k8s_info"]["namespace"] == controller_namespace
     assert service["kubernetes.core.k8s"]["definition"]["metadata"]["namespace"] == controller_namespace
+    assert (
+        stale_service["kubernetes.core.k8s"]["namespace"]
+        == "{{ github_runner_arc_scale_set_namespace }}"
+    )
+    assert TASKS.index(stale_service) < TASKS.index(service)
 
 
 def test_scale_set_chart_loops_and_token_references_are_hidden():
