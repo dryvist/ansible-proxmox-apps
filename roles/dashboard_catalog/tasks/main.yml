@@ -52,12 +52,9 @@
           'url': 'https://' ~ _fqdn ~ (item.url_path | default('', true)),
           'probe_url': _probe_url,
         } | combine(
-          {'probe_path': '/api/v1/status'}
-          if item.name == 'homebox' else
-          {'probe_path': tofu_data.constants.llm_router_probe_paths.readiness}
-          if item.name == 'llm' else
-          {'probe_path': '/console/api/ping'}
-          if item.name == 'dify' else {}
+          {'probe_path': _probe_path} if _probe_path is not none else {},
+          {'expect_status': _probe_expect_status}
+          if _probe_expect_status is not none else {}
         )]
       }}
   vars:
@@ -78,6 +75,15 @@
     _probe_host: "{{ item.ip | default((item.backends | default([]))[0] | default(''), true) }}"
     _probe_scheme: "{{ item.scheme | default('http') }}"
     _probe_port: "{{ item.port | default('') | string }}"
+    _catalog_probe: >-
+      {{ (item.monitoring | default({}, true)).get('probe', {}) | default({}, true) }}
+    _legacy_probe_path: >-
+      {{ '/api/v1/status' if item.name == 'homebox' else
+         tofu_data.constants.llm_router_probe_paths.readiness if item.name == 'llm' else
+         '/console/api/ping' if item.name == 'dify' else none }}
+    _probe_path: >-
+      {{ _catalog_probe.get('path') | default(_legacy_probe_path, true) }}
+    _probe_expect_status: "{{ _catalog_probe.get('expect_status', none) }}"
     _probe_url: >-
       {{ (splunk_mgmt_base_url ~ '/services/server/info')
          if item.name == 'splunk' else

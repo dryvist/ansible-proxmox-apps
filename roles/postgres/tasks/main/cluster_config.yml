@@ -65,7 +65,7 @@
       check_mode: false
       when:
         - >-
-          postgres_managed_databases
+          postgres_managed_databases_effective
           | map(attribute='extensions', default=[])
           | sum(start=[])
           | select('in', postgres_extension_debs)
@@ -80,13 +80,13 @@
                 .shared_preload_libraries | default('')).split(',')
                | map('trim') | select | list,
               postgres_extension_debs | dict2items
-               | selectattr('key', 'in', postgres_managed_databases
+               | selectattr('key', 'in', postgres_managed_databases_effective
                             | map(attribute='extensions', default=[]) | sum(start=[]))
                | map(attribute='value.preload') | list]
              | flatten | unique | join(',') }}
       when:
         - >-
-          postgres_managed_databases
+          postgres_managed_databases_effective
           | map(attribute='extensions', default=[])
           | sum(start=[])
           | select('in', postgres_extension_debs)

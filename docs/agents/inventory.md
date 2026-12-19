@@ -34,15 +34,19 @@ documented once at
 Prometheus Macmon targets come from `tofu_data.workstations`, selected by role.
 A missing role omits its target and emits a warning.
 
-Apps ingress is opt-in: `TOFU_APPS_INGRESS_S3_URI` supplies one supplementary
-artifact to `dryvist.homelab.inventory_resolve` through
-`inventory_resolve_ingress_sources`. The resolver validates and appends routes
-to `tofu_data.ingress`; existing Traefik and DNS consumers use that same table.
-The supplement does not add managed guests or change inventory groups. Unset or
-empty leaves existing resolution unchanged. Local validation may supply
-`inventory_resolve_ingress_sources: [{path: /absolute/path/to/fixture.json}]`
-as an extra var instead. Use a shared collection release that supports this
-interface before enabling it.
+Apps ingress is opt-in: each Apps root publishes one object at
+`apps/<area>/<kind>/<name>.json`. Set `TOFU_APPS_INGRESS_S3_URIS` to a JSON
+array of exact object URIs, or pass the equivalent list of strings as the
+`inventory_apps_ingress_s3_uris` Ansible variable. The legacy
+`TOFU_APPS_INGRESS_S3_URI` still supplies one object when the plural input is
+empty. `dryvist.homelab.inventory_resolve` validates and appends every object's
+routes to `tofu_data.ingress`; duplicate route names or frontend hostnames
+fail. Existing Traefik, DNS and Gatus consumers use that same table. These
+supplements do not add managed guests or change inventory groups. Unset or
+empty inputs leave existing resolution unchanged. The shared collection must
+support `inventory_resolve_ingress_sources` before enabling this input. Local
+validation can pass that resolver variable directly with absolute `path`
+sources instead of S3 URIs.
 
 ## Groups (from tofu inventory)
 
@@ -68,7 +72,8 @@ interface before enabling it.
 | `TOFU_INVENTORY_PATH` | Explicit inventory file pin (tests/overrides) | env (optional) |
 | `ANSIBLE_CONVERGE_TELEMETRY_ENABLED` | Off switch for converge-freshness telemetry (default on) | env (optional) |
 | `TOFU_INVENTORY_S3_URI` | Override the published-inventory S3 location | env (optional) |
-| `TOFU_APPS_INGRESS_S3_URI` | Supplement the shared ingress table with a validated Apps artifact | env (optional) |
+| `TOFU_APPS_INGRESS_S3_URIS` | JSON array of Apps inventory object URIs to merge into the shared ingress table | env (optional) |
+| `TOFU_APPS_INGRESS_S3_URI` | Legacy single Apps inventory object URI, used when the plural input is empty | env (optional) |
 | `BAO_ADDR` | Secret store API used by the inventory resolver | env |
 | `BAO_TOKEN` | Secret-zero token allowed to read the object-storage path | env |
 | `PROXMOX_VE_NODE` | Proxmox node name | SOPS |
