@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.154.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.154.0...v5.154.1) (2026-12-19)
+
+
+### Bug Fixes
+
+* **youtrack:** ensure agent accounts after the projects exist ([#4673](https://github.com/dryvist/ansible-proxmox-apps/issues/4673)) ([8283e28](https://github.com/dryvist/ansible-proxmox-apps/commit/8283e280da3a32b5700927df62d38aee38c11637))
+
 ## [5.154.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.153.0...v5.154.0) (2026-12-19)
 
 
