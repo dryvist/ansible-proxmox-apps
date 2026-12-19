@@ -6,10 +6,18 @@
 # bands, decimals, sparkline, dashboard}. Each row is one instant
 # query against a Prometheus-compatible endpoint; a sparkline row adds one 24 h
 # range read at a 2 h step, 13 points from end to end. Every line renders
-# through the status_line macro in templates/status-lines.j2; a row with a
-# dashboard uid ends with an mrkdwn link to that dashboard under
-# https://grafana.{{ status_post_ingress_domain }}.
+# through the status_line macro in templates/status-lines.j2 and carries no
+# link of its own. The message template holds every post to the house rules:
+# the title prints once in the first line with the post time in US Eastern
+# (HH:MM), the post is at most 8 lines and never over 800 characters (under
+# 400 where the rows allow), a post whose rows exceed the cap shows the worst
+# rows first behind one "+N more" line, and each distinct dashboard link under
+# https://grafana.{{ status_post_ingress_domain }} appears once, at the end.
 # The marks come from the metric-scale block loaded by the shared task.
+#
+# The header clock is read on the controller with python3 zoneinfo; a
+# controller without US Eastern tz data fails the run rather than post a
+# wrong time.
 #
 # All on localhost, no privilege escalation. The metrics reads are masked,
 # because a metrics endpoint can carry a token in its URL; a failed or empty
@@ -68,11 +76,25 @@
         fail_msg: The spec needs status_post_title and status_post_rows, each row with a query.
         quiet: true
 
-    - name: Record the run time and the 24 h range
+    - name: Record the 24 h range
       ansible.builtin.set_fact:
-        status_post_generated_utc: "{{ now(utc=True).strftime('%Y-%m-%d %H:%M UTC') }}"
         status_post_range_end: "{{ now(utc=True).timestamp() | int }}"
         status_post_range_start: "{{ (now(utc=True).timestamp() - 86400) | int }}"
+      changed_when: false
+
+    # The header prints the post time in US Eastern. Read it from the tz
+    # database on the controller; a missing zone fails the run instead of
+    # posting a wrong time.
+    - name: Read the header clock in US Eastern time
+      ansible.builtin.command:
+        argv:
+          - python3
+          - -c
+          - >-
+            from datetime import datetime, timezone;
+            from zoneinfo import ZoneInfo;
+            print(datetime.now(timezone.utc).astimezone(ZoneInfo("America/New_York")).strftime("%H:%M"))
+      register: status_post_eastern_clock
       changed_when: false
 
     - name: Read each row's instant query
@@ -109,6 +131,8 @@
     - name: Build the status message from the rendered template
       ansible.builtin.set_fact:
         status_post_message: "{{ lookup('ansible.builtin.template', 'templates/status-post-message.j2') }}"
+      vars:
+        status_post_generated_et: "{{ status_post_eastern_clock.stdout | trim }}"
       changed_when: false
 
     - name: Post the status to the chat channel
