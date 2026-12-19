@@ -4,15 +4,16 @@
 # prometheus.yml.j2 template against the REAL role defaults and the REAL
 # group_vars files (vars_files), so the expression under test is the one that
 # ships.
-#   1. A fixture with docker_vms renders one cadvisor job whose targets are the
-#      loaded docker_vms group members' addresses at the fixture's cadvisor
-#      port; a Docker VM named in the published inventory but absent from the
-#      loaded group renders no target.
-#   2. A fixture with no docker_vms renders the job with an empty target list.
-#   3. The guest_node_exporter keep regex matches the node_disk_* families and
+#   1. A docker-tagged apps LXC uses the shared loader groups and appears in both targets.
+#      LXC is in both node_exporter and cAdvisor targets exactly once.
+#      Docker VM named in published inventory but absent from both Docker
+#      groups is skipped.
+#   2. Without Docker VMs, the Docker-tagged LXC remains a cAdvisor target.
+#   3. cAdvisor's keep regex retains the restart and health metrics used by rules.
+#   4. The guest_node_exporter keep regex matches the node_disk_* families and
 #      still rejects an unlisted node_disk_* family.
-#   4. The Splunk keep-job list in cribl_stream_group.yml names cadvisor.
-#   5. The rendered config declares every scrape job name once and loads the
+#   5. The Splunk keep-job list in cribl_stream_group.yml names cadvisor.
+#   6. The rendered config declares every scrape job name once and loads the
 #      mounted Prometheus rule files.
 #
 # tofu_data is set as a FACT for the same reason as prometheus_llm_gpu_engine_scrape.yml
@@ -50,6 +51,10 @@
         agentgateway:
           ip: agw.test.example
           tags: [agentgateway]
+        apps-docker-lxc:
+          ip: apps-docker-lxc.test.example
+          node: node-alpha
+          tags: [docker]
         cribl-stream-01:
           ip: stream.test.example
           tags: [cribl-stream]
@@ -78,19 +83,39 @@
     - name: Publish the fixture inventory as a fact
       ansible.builtin.set_fact:
         tofu_data: "{{ _fixture_tofu_data }}"
+        # The resolver's scrape view of a guest from a separate apps inventory.
+        inventory_resolve_apps_guests:
+          biz-docker:
+            ip: biz-docker.test.example
+            node: node-alpha
+            tags: [apps, docker]
         wan_hop_discovery_isp_hops: []
 
-    - name: Load the fixture Docker VMs into the inventory group
+    - name: Load the shared LXC group expression
+      ansible.builtin.include_vars:
+        file: ../../../inventory/load_tofu/lxc_groups.yml
+
+    - name: Load the fixture Docker VMs into the inventory groups
       # The loader adds every declared Docker VM to docker_vms; docker-drift
       # models one named in the published inventory that it did not load, so
       # the cadvisor target list must skip it.
       ansible.builtin.add_host:
         name: "{{ item }}"
-        groups: docker_vms
+        groups: [docker_vms, docker_group, managed_linux_guests]
       loop:
         - docker-alpha
         - docker-beta
         - docker-noaddr
+
+    - name: Load the apps Docker LXC with the production tag-derived groups
+      # This is the same group expression consumed by add_lxc_hosts.yml.
+      ansible.builtin.add_host:
+        name: "{{ item.key }}"
+        groups: "{{ add_lxc_hosts_groups }}"
+      loop: >-
+        {{ _fixture_tofu_data.containers | dict2items
+           | selectattr('value.tags', 'defined')
+           | selectattr('value.tags', 'contains', 'docker') | list }}
 
     - name: Render prometheus.yml with docker_vms present
       ansible.builtin.set_fact:
@@ -122,17 +147,70 @@
       ansible.builtin.set_fact:
         _jobs: "{{ _seeded.scrape_configs | selectattr('job_name', 'equalto', 'cadvisor') | list }}"
 
-    - name: Seeded render carries one cadvisor job targeting each addressed docker_vms member
+    - name: Seeded render targets Docker VMs and the apps Docker LXC once
       ansible.builtin.assert:
         quiet: true
         that:
           - _jobs | length == 1
-          - _jobs[0].static_configs[0].targets == ['docker-alpha.test.example:18080', 'docker-beta.test.example:18080']
+          - >-
+            _jobs[0].static_configs[0].targets
+            == ['apps-docker-lxc.test.example:18080', 'biz-docker.test.example:18080',
+            'docker-alpha.test.example:18080', 'docker-beta.test.example:18080']
+          - >-
+            _jobs[0].static_configs[0].targets | length
+            == (_jobs[0].static_configs[0].targets | unique | list | length)
+          - "'apps-docker-lxc' in groups['docker_group']"
+          - "'apps-docker-lxc' in groups['managed_linux_guests']"
         fail_msg: >-
           Seeded render has {{ _jobs | length }} cadvisor job(s): {{ _jobs }}.
-          Expected one job targeting the addressed docker_vms members at the
-          fixture's cadvisor port (fixture values, so a typed target cannot pass).
-        success_msg: One cadvisor job, docker_vms-derived targets.
+          Expected one job targeting the inventory-tagged Docker LXC and
+          addressed Docker VM group members at the fixture's cAdvisor port.
+        success_msg: The Docker LXC and VMs are targeted once from inventory groups.
+
+    - name: Read the production cAdvisor deployment play
+      ansible.builtin.set_fact:
+        _cadvisor_play: >-
+          {{ (lookup('ansible.builtin.file', playbook_dir ~
+             '/../../../playbooks/site/01-baseline-infra.yml') | from_yaml)
+             | selectattr('name', 'equalto', 'Deploy cAdvisor on Docker guests')
+             | first }}
+
+    - name: Deploy cAdvisor on Docker LXCs and VMs
+      ansible.builtin.assert:
+        quiet: true
+        that:
+          - _cadvisor_play.hosts == 'docker_vms:docker_group'
+        fail_msg: >-
+          The cAdvisor play must target the Docker VM group and the
+          loader's tag-derived Docker group. Found {{ _cadvisor_play.hosts }}.
+        success_msg: cAdvisor deploys on Docker VMs and Docker-tagged LXCs.
+
+    - name: Isolate the guest node_exporter job and the apps LXC target
+      ansible.builtin.set_fact:
+        _guest_jobs: "{{ _seeded.scrape_configs | selectattr('job_name', 'equalto', 'guest_node_exporter') | list }}"
+        _apps_guest_configs: >-
+          {{ (_seeded.scrape_configs
+              | selectattr('job_name', 'equalto', 'guest_node_exporter') | first).static_configs
+             | default([])
+             | selectattr('labels.guest', 'equalto', 'apps-docker-lxc') | list }}
+
+    - name: The apps Docker LXC receives one node_exporter target
+      ansible.builtin.assert:
+        quiet: true
+        that:
+          - _guest_jobs | length == 1
+          - >-
+            _guest_jobs[0].static_configs | map(attribute='labels.guest') | list
+            == ['apps-docker-lxc', 'biz-docker']
+          - >-
+            _guest_jobs[0].static_configs | map(attribute='labels.guest') | list | length
+            == (_guest_jobs[0].static_configs | map(attribute='labels.guest') | unique | list | length)
+          - _apps_guest_configs | length == 1
+          - _apps_guest_configs[0].targets == ['apps-docker-lxc.test.example:9100']
+        fail_msg: >-
+          A Docker LXC loaded from the apps inventory must render exactly one
+          guest_node_exporter target: {{ _guest_jobs }}.
+        success_msg: The apps Docker LXC has one node_exporter target.
 
     - name: Seeded cadvisor job renders the keep regex built from cadvisor_keep_metrics
       ansible.builtin.assert:
@@ -157,6 +235,7 @@
             ['container_fs_reads_bytes_total', 'container_fs_writes_bytes_total',
              'container_fs_reads_total', 'container_fs_writes_total',
              'container_blkio_device_usage_total', 'container_cpu_usage_seconds_total',
+             'container_start_time_seconds', 'container_health_state',
              'container_memory_working_set_bytes', 'container_last_seen']
             | map('regex_search', _cadvisor_re)
             | select('none') | list | length == 0
@@ -165,11 +244,11 @@
         fail_msg: The rendered cadvisor keep regex must match exactly the listed container_* families.
         success_msg: Listed families kept, others dropped.
 
-    - name: Republish the fixture without docker_vms
+    - name: Republish the fixture without Docker VMs
       ansible.builtin.set_fact:
         tofu_data: "{{ _fixture_tofu_data | combine({'docker_vms': {}}) }}"
 
-    - name: Render prometheus.yml with no docker_vms
+    - name: Render prometheus.yml with only the Docker LXC group member
       ansible.builtin.set_fact:
         _empty: "{{ lookup('template', _pst_tpl) | from_yaml }}"
 
@@ -177,15 +256,19 @@
       ansible.builtin.set_fact:
         _empty_jobs: "{{ _empty.scrape_configs | selectattr('job_name', 'equalto', 'cadvisor') | list }}"
 
-    - name: No docker_vms renders the cadvisor job with no targets
+    - name: The Docker LXC remains a cAdvisor target without Docker VMs
       ansible.builtin.assert:
         quiet: true
         that:
           - _empty_jobs | length == 1
-          - _empty_jobs[0].static_configs[0].targets == []
+          - >-
+            _empty_jobs[0].static_configs[0].targets
+            == ['apps-docker-lxc.test.example:18080', 'biz-docker.test.example:18080']
           - _empty_jobs[0].metric_relabel_configs[0].regex == (cadvisor_keep_metrics | join('|'))
-        fail_msg: With no docker_vms the cadvisor job must carry an empty target list.
-        success_msg: No docker_vms, empty target list.
+        fail_msg: >-
+          The Docker-tagged LXC must remain in the cAdvisor target list after
+          the Docker VM inventory map is emptied.
+        success_msg: The Docker LXC target is inventory-group driven.
 
     - name: Build the guest keep regex
       ansible.builtin.set_fact:
@@ -248,3 +331,8 @@
           - "'cadvisor' in _cribl_gv.cribl_stream_prometheus_splunk_keep_jobs"
         fail_msg: cribl_stream_prometheus_splunk_keep_jobs must include cadvisor.
         success_msg: cadvisor passes the Splunk leg.
+
+    # Facts outlive this play; later render checks expect no apps guests.
+    - name: Clear the fixture apps guest view
+      ansible.builtin.set_fact:
+        inventory_resolve_apps_guests: {}

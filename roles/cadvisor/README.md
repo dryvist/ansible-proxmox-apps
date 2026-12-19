@@ -21,15 +21,16 @@ dependency from `playbooks/site.yml`; nothing to install separately.
 
 ## Where It Runs
 
-Wired into `playbooks/site.yml` against `docker_vms` only — it has nothing to
-report on a guest with no Docker containers to inspect. The `docker_engine`
-meta dependency (`meta/main.yml`) installs Docker itself first.
+Wired into `playbooks/site.yml` against Docker VMs and the inventory's
+`docker_group` tag — it has nothing to report on a guest with no Docker
+containers to inspect. The `docker_engine` meta dependency (`meta/main.yml`)
+installs Docker itself first.
 
 ## Usage
 
 ```bash
 doppler run -- ansible-playbook -i inventory/hosts.yml playbooks/site.yml \
-  --limit docker_vms,localhost --tags cadvisor
+  --limit docker_vms,docker_group,localhost --tags cadvisor
 ```
 
 ### Variables
