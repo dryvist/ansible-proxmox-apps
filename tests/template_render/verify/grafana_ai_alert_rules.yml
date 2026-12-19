@@ -154,8 +154,17 @@
             == ['victoriametrics', 'prometheus', '__expr__']
           - _stopped_rule.data[2].model.expression == '$A > 0 && $U > 0'
           - "'outcome=\"stopped\"' in _stopped_rule.data[0].model.expr"
+          - "'sum_over_time(agent_launch_events{' in _stopped_rule.data[0].model.expr"
+          - "'increase(agent_launch_events' not in _stopped_rule.data[0].model.expr"
           - _limited_rule.labels.severity == 'warning'
           - "'rate_limited|quota_exhausted' in _limited_rule.data[0].model.expr"
+          - "'sum_over_time(agent_launch_events{' in _limited_rule.data[0].model.expr"
+          - "'increase(agent_launch_events' not in _limited_rule.data[0].model.expr"
+          - "'sum_over_time(agent_launch_events{' in _failure_rule.data[0].model.expr"
+          - "'increase(agent_launch_events' not in _failure_rule.data[0].model.expr"
+          - "'sum_over_time(agent_launch_events{' in _none_ok_rule.data[0].model.expr"
+          - "'increase(agent_launch_events' not in _none_ok_rule.data[0].model.expr"
+          - _none_ok_rule.data[0].model.expr.count('sum_over_time(agent_launch_events{') == 2
           - _ai_rules | selectattr('uid', 'match', '^agent-|^qwencloud-')
             | map(attribute='noDataState') | unique | list == ['OK']
         fail_msg: >-
@@ -164,6 +173,8 @@
       vars:
         _stopped_rule: "{{ _ai_rules | selectattr('uid', 'equalto', 'agent-delegation-stopped') | first }}"
         _limited_rule: "{{ _ai_rules | selectattr('uid', 'equalto', 'agent-launch-rate-limited') | first }}"
+        _failure_rule: "{{ _ai_rules | selectattr('uid', 'equalto', 'agent-launch-failures') | first }}"
+        _none_ok_rule: "{{ _ai_rules | selectattr('uid', 'equalto', 'agent-launch-none-ok') | first }}"
 
     - name: Assert the fallback-rate rule reads both LiteLLM fallback counters per model group
       ansible.builtin.assert:
