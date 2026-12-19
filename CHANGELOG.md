@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.155.4](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.155.3...v5.155.4) (2026-12-19)
+
+
+### Bug Fixes
+
+* **youtrack:** assign agent accounts Contributor while Agent Writer lacks YouTrack permissions ([#4696](https://github.com/dryvist/ansible-proxmox-apps/issues/4696)) ([7c39fb1](https://github.com/dryvist/ansible-proxmox-apps/commit/7c39fb1053ed6a9667cce93f70eb03d0ee058f45))
+
 ## [5.155.3](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.155.2...v5.155.3) (2026-12-19)
 
 

@@ -36,7 +36,7 @@ def test_youtrack_agent_token_publisher_is_gated_and_uses_the_collection_contrac
     } == {
         "login": "svc-ai",
         "full_name": "AI agents",
-        "roles": [{"role": "Agent Writer"}],
+        "roles": [{"role": "Contributor"}],
         "ensure_user": True,
         "exclusive": True,
         "token_name": "agent-tier-youtrack-write",
@@ -162,8 +162,8 @@ def test_youtrack_eval_account_has_only_eval_and_test_project_roles():
     assert eval_account["ensure_user"] is True
     assert eval_account["token_name"] == "youtrack-eval"
     assert eval_account["roles"] == [
-        {"role": "Agent Writer", "project": "EVAL"},
-        {"role": "Agent Writer", "project": "TEST"},
+        {"role": "Contributor", "project": "EVAL"},
+        {"role": "Contributor", "project": "TEST"},
     ]
     assert eval_account["token_remint"] == "{{ youtrack_agent_eval_token_remint }}"
     assert eval_account["openbao_mount"] == "int"
