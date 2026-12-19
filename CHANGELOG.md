@@ -1,5 +1,13 @@
 # Changelog
 
+## [5.152.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.152.0...v5.152.1) (2026-12-19)
+
+
+### Bug Fixes
+
+* **grafana_stack:** name a grafana crash loop in the verify failure message ([#4661](https://github.com/dryvist/ansible-proxmox-apps/issues/4661)) ([1cc7db3](https://github.com/dryvist/ansible-proxmox-apps/commit/1cc7db3c64a9ee4b06494befa75ea475dd8fb969))
+* **grafana_stack:** pin dashboards v1.59.1 and test that its templates load in grafana ([#4658](https://github.com/dryvist/ansible-proxmox-apps/issues/4658)) ([0a974ce](https://github.com/dryvist/ansible-proxmox-apps/commit/0a974cebd316d8d0360352e96792e84bc66774e3))
+
 ## [5.152.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.151.2...v5.152.0) (2026-12-19)
 
 
