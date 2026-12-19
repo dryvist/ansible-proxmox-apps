@@ -10,7 +10,7 @@ prometheus_guest_scrape_meta: >-
                    | combine(tofu_data['vms'] | default({}))
                    | combine(tofu_data['splunk_vm'] | default({}))
                    | combine(tofu_data['docker_vms'] | default({}))
-                   | combine(hostvars.get('localhost', {}).get('inventory_resolve_apps_guests', {})) -%}
+                   | combine((hostvars | default({})).get('localhost', {}).get('inventory_resolve_apps_guests', {})) -%}
   {%- for name, g in guests | dictsort -%}
   {%- set _ip = g.ip | default('') -%}
   {%- set _has_ip = _ip | length > 0 -%}
@@ -39,7 +39,7 @@ prometheus_guest_scrape_meta: >-
 # uses as the host for index=host_metrics.
 guest_node_exporter_static_configs: >-
   {%- set linux_guests = (groups['managed_linux_guests'] | default([])) + (groups['nixos_guests'] | default([]))
-                         + (hostvars.get('localhost', {}).get('inventory_resolve_apps_guests', {}).keys() | list) -%}
+                         + ((hostvars | default({})).get('localhost', {}).get('inventory_resolve_apps_guests', {}).keys() | list) -%}
   {%- set out = [] -%}
   {%- for name, meta in prometheus_guest_scrape_meta | dictsort -%}
   {%- if name in linux_guests and meta.has_ip and not meta.winrm -%}
