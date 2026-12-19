@@ -89,7 +89,7 @@ def test_prefetch_builds_the_database_consumer_domain_from_arrangements():
     domain = variables["_database_consumer_domain"]
 
     assert domain["name"] == "database-consumers"
-    assert domain["credential_domain"] == "ansible-converge"
+    assert domain["credential_domain"] == "semaphore"
     assert domain["paths"] == [
         {
             "service": "postgres",
