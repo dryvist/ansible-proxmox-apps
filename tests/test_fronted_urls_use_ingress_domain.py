@@ -45,7 +45,7 @@ from pathlib import Path
 from secrets_collection_support import SECRETS_ROLES
 
 ROOT = Path(__file__).resolve().parents[1]
-ALL_YML = ROOT / "inventory" / "group_vars" / "all.yml"
+ALL_YML = ROOT / "inventory" / "group_vars" / "all" / "main.yml"
 
 # Shared endpoint variables in group_vars/all.yml that name a fronted service.
 FRONTED_VARS = (
