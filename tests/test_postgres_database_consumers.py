@@ -71,18 +71,16 @@ def test_prefetch_builds_the_database_consumer_domain_from_arrangements():
             "postgres_ai_group": ["postgres-ai-1"],
         },
         "ansible_play_hosts_all": ["postgres-apps-1", "postgres-apps-2"],
+        "postgres_database_consumers": [consumer],
         "hostvars": {
             "postgres-apps-1": {
                 "postgres_database_consumer_cluster": "postgres-apps",
-                "postgres_database_consumers": [consumer],
             },
             "postgres-apps-2": {
                 "postgres_database_consumer_cluster": "postgres-apps",
-                "postgres_database_consumers": [consumer],
             },
             "postgres-ai-1": {
                 "postgres_database_consumer_cluster": "postgres-ai",
-                "postgres_database_consumers": [],
             },
         },
     }
