@@ -111,7 +111,7 @@ Missing or invalid timing is excluded from the histogram while calls still
 count. These are span counts, so nested agent and router spans can represent
 the same inference request.
 
-The generic S2S input also sends `event=agent_launch` records through
+The generic S2S and Claude Code inputs also send `event=agent_launch` records through
 `agent_launch_to_metrics`, emitting 10-second `agent_launch_events` deltas
 labelled `source`, `executor`, `outcome`, and `tier` to the same remote-write
 destination. The independent log connection keeps the original `index=llm`

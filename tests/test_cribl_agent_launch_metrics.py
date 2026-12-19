@@ -1,4 +1,5 @@
-"""Tests for the agent_launch_to_metrics pipeline and its S2S input connection."""
+"""Render launch-event connections and verify the native window-delta pipeline."""
+
 import pytest
 import yaml
 
@@ -15,6 +16,26 @@ def test_s2s_launch_metrics_preserves_the_log_connection(namespace):
         "output": "victoriametrics_rw", "pipeline": "agent_launch_to_metrics",
     }) == 1
     assert {"output": "splunk_hec", "pipeline": "force_splunk_meta"} in source["connections"]
+
+
+@pytest.mark.parametrize("namespace", ["", "fixture-namespace"])
+def test_only_claude_ai_input_adds_launch_metrics_and_preserves_logs(namespace):
+    routing = {
+        "claude_code": {"port": 10311, "index": "claude", "sourcetype": "claude:code"},
+        "codex_cli": {"port": 10312, "index": "codex", "sourcetype": "codex:cli"},
+        "agy_cli": {"port": 10313, "index": "gemini", "sourcetype": "antigravity:cli"},
+    }
+    inputs = _render_inputs(namespace, cribl_stream_ai_log_routing=routing)["inputs"]
+    for name, entry in routing.items():
+        source = inputs[f"tcpjson:in_ai_{name}"]
+        expected = [{
+            "output": f"splunk_hec_{entry['index']}" if namespace else "splunk_hec",
+            "pipeline": "ai_stamp",
+        }]
+        if name == "claude_code":
+            expected.append({"output": "victoriametrics_rw", "pipeline": "agent_launch_to_metrics"})
+        assert source["sendToRoutes"] is False
+        assert source["connections"] == expected
 
 
 def test_registered_launch_pipeline_emits_only_launch_window_deltas():
