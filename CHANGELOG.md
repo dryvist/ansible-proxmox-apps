@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.155.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.155.0...v5.155.1) (2026-12-19)
+
+
+### Bug Fixes
+
+* **grafana_stack:** count Claude Code launch events and sum them per window ([#4679](https://github.com/dryvist/ansible-proxmox-apps/issues/4679)) ([fc1b48e](https://github.com/dryvist/ansible-proxmox-apps/commit/fc1b48eab33e00306846f5f03a183738b42c8ee5))
+
 ## [5.155.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.154.3...v5.155.0) (2026-12-19)
 
 
