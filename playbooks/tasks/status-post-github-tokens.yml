@@ -1,0 +1,111 @@
+---
+# The GitHub census token machinery for the status-post engine: select the
+# token source, mint one read token per census owner from the OpenBao vault,
+# read each minted token and require one for every owner, then choose the
+# token used per owner. The facts it publishes (pr_status_github_token_source,
+# pr_status_github_mint, pr_status_github_minted, pr_status_github_tokens) are
+# consumed by the pull-request search tasks that follow. Tasks imported here
+# run only when the selected report's source is 'github'.
+- name: Determine available GitHub token sources
+  ansible.builtin.set_fact:
+    pr_status_github_bao_enabled: >-
+      {{ pr_status_bao_addr | length > 0 and pr_status_bao_token | length > 0 }}
+    pr_status_github_env_enabled: "{{ pr_status_env_token | length > 0 }}"
+  changed_when: false
+  no_log: true
+  when: status_post_report.source | default('prometheus') == 'github'
+
+- name: Select the GitHub token source
+  ansible.builtin.set_fact:
+    pr_status_github_token_source: >-
+      {{ 'openbao' if pr_status_github_bao_enabled
+         else 'env' if pr_status_github_env_enabled else 'missing' }}
+  changed_when: false
+  no_log: true
+  when: status_post_report.source | default('prometheus') == 'github'
+
+- name: Require an available GitHub token source
+  ansible.builtin.assert:
+    that:
+      - pr_status_github_token_source != 'missing'
+    fail_msg: >-
+      Provide BAO_ADDR plus BAO_TOKEN/VAULT_TOKEN through the run wrapper,
+      or PR_CENSUS_GITHUB_TOKEN for a workstation run.
+    quiet: true
+  when: status_post_report.source | default('prometheus') == 'github'
+
+- name: Mint a GitHub read token for each census owner
+  community.hashi_vault.vault_write:
+    url: "{{ pr_status_bao_addr }}"
+    auth_method: token
+    token: "{{ pr_status_bao_token }}"
+    path: "{{ pr_status_github_mint_mount }}/token"
+    data:
+      org_name: "{{ pr_status_census_org }}"
+      permissions:
+        contents: read
+        metadata: read
+        pull_requests: read
+  register: pr_status_github_mint_results
+  loop: "{{ pr_status_owners | default([]) }}"
+  loop_control:
+    loop_var: pr_status_census_org
+    label: "{{ pr_status_census_org }}"
+  changed_when: false
+  failed_when: false
+  no_log: true
+  when:
+    - status_post_report.source | default('prometheus') == 'github'
+    - pr_status_github_token_source == 'openbao'
+
+- name: Initialize the minted owner token map
+  ansible.builtin.set_fact:
+    pr_status_github_minted_tokens: {}
+  changed_when: false
+  no_log: true
+  when:
+    - status_post_report.source | default('prometheus') == 'github'
+    - pr_status_github_token_source == 'openbao'
+
+- name: Read each minted owner token
+  ansible.builtin.set_fact:
+    pr_status_github_minted_tokens: >-
+      {{ pr_status_github_minted_tokens | combine({
+           item.pr_status_census_org:
+           ((item.data.data | default(item.data, true)).token | default('', true)) }) }}
+  loop: "{{ pr_status_github_mint_results.results | default([]) }}"
+  loop_control:
+    label: "{{ item.pr_status_census_org }}"
+  changed_when: false
+  no_log: true
+  when:
+    - status_post_report.source | default('prometheus') == 'github'
+    - pr_status_github_token_source == 'openbao'
+
+- name: Require every census owner's minted token
+  ansible.builtin.assert:
+    that:
+      - >-
+        pr_status_github_minted_tokens | dict2items
+        | selectattr('value', 'equalto', '') | list | length == 0
+    fail_msg: >-
+      The GitHub token mint returned no token for one or more census
+      owners. Grant create/update on {{ pr_status_github_mint_mount }}/token
+      for the calling identity.
+    quiet: true
+  no_log: true
+  when:
+    - status_post_report.source | default('prometheus') == 'github'
+    - pr_status_github_token_source == 'openbao'
+
+- name: Select the token used for each census owner
+  ansible.builtin.set_fact:
+    pr_status_github_tokens: >-
+      {{ pr_status_github_tokens | default({}) | combine({
+           item: pr_status_github_minted_tokens[item]
+           if pr_status_github_token_source == 'openbao'
+           else pr_status_env_token }) }}
+  loop: "{{ pr_status_owners | default([]) }}"
+  changed_when: false
+  no_log: true
+  when: status_post_report.source | default('prometheus') == 'github'

@@ -8,6 +8,7 @@ from metric_scale_support import _render, expected_mark, metric_scale, no_value_
 
 ROOT = Path(__file__).resolve().parents[1]
 PLAYBOOK = ROOT / "playbooks/status-post.yml"
+GITHUB_TOKENS_TASKS = ROOT / "playbooks/tasks/status-post-github-tokens.yml"
 WRAPPER = ROOT / "playbooks/pr-status-post.yml"
 TEMPLATE = ROOT / "playbooks/templates/status-post-message.j2"
 REPORTS = ROOT / "playbooks/vars/status-posts.yml"
@@ -22,8 +23,24 @@ TOKEN_MARKERS = (
 
 
 def _tasks():
+    """The playbook's tasks with its import_tasks expansion in place.
+
+    The GitHub census token tasks live in their own file, imported with
+    import_tasks (which inlines them at their import point, unlike the
+    include_tasks load of tasks/load-metric-scale.yml).
+    """
     play = yaml.safe_load(PLAYBOOK.read_text(encoding="utf-8"))[0]
-    return play["tasks"]
+    tasks = []
+    for task in play["tasks"]:
+        if "ansible.builtin.import_tasks" in task:
+            assert task["ansible.builtin.import_tasks"] == "tasks/status-post-github-tokens.yml"
+            imported = yaml.safe_load(GITHUB_TOKENS_TASKS.read_text(encoding="utf-8"))
+            assert isinstance(imported, list) and all(
+                isinstance(entry, dict) for entry in imported)
+            tasks.extend(imported)
+        else:
+            tasks.append(task)
+    return tasks
 
 
 def _report():
