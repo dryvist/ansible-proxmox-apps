@@ -39,6 +39,11 @@ def metric_scale():
     return download_metric_scale()
 
 
+def marks(scale):
+    """The coloured marks a Slack status line uses, as the templates pick them."""
+    return scale.get("slack_scale", scale["scale"])
+
+
 def no_value_mark(scale, label):
     return next(entry["mark"] for entry in scale["no_value"] if entry["label"] == label)
 
@@ -60,7 +65,7 @@ def expected_mark(scale, row, value):
     for band, threshold in enumerate(scale["example_share_of_target_bands"]):
         if scaled >= threshold * base:
             index = band
-    return scale["scale"][index]
+    return marks(scale)[index]
 
 
 def _render(template_path, context, *, trim_blocks=True, extensions=()):
