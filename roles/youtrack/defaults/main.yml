@@ -37,26 +37,50 @@ youtrack_admin_api_openbao_path: youtrack/admin-api/rw
 youtrack_admin_api_openbao_field: YOUTRACK_ADMIN_API_RW_API_TOKEN
 # Deletes and re-creates only the admin's named token when explicitly enabled.
 youtrack_admin_api_token_remint: false
-# Opt-in publication of the dedicated YouTrack clerk token.
-youtrack_clerk_token_publish_openbao: false
-# YouTrack Hub login for the clerk service user.
-youtrack_clerk_login: svc-ai-youtrack-clerk
-# Display name for the clerk service user.
-youtrack_clerk_full_name: YouTrack clerk
-# Name of the clerk's permanent YouTrack token.
-youtrack_clerk_token_name: youtrack-clerk
-# OpenBao KV mount for the clerk's token.
-youtrack_clerk_openbao_mount: int
-# OpenBao KV path for the clerk's token.
-youtrack_clerk_openbao_path: youtrack/youtrack-clerk/rw
-# OpenBao field for the clerk's token.
-youtrack_clerk_openbao_field: YOUTRACK_YOUTRACK_CLERK_RW_API_TOKEN
-# Deletes and re-creates only the clerk's named token when explicitly enabled.
-youtrack_clerk_token_remint: false
 # YouTrack Hub roles to assign to the agent service user.
 youtrack_agent_hub_roles: []
-# YouTrack Hub roles to assign to the clerk service user.
-youtrack_clerk_hub_roles: []
+
+youtrack_agent_clerk_roles: []
+youtrack_agent_clerk_token_remint: false
+youtrack_agent_eval_token_remint: false
+
+youtrack_agent_accounts:
+  # The router's shared YouTrack write tier account: Agent Writer only, no other role.
+  - login: "{{ youtrack_agent_write_login }}"
+    full_name: AI agents
+    roles: [{role: Agent Writer}]
+    ensure_user: true
+    exclusive: true
+    token_name: "{{ youtrack_agent_write_token_name }}"
+    token_remint: "{{ youtrack_agent_write_token_remint }}"
+    openbao_mount: "{{ youtrack_agent_write_openbao_mount }}"
+    openbao_path: "{{ youtrack_agent_write_openbao_path }}"
+    openbao_field: "{{ youtrack_agent_write_openbao_field }}"
+  - login: "{{ youtrack_agent_write_login }}-youtrack-clerk"
+    full_name: YouTrack clerk
+    roles: "{{ youtrack_agent_clerk_roles }}"
+    ensure_user: true
+    exclusive: true
+    token_name: youtrack-clerk
+    token_remint: "{{ youtrack_agent_clerk_token_remint }}"
+    openbao_mount: int
+    openbao_path: youtrack/youtrack-clerk/rw
+    openbao_field: YOUTRACK_YOUTRACK_CLERK_RW_API_TOKEN
+  - login: "{{ youtrack_agent_write_login }}-youtrack-eval"
+    full_name: YouTrack eval
+    roles:
+      - role: Agent Writer
+        project: EVAL
+      - role: Agent Writer
+        project: TEST
+    ensure_user: true
+    exclusive: true
+    token_name: youtrack-eval
+    token_remint: "{{ youtrack_agent_eval_token_remint }}"
+    openbao_mount: int
+    openbao_path: youtrack/youtrack-eval/rw
+    openbao_field: YOUTRACK_YOUTRACK_EVAL_RW_API_TOKEN
+
 youtrack_openbao_addr: "{{ lookup('env', 'BAO_ADDR') | default('', true) }}"
 youtrack_openbao_token: "{{ lookup('env', 'BAO_TOKEN') | default('', true) }}"
 

@@ -1,5 +1,92 @@
 # Changelog
 
+## [5.155.3](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.155.2...v5.155.3) (2026-12-19)
+
+
+### Bug Fixes
+
+* **youtrack:** leave attachment and article create permissions out of Agent Writer ([#4690](https://github.com/dryvist/ansible-proxmox-apps/issues/4690)) ([fb847c3](https://github.com/dryvist/ansible-proxmox-apps/commit/fb847c34a3ad51ed416f3ed0edf817e5ac67cc69))
+* **youtrack:** manage the shared agent write account as an exclusive Agent Writer ([#4693](https://github.com/dryvist/ansible-proxmox-apps/issues/4693)) ([d825d73](https://github.com/dryvist/ansible-proxmox-apps/commit/d825d73269170e3920c99de1a8a036e068afff99))
+
+## [5.155.2](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.155.1...v5.155.2) (2026-12-19)
+
+
+### Bug Fixes
+
+* **postgres:** fetch consumer passwords as the semaphore identity ([#4689](https://github.com/dryvist/ansible-proxmox-apps/issues/4689)) ([c1d89a1](https://github.com/dryvist/ansible-proxmox-apps/commit/c1d89a1c23b292cb4437611aecdeb6bc35abf0ef))
+
+## [5.155.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.155.0...v5.155.1) (2026-12-19)
+
+
+### Bug Fixes
+
+* **grafana_stack:** count Claude Code launch events and sum them per window ([#4679](https://github.com/dryvist/ansible-proxmox-apps/issues/4679)) ([fc1b48e](https://github.com/dryvist/ansible-proxmox-apps/commit/fc1b48eab33e00306846f5f03a183738b42c8ee5))
+
+## [5.155.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.154.3...v5.155.0) (2026-12-19)
+
+
+### Features
+
+* **youtrack:** give agent accounts a role without delete permissions ([#4683](https://github.com/dryvist/ansible-proxmox-apps/issues/4683)) ([f1cf3f8](https://github.com/dryvist/ansible-proxmox-apps/commit/f1cf3f80b8c478d210c998b63ce216e92a097ba7))
+
+## [5.154.3](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.154.2...v5.154.3) (2026-12-19)
+
+
+### Bug Fixes
+
+* **postgres:** scope consumer passwords from the host's own consumer list ([#4680](https://github.com/dryvist/ansible-proxmox-apps/issues/4680)) ([8fd4aa1](https://github.com/dryvist/ansible-proxmox-apps/commit/8fd4aa154de19d10e26a1a1d40e1f90d06e43fdf))
+
+## [5.154.2](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.154.1...v5.154.2) (2026-12-19)
+
+
+### Bug Fixes
+
+* resolve deadman token from shared checks ([#4676](https://github.com/dryvist/ansible-proxmox-apps/issues/4676)) ([d1cf02a](https://github.com/dryvist/ansible-proxmox-apps/commit/d1cf02ae30824596208aa70ab4d8be97009e8f07))
+
+## [5.154.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.154.0...v5.154.1) (2026-12-19)
+
+
+### Bug Fixes
+
+* **youtrack:** ensure agent accounts after the projects exist ([#4673](https://github.com/dryvist/ansible-proxmox-apps/issues/4673)) ([8283e28](https://github.com/dryvist/ansible-proxmox-apps/commit/8283e280da3a32b5700927df62d38aee38c11637))
+
+## [5.154.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.153.0...v5.154.0) (2026-12-19)
+
+
+### Features
+
+* **grafana_stack:** alert on delegation launch failures and stopped spawns ([#4667](https://github.com/dryvist/ansible-proxmox-apps/issues/4667)) ([e3b47a3](https://github.com/dryvist/ansible-proxmox-apps/commit/e3b47a3939d4df6ed636a7d37994675ad42e7dd2))
+* **youtrack:** one key per agent service account ([#4592](https://github.com/dryvist/ansible-proxmox-apps/issues/4592)) ([54f1178](https://github.com/dryvist/ansible-proxmox-apps/commit/54f11782886ebabc47f5ff5a1f5cbe1c76ee0480))
+
+## [5.153.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.152.2...v5.153.0) (2026-12-19)
+
+
+### Features
+
+* **agent_sandbox:** ship dispatcher launch events to the log platform ([#4668](https://github.com/dryvist/ansible-proxmox-apps/issues/4668)) ([b7ced65](https://github.com/dryvist/ansible-proxmox-apps/commit/b7ced65b5e7e9233533a120c430b11bce368b704))
+
+## [5.152.2](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.152.1...v5.152.2) (2026-12-19)
+
+
+### Bug Fixes
+
+* **grafana_stack:** report a crash loop only when the last start is recent ([#4664](https://github.com/dryvist/ansible-proxmox-apps/issues/4664)) ([84b7da8](https://github.com/dryvist/ansible-proxmox-apps/commit/84b7da828f51c936c54428e517d165e936dd2d2f))
+
+## [5.152.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.152.0...v5.152.1) (2026-12-19)
+
+
+### Bug Fixes
+
+* **grafana_stack:** name a grafana crash loop in the verify failure message ([#4661](https://github.com/dryvist/ansible-proxmox-apps/issues/4661)) ([1cc7db3](https://github.com/dryvist/ansible-proxmox-apps/commit/1cc7db3c64a9ee4b06494befa75ea475dd8fb969))
+* **grafana_stack:** pin dashboards v1.59.1 and test that its templates load in grafana ([#4658](https://github.com/dryvist/ansible-proxmox-apps/issues/4658)) ([0a974ce](https://github.com/dryvist/ansible-proxmox-apps/commit/0a974cebd316d8d0360352e96792e84bc66774e3))
+
+## [5.152.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.151.2...v5.152.0) (2026-12-19)
+
+
+### Features
+
+* **youtrack:** turn on time tracking for the agent projects ([#4657](https://github.com/dryvist/ansible-proxmox-apps/issues/4657)) ([2371158](https://github.com/dryvist/ansible-proxmox-apps/commit/237115821dadeada1ce47dac7d3f0e7541915e87))
+
 ## [5.151.2](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.151.1...v5.151.2) (2026-12-19)
 
 

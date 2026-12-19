@@ -49,3 +49,13 @@ service_deadman_checks: >-
 service_deadman_skip_checks: >-
   {{ ['github-runner-pool'] if (github_runner_replicas | default(0) | int) == 0 else [] }}
 service_deadman_disk_floor_pct: 90
+
+# Only hosts selected by the shared check catalog need this pusher credential.
+# Resolve it from the controller's prefetched monitoring domain so receiver
+# publication groups cannot leave a check-bearing host with an empty token.
+# Missing credentials fail template rendering instead of disabling heartbeats.
+service_deadman_gatus_token: >-
+  {{ (hostvars['localhost'].openbao_secrets_by_domain['monitoring'].GATUS_EXTERNAL_TOKEN
+      | default(undef(), true)
+      | mandatory('Gatus deadman token is missing from OpenBao monitoring secrets'))
+     if service_deadman_checks | length > 0 else '' }}

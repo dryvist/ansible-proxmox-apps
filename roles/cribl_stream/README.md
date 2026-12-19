@@ -111,6 +111,12 @@ Missing or invalid timing is excluded from the histogram while calls still
 count. These are span counts, so nested agent and router spans can represent
 the same inference request.
 
+The generic S2S and Claude Code inputs also send `event=agent_launch` records through
+`agent_launch_to_metrics`, emitting 10-second `agent_launch_events` deltas
+labelled `source`, `executor`, `outcome`, and `tier` to the same remote-write
+destination. The independent log connection keeps the original `index=llm`
+events in Splunk.
+
 After converge, capture the new pipeline's input and output during real LLM
 calls and query VictoriaMetrics for `{__name__=~"llm_span_.*"}`. Confirm native
 histogram serialization, including sum, count, and cumulative buckets through
