@@ -1,0 +1,32 @@
+---
+- name: Assert Grafana installs the mirrored plugin list synchronously
+  ansible.builtin.assert:
+    that:
+      - >-
+        _grafana_compose['services']['grafana']['environment']['GF_PLUGINS_PREINSTALL_SYNC']
+        == grafana_stack_plugin_preinstall
+      - >-
+        _grafana_compose['services']['grafana']['environment']['GF_PLUGINS_PREINSTALL_AUTO_UPDATE']
+        == 'false'
+      - "'GF_PLUGINS_PREINSTALL' not in _grafana_compose['services']['grafana']['environment']"
+      - grafana_stack_llm_router_env_file in _grafana_compose['services']['grafana']['env_file']
+      - >-
+        grafana_stack_data_dir ~ '/provisioning/plugins:/etc/grafana/provisioning/plugins:ro'
+        in _grafana_compose['services']['grafana']['volumes']
+
+- name: Assert Grafana enables SQLite WAL and locked-query retries
+  ansible.builtin.assert:
+    that:
+      - _grafana_compose['services']['grafana']['environment']['GF_DATABASE_WAL'] == 'true'
+      - _grafana_compose['services']['grafana']['environment']['GF_DATABASE_QUERY_RETRIES'] == '5'
+
+- name: Assert disabling LiteLLM prices retains the mirrored plugin list
+  ansible.builtin.assert:
+    that:
+      - >-
+        _grafana_datasources_disabled.datasources
+        | selectattr('uid', 'equalto', 'litellm-prices') | list | length == 0
+      - >-
+        _grafana_compose_disabled['services']['grafana']['environment']['GF_PLUGINS_PREINSTALL_SYNC']
+        == grafana_stack_plugin_preinstall
+      - "'GF_PLUGINS_PREINSTALL' not in _grafana_compose_disabled['services']['grafana']['environment']"

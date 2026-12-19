@@ -21,20 +21,31 @@
     # The role default is false; this play is the deployment that publishes the value.
     youtrack_agent_token_publish_openbao: true
     youtrack_admin_api_token_publish_openbao: true
-    youtrack_agent_hub_roles: []
-    youtrack_clerk_hub_roles:
+    youtrack_agent_hub_roles:
+      - name: Agent Writer
+        copy_from: Contributor
+        deny:
+          - JetBrains.YouTrack.DELETE_ISSUE
+          - JetBrains.YouTrack.DELETE_COMMENT
+          - JetBrains.YouTrack.DELETE_ATTACHMENT_ISSUE
+          # Uploaders and article commenters can delete their own files and comments, so agents get neither.
+          - JetBrains.YouTrack.CREATE_ATTACHMENT_ISSUE
+          - JetBrains.YouTrack.CREATE_ARTICLE_COMMENT
+          - JetBrains.YouTrack.CREATE_ARTICLE
+    youtrack_agent_clerk_roles:
       - role: Contributor
-    youtrack_clerk_token_publish_openbao: true
     youtrack_closure_log_enabled: true
     youtrack_projects_declared:
       - short_name: EVAL
         name: Agent Acceptance
         leader: admin
         description: Scratch issues for automated YouTrack agent acceptance runs. Never real work.
+        time_tracking: true
       - short_name: TEST
         name: Test
         leader: admin
         description: Permanent open sandbox for anyone to try things. Never real work.
+        time_tracking: true
     # The agent projects use the real projects' states plus Won't fix, the closure policy's target set.
     youtrack_state_bundles_declared:
       - name: Agent Tracker States

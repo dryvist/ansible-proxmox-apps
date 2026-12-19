@@ -146,14 +146,6 @@
 - name: Reconcile YouTrack Hub OAuth identity links
   ansible.builtin.include_tasks: identity_links.yml
 
-- name: Publish the YouTrack agent token to OpenBao
-  ansible.builtin.include_tasks:
-    file: publish_agent_token.yml
-    apply:
-      no_log: true
-  when: youtrack_agent_token_publish_openbao | bool
-  no_log: true
-
 - name: Ensure the YouTrack agent Hub role exists
   ansible.builtin.include_role:
     name: jpe_ansible.youtrack.hub_roles
@@ -176,19 +168,20 @@
         apply:
           no_log: true
       vars:
-        youtrack_agent_write_login: "{{ youtrack_admin_api_login }}"
-        youtrack_agent_write_token_name: "{{ youtrack_admin_api_token_name }}"
-        youtrack_agent_write_openbao_mount: "{{ youtrack_admin_api_openbao_mount }}"
-        youtrack_agent_write_openbao_path: "{{ youtrack_admin_api_openbao_path }}"
-        youtrack_agent_write_openbao_field: "{{ youtrack_admin_api_openbao_field }}"
-        youtrack_agent_write_token_remint: "{{ youtrack_admin_api_token_remint }}"
+        youtrack_agent_accounts:
+          - login: "{{ youtrack_admin_api_login }}"
+            token_name: "{{ youtrack_admin_api_token_name }}"
+            token_remint: "{{ youtrack_admin_api_token_remint }}"
+            openbao_mount: "{{ youtrack_admin_api_openbao_mount }}"
+            openbao_path: "{{ youtrack_admin_api_openbao_path }}"
+            openbao_field: "{{ youtrack_admin_api_openbao_field }}"
       no_log: true
 
     - name: Set the YouTrack-scoped admin API token from the minted value or OpenBao leaf
       ansible.builtin.set_fact:
         youtrack_admin_api_token: >-
           {{ (service_tokens_minted | default({}, true)).get(youtrack_admin_api_token_name)
-             | default((youtrack_agent_write_openbao_read.json | default({}, true))
+             | default((youtrack_agent_openbao_read.json | default({}, true))
                .get('data', {}).get('data', {})
                .get(youtrack_admin_api_openbao_field, ''), true) }}
       changed_when: false
@@ -219,6 +212,15 @@
     youtrack_api_key: "{{ youtrack_admin_api_token }}"
     projects_declared: "{{ youtrack_projects_declared }}"
   when: youtrack_projects_declared | length > 0
+  no_log: true
+
+# Agent accounts can hold project-scoped roles, so their users are ensured after the projects exist.
+- name: Publish the YouTrack agent token to OpenBao
+  ansible.builtin.include_tasks:
+    file: publish_agent_token.yml
+    apply:
+      no_log: true
+  when: youtrack_agent_token_publish_openbao | bool
   no_log: true
 
 - name: Ensure the declared YouTrack state bundles exist
@@ -257,47 +259,6 @@
     custom_fields_declared: "{{ youtrack_custom_fields_declared }}"
   when: youtrack_custom_fields_declared | length > 0
   no_log: true
-
-- name: Create the YouTrack clerk service user and publish its token
-  when: youtrack_clerk_token_publish_openbao | bool
-  no_log: true
-  block:
-    - name: Require YouTrack Hub roles for the clerk service user
-      ansible.builtin.assert:
-        that:
-          - youtrack_clerk_hub_roles | length > 0
-        fail_msg: >-
-          youtrack_clerk_hub_roles must contain at least one YouTrack Hub role
-          when youtrack_clerk_token_publish_openbao is enabled.
-        quiet: true
-
-    - name: Ensure the YouTrack clerk service user exists
-      ansible.builtin.include_role:
-        name: jpe_ansible.youtrack.service_users
-        apply:
-          no_log: true
-      vars:
-        youtrack_url: "{{ youtrack_hub_base_url }}"
-        youtrack_api_key: "{{ youtrack_hub_admin_token }}"
-        service_users_declared:
-          - login: "{{ youtrack_clerk_login }}"
-            full_name: "{{ youtrack_clerk_full_name }}"
-            roles: "{{ youtrack_clerk_hub_roles }}"
-      no_log: true
-
-    - name: Publish the YouTrack clerk token to OpenBao
-      ansible.builtin.include_tasks:
-        file: publish_agent_token.yml
-        apply:
-          no_log: true
-      vars:
-        youtrack_agent_write_login: "{{ youtrack_clerk_login }}"
-        youtrack_agent_write_token_name: "{{ youtrack_clerk_token_name }}"
-        youtrack_agent_write_openbao_mount: "{{ youtrack_clerk_openbao_mount }}"
-        youtrack_agent_write_openbao_path: "{{ youtrack_clerk_openbao_path }}"
-        youtrack_agent_write_openbao_field: "{{ youtrack_clerk_openbao_field }}"
-        youtrack_agent_write_token_remint: "{{ youtrack_clerk_token_remint }}"
-      no_log: true
 
 - name: Install the YouTrack closure-log app
   when: youtrack_closure_log_enabled | bool
