@@ -8,7 +8,8 @@ from test_status_post_playbook import TRACKER, _message, _ok
 
 
 def test_no_message_line_carries_two_marks_next_to_each_other(metric_scale):
-    marks = set(metric_scale["scale"]) | {entry["mark"] for entry in metric_scale["no_value"]}
+    marks = (set(metric_scale["scale"]) | set(metric_scale.get("slack_scale", []))
+             | {entry["mark"] for entry in metric_scale["no_value"]})
     rows = yaml.safe_load(TRACKER.read_text(encoding="utf-8"))["status_post_rows"]
     status_text = _message(rows, [_ok(7) for _ in rows], scale=metric_scale)
     pr_text = _render({

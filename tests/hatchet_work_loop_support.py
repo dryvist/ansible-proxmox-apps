@@ -24,12 +24,9 @@ def _stub_hatchet_sdk() -> types.ModuleType:
         def worker(self, *_args, **_kwargs):
             return types.SimpleNamespace(start=lambda: None)
 
-    class ConcurrencyExpression:
+    class ConcurrencyStrategy:
         def __init__(self, **kwargs):
             self.kwargs = kwargs
-
-    class ConcurrencyLimitStrategy:
-        CANCEL_NEWEST = "CANCEL_NEWEST"
 
     class Context:
         pass
@@ -38,8 +35,7 @@ def _stub_hatchet_sdk() -> types.ModuleType:
         pass
 
     sdk.Hatchet = Hatchet
-    sdk.ConcurrencyExpression = ConcurrencyExpression
-    sdk.ConcurrencyLimitStrategy = ConcurrencyLimitStrategy
+    sdk.ConcurrencyStrategy = ConcurrencyStrategy
     sdk.Context = Context
     sdk.EmptyModel = EmptyModel
     return sdk

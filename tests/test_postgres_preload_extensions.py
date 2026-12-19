@@ -67,13 +67,13 @@ def test_preload_value_keeps_existing_entries_and_adds_vchord_once():
     rendered = template.render(
         postgres_running_preload={"query_result": [{"shared_preload_libraries": "pg_stat_statements"}]},
         postgres_extension_debs=debs,
-        postgres_managed_databases=databases,
+        postgres_managed_databases_effective=databases,
     ).strip()
     assert rendered == "pg_stat_statements,vchord"
     again = template.render(
         postgres_running_preload={"query_result": [{"shared_preload_libraries": "pg_stat_statements, vchord"}]},
         postgres_extension_debs=debs,
-        postgres_managed_databases=databases,
+        postgres_managed_databases_effective=databases,
     ).strip()
     assert again == "pg_stat_statements,vchord"
 
@@ -82,7 +82,13 @@ def test_preload_task_runs_only_when_a_database_needs_a_preload_library():
     task = _preload_task()
     debs = _defaults()["postgres_extension_debs"]
     env = _env()
-    gate = lambda dbs: all(env.compile_expression(c)(postgres_extension_debs=debs, postgres_managed_databases=dbs) for c in task["when"])
+    gate = lambda dbs: all(
+        env.compile_expression(c)(
+            postgres_extension_debs=debs,
+            postgres_managed_databases_effective=dbs,
+        )
+        for c in task["when"]
+    )
     assert gate([{"name": "immich", "extensions": ["vchord"]}])
     assert not gate([{"name": "nautobot"}])
 

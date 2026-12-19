@@ -27,6 +27,7 @@ EXPECTED_RULE_FILES = {
     "postgres-resilience.yml",
     "openhands-event-delivery.yml",
     "openhands-automation-runs.yml",
+    "container-health.yml",
 }
 CONTACT_POINT = "critical-slack-contact-point.yml"
 
@@ -43,6 +44,17 @@ class GrafanaStackReleaseAlerting(unittest.TestCase):
 
     def test_the_role_default_lists_the_release_rule_files(self):
         self.assertEqual(set(self.defaults[LIST_VAR]), EXPECTED_RULE_FILES)
+
+    def test_the_dashboard_archive_uses_the_canonical_release(self):
+        version = self.defaults["grafana_stack_dashboards_version"]
+        self.assertEqual(version, "v1.58.0")
+        rendered_url = jinja2.Environment().from_string(
+            self.defaults["grafana_stack_dashboards_url"]
+        ).render(grafana_stack_dashboards_version=version)
+        self.assertEqual(
+            rendered_url,
+            f"https://github.com/jpe-siem-observability/grafana-dashboards/archive/refs/tags/{version}.tar.gz",
+        )
 
     def test_provisioning_builds_its_unpack_patterns_from_the_default(self):
         extra_opts = self.deploy["ansible.builtin.unarchive"]["extra_opts"]

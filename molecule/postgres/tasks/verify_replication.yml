@@ -1,0 +1,116 @@
+---
+# --- Replication-slot orphan reconcile ---
+# converge created standby_fake_standby (the one expected standby). Seed a
+# stale slot with no matching standby, re-run the role, and prove the
+# reconcile drops the orphan while keeping the expected (also inactive) slot.
+- name: Gather facts before re-running the role
+  ansible.builtin.setup:
+
+- name: Seed a stale orphan physical slot with no matching standby
+  become: true
+  become_user: postgres
+  community.postgresql.postgresql_slot:
+    name: standby_stale_orphan
+    slot_type: physical
+    state: present
+
+- name: Re-run the role so the primary reconcile drops the orphan
+  ansible.builtin.include_role:
+    name: postgres
+  vars:
+    postgres_listen_addresses: localhost
+    postgres_primary_host: "{{ inventory_hostname }}"
+    postgres_replication_password: molecule-replication-pw
+    postgres_expected_replication_slots:
+      - standby_fake_standby
+    # Same reason as converge.yml: the slot above is deliberately fake and
+    # there is no second container, so the converge-time topology assertion
+    # is unsatisfiable here by construction. This re-run exercises the
+    # orphan-slot reconcile, not replication health.
+    postgres_assert_topology: false
+
+- name: Assert the inventory database map remains unchanged
+  ansible.builtin.assert:
+    that:
+      - postgres_managed_databases | length == 7
+      - >-
+        (postgres_managed_databases | map(attribute='name') | list)
+        == ['nautobot', 'vikunja', 'homebox', 'zammad', 'immich', 'n8n', 'hatchet']
+      - postgres_managed_databases_effective | length == 8
+      - postgres_managed_databases_effective[-1].name == 'synthetic_consumer'
+    quiet: true
+
+- name: Read the existing managed database owners
+  become: true
+  become_user: postgres
+  community.postgresql.postgresql_query:
+    login_db: postgres
+    query: >-
+      SELECT datname AS name, pg_get_userbyid(datdba) AS owner
+      FROM pg_database
+      WHERE datname IN ('nautobot', 'vikunja', 'homebox', 'zammad', 'immich', 'n8n', 'hatchet')
+      ORDER BY datname
+  register: existing_database_owners
+  changed_when: false
+
+- name: Assert all existing databases retain their owners
+  ansible.builtin.assert:
+    that:
+      - existing_database_owners.query_result | length == 7
+      - >-
+        existing_database_owners.query_result
+        | map(attribute='name') | list
+        == ['hatchet', 'homebox', 'immich', 'n8n', 'nautobot', 'vikunja', 'zammad']
+      - >-
+        existing_database_owners.query_result
+        | map(attribute='owner') | list
+        == ['hatchet', 'homebox', 'immich', 'n8n', 'nautobot', 'vikunja', 'zammad']
+    quiet: true
+
+- name: Query physical replication slots after reconcile
+  become: true
+  become_user: postgres
+  community.postgresql.postgresql_query:
+    login_db: postgres
+    query: "SELECT slot_name FROM pg_replication_slots WHERE slot_type = 'physical'"
+  register: postgres_slots_after
+  changed_when: false
+
+# A genuinely active=true slot needs a streaming standby, impossible
+# single-node. The expected-but-inactive standby_fake_standby covers the same
+# keep-guard (active=false slots that ARE expected must survive) that protects
+# a live standby briefly down; add a two-container scenario only if it regresses.
+- name: Assert the orphan was dropped and the expected slot kept
+  ansible.builtin.assert:
+    that:
+      - "'standby_stale_orphan' not in slot_names"
+      - "'standby_fake_standby' in slot_names"
+    fail_msg: >-
+      reconcile did not drop the orphan or dropped an expected slot;
+      slots present: {{ slot_names }}
+  vars:
+    slot_names: "{{ postgres_slots_after.query_result | map(attribute='slot_name') | list }}"
+
+- name: Read root's authorized_keys
+  ansible.builtin.slurp:
+    src: /root/.ssh/authorized_keys
+  register: postgres_root_authorized_keys
+
+# The pull key is a standing credential on every database guest, so the
+# restriction is the whole of its safety. Without key_options the same key
+# is an unrestricted root shell; that renders as a line STARTING with the
+# key type, which is what the first assertion catches.
+- name: Assert the standby puller's key is installed under a forced command
+  ansible.builtin.assert:
+    that:
+      - "not (authorized_keys_text is search('(?m)^ssh-ed25519 '))"
+      - "'restrict,command=\"rrsync -ro ' ~ backup_dir ~ '\"' in authorized_keys_text"
+      - "'postgres-standby-pull' in authorized_keys_text"
+    fail_msg: >-
+      the standby puller's key is missing or UNRESTRICTED in
+      /root/.ssh/authorized_keys
+  vars:
+    authorized_keys_text: "{{ postgres_root_authorized_keys.content | b64decode }}"
+    # Spelled out rather than read from postgres_backup_dir: a verify play
+    # does not include the role, so its defaults are not in scope here.
+    backup_dir: /var/lib/postgresql/backups

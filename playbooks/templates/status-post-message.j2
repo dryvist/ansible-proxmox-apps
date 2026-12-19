@@ -1,16 +1,33 @@
 {#-
- Message for playbooks/status-post.yml: a header line with the UTC time and
- the post title, then one status_line per spec row, in spec order. A row's
- value is its instant query's first series; a failed or empty read is
- unmeasured. Sparkline rows take their history from the 24 h range read.
- A row with `by: <label>` prints one line per series instead, sorted and named
- by that label's value, each with its own series' history; with no series it
- prints one unmeasured line named by the row's component. When
- `status_post_dashboard_base` is set, rows that carry a `dashboard` uid end
- with an mrkdwn link to that dashboard.
+  Message for playbooks/status-post.yml, the shared shape every status post
+  follows (house rules, decided):
+  - the first line is *<status_post_title>* · <status_post_generated_et>, the
+    title printed exactly once, with the post time in US Eastern (HH:MM);
+  - one line per row in spec order, each rendered by the status_line macro in
+    status-lines.j2 with one mark from the shared metric scale; a row's value
+    is its instant query's first series; a failed or empty read is
+    unmeasured. Sparkline rows take their history from the 24 h range read.
+    A row with `by: <label>` prints one line per series instead, sorted and
+    named by that label's value, each with its own series' history; with no
+    series it prints one unmeasured line named by the row's component.
+  - the post is at most 8 lines including the title and never over 800
+    characters; under 400 characters wherever the rows allow. The 8-line cap
+    is what keeps posts short; the character budgets are the guard rails.
+  - when the rows exceed the cap, the worst rows come first: worst = the
+    earliest mark in the metric-scale scale list, and the no-value marks
+    (unmeasured and friends) rank before every colored mark, in their list
+    order; ties keep spec order. The post then ends with one "+N more" line.
+  - each distinct dashboard link appears exactly once, at the end: on the
+    "+N more" line when rows were cut, otherwise on its own final line. Row
+    lines never carry a link of their own.
 -#}
 {%- from 'status-lines.j2' import status_line -%}
 {%- set dash_base = status_post_dashboard_base | default('', true) -%}
+{%- set scale = status_metric_scale -%}
+{%- set colored = scale.slack_scale | default(scale.scale) -%}
+{%- set plain = scale.no_value | map(attribute='mark') | list -%}
+{%- set max_lines = 8 -%}
+{%- set max_chars = 800 -%}
 {%- set ns = namespace(lines=[]) -%}
 {%- for row in status_post_rows -%}
 {%- set instant = status_post_instant_reads.results[loop.index0] | default({}) -%}
@@ -24,13 +41,55 @@
 {%- set history = (histories | selectattr('metric', 'defined')
      | selectattr('metric.' ~ row.by, 'defined') | selectattr('metric.' ~ row.by, 'equalto', key)
      | list | first | default({})).get('values', []) -%}
-{%- set ns.lines = ns.lines + [status_line(dict(row, component=key), s.value[1], history, status_metric_scale, dash_base)] -%}
+{%- set ns.lines = ns.lines + [status_line(dict(row, component=key), s.value[1], history, scale, '')] -%}
 {%- endfor -%}
 {%- else -%}
 {%- set history = (histories | first | default({})).get('values', []) -%}
 {%- set value = (series | first).value[1] if series | length > 0 else none -%}
-{%- set ns.lines = ns.lines + [status_line(row, value, history, status_metric_scale, dash_base)] -%}
+{%- set ns.lines = ns.lines + [status_line(row, value, history, scale, '')] -%}
 {%- endif -%}
 {%- endfor -%}
-{{ status_post_generated_utc }} {{ status_post_title }}
-{{ ns.lines | join('\n') }}
+{#- Each distinct dashboard link once, in first-seen row order. -#}
+{%- set links = namespace(text='', uids=[]) -%}
+{%- for row in status_post_rows -%}
+{%- set uid = row.dashboard | default('', true) -%}
+{%- if dash_base and uid and uid not in links.uids -%}
+{%- set links.uids = links.uids + [uid] -%}
+{%- set links.text = (links.text ~ ' ' if links.text else '')
+     ~ '<' ~ dash_base ~ '/d/' ~ uid ~ '|dashboard>' -%}
+{%- endif -%}
+{%- endfor -%}
+{#- Worst first: a line ranks by its mark; the no-value marks rank before every colored mark. -#}
+{%- set ranked = namespace(entries=[]) -%}
+{%- for line in ns.lines -%}
+{%- set mark = line.split(' ', 1)[0] -%}
+{%- set rank = colored.index(mark) if mark in colored
+      else (-(plain.index(mark) + 1) if mark in plain else 0) -%}
+{%- set ranked.entries = ranked.entries + [{'rank': rank, 'line': line}] -%}
+{%- endfor -%}
+{%- set header = '*' ~ status_post_title ~ '* · ' ~ status_post_generated_et -%}
+{%- set n = ns.lines | length -%}
+{%- set whole = ([header] + ns.lines + ([links.text] if links.text else [])) | join('\n') -%}
+{%- if (1 + n + (1 if links.text else 0)) <= max_lines and (whole | length) <= max_chars -%}
+{%- set message = whole -%}
+{%- else -%}
+{#- Cut to the worst rows: the title and the "+N more" line take two of the eight. -#}
+{%- set shown = ranked.entries | sort(attribute='rank') | map(attribute='line') | list -%}
+{%- set cap = max_lines - 2 -%}
+{%- set cut = namespace(message='', rows=0) -%}
+{%- for k in range(1, ([cap, n] | min) + 1) -%}
+{%- set more = '+' ~ (n - k) ~ ' more' ~ ((' ' ~ links.text) if links.text else '') -%}
+{%- set candidate = ([header] + shown[:k] + [more]) | join('\n') -%}
+{%- if candidate | length <= max_chars -%}
+{%- set cut.message = candidate -%}
+{%- set cut.rows = k -%}
+{%- endif -%}
+{%- endfor -%}
+{%- if cut.rows == 0 -%}
+{#- Even one row is over the character budget: post the worst row rather than nothing. -#}
+{%- set more = '+' ~ (n - 1) ~ ' more' ~ ((' ' ~ links.text) if links.text else '') -%}
+{%- set cut.message = ([header] + shown[:1] + [more]) | join('\n') -%}
+{%- endif -%}
+{%- set message = cut.message -%}
+{%- endif -%}
+{{ message }}
