@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.147.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.147.0...v5.147.1) (2026-12-18)
+
+
+### Bug Fixes
+
+* **status_stack:** one deadman endpoint per host ([#4610](https://github.com/dryvist/ansible-proxmox-apps/issues/4610)) ([f7a5248](https://github.com/dryvist/ansible-proxmox-apps/commit/f7a52489acadced27af2403d3cd770e0a23f9bc2))
+
 ## [5.147.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.146.1...v5.147.0) (2026-12-18)
 
 
