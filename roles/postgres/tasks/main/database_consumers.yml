@@ -5,11 +5,11 @@
 - name: Validate the database consumer catalog input
   ansible.builtin.assert:
     that:
-      - database_consumers is sequence
-      - database_consumers is not string
-    fail_msg: database_consumers must be a list from the contracts catalog.
+      - postgres_database_consumers is sequence
+      - postgres_database_consumers is not string
+    fail_msg: postgres_database_consumers must be a list from the contracts catalog.
     quiet: true
-  when: database_consumers | length > 0
+  when: postgres_database_consumers | length > 0
 
 - name: Require name and cluster on every database consumer record
   ansible.builtin.assert:
@@ -19,10 +19,10 @@
       - item.cluster is defined
     fail_msg: Every database consumer needs a name and cluster.
     quiet: true
-  loop: "{{ database_consumers }}"
+  loop: "{{ postgres_database_consumers }}"
   loop_control:
     label: "{{ item.name | default('unnamed') }}"
-  when: database_consumers | length > 0
+  when: postgres_database_consumers | length > 0
 
 - name: Require a cluster identity when catalog consumers are present
   ansible.builtin.assert:
@@ -30,12 +30,12 @@
       - postgres_database_consumer_cluster | length > 0
     fail_msg: postgres_database_consumer_cluster must match the catalog cluster name.
     quiet: true
-  when: database_consumers | length > 0
+  when: postgres_database_consumers | length > 0
 
 - name: Select consumers for this PostgreSQL cluster
   ansible.builtin.set_fact:
     postgres_database_consumers_for_cluster: >-
-      {{ database_consumers
+      {{ postgres_database_consumers
          | selectattr('cluster', 'equalto', postgres_database_consumer_cluster)
          | list }}
     postgres_database_consumer_databases: []
@@ -63,12 +63,6 @@
   loop: "{{ postgres_database_consumers_for_cluster }}"
   loop_control:
     label: "{{ item.name }}"
-  no_log: true
-
-- name: Build the effective managed database list
-  ansible.builtin.set_fact:
-    postgres_managed_databases_effective: >-
-      {{ postgres_managed_databases + postgres_database_consumer_databases }}
   no_log: true
 
 - name: Reject duplicate or already-managed database consumer names
