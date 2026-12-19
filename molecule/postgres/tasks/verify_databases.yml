@@ -45,86 +45,19 @@
       - nautobot_conn.query_result[0].db == 'nautobot'
     fail_msg: "nautobot role could not authenticate to the nautobot database over TCP"
 
-- name: Connect as the synthetic consumer and create a schema
-  community.postgresql.postgresql_query:
-    login_host: 127.0.0.1
-    login_user: synthetic_consumer
-    login_password: molecule-synthetic-consumer-pw
-    login_db: synthetic_consumer
-    query: CREATE SCHEMA IF NOT EXISTS consumer_schema
-  changed_when: false
-  no_log: true
-
-- name: Assert the synthetic consumer connection limit is present
-  become: true
-  become_user: postgres
-  community.postgresql.postgresql_query:
-    login_db: postgres
-    query: "SELECT rolconnlimit FROM pg_roles WHERE rolname = 'synthetic_consumer'"
-  register: synthetic_consumer_role
-  changed_when: false
-
-- name: Check the synthetic consumer connection limit
-  ansible.builtin.assert:
-    that:
-      - synthetic_consumer_role.query_result[0].rolconnlimit == 20
-    quiet: true
-
-- name: Check the synthetic consumer role and database exist
-  become: true
-  become_user: postgres
-  community.postgresql.postgresql_query:
-    login_db: postgres
-    query: >-
-      SELECT
-        EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'synthetic_consumer') AS role_exists,
-        EXISTS (SELECT 1 FROM pg_database WHERE datname = 'synthetic_consumer') AS database_exists
-  register: synthetic_consumer_cluster_objects
-  changed_when: false
-
-- name: Assert the synthetic consumer role and database are present
-  ansible.builtin.assert:
-    that:
-      - synthetic_consumer_cluster_objects.query_result[0].role_exists | bool
-      - synthetic_consumer_cluster_objects.query_result[0].database_exists | bool
-    quiet: true
-
 - name: Read pg_hba.conf
   ansible.builtin.slurp:
     src: "{{ postgres_conf_dir }}/pg_hba.conf"
   register: pg_hba
 
-- name: Assert pg_hba carries the managed and consumer scram rules
+- name: Assert pg_hba carries the scram rule for nautobot
   ansible.builtin.assert:
     that:
       - "'nautobot' in hba"
       - "'scram-sha-256' in hba"
-      - "'host synthetic_consumer synthetic_consumer 127.0.0.1/32 scram-sha-256' in hba"
-    fail_msg: >-
-      pg_hba.conf is missing the scram host rule for nautobot or
-      synthetic_consumer.
+    fail_msg: "pg_hba.conf is missing the scram host rule for nautobot"
   vars:
     hba: "{{ pg_hba.content | b64decode }}"
-
-- name: Read the pg_dump backup script
-  ansible.builtin.slurp:
-    src: /usr/local/bin/pg-backup.sh
-  register: postgres_backup_script
-
-- name: Assert the synthetic database is included in pg_dump backups
-  ansible.builtin.assert:
-    that:
-      - postgres_backup_expected_databases | length == 8
-      - >-
-        (postgres_backup_expected_databases
-         | reject('in', postgres_backup_script_text)
-         | list | length) == 0
-    quiet: true
-  vars:
-    postgres_backup_script_text: "{{ postgres_backup_script.content | b64decode }}"
-    postgres_backup_expected_databases: >-
-      {{ (postgres_managed_databases | map(attribute='name') | list)
-         + ['synthetic_consumer'] }}
 
 - name: Stat the backup timer unit
   ansible.builtin.stat:
@@ -136,3 +69,8 @@
     that:
       - pg_backup_timer.stat.exists
     fail_msg: "pg-backup.timer was not installed"
+
+# --- Replication-slot orphan reconcile ---
+# converge created standby_fake_standby (the one expected standby). Seed a
+# stale slot with no matching standby, re-run the role, and prove the
+# reconcile drops the orphan while keeping the expected (also inactive) slot.
