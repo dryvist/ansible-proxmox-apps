@@ -11,7 +11,7 @@ from pathlib import Path
 
 import yaml
 
-from metric_scale_support import _render, expected_mark, metric_scale, no_value_mark
+from metric_scale_support import _render, expected_mark, marks, metric_scale, no_value_mark
 
 ROOT = Path(__file__).resolve().parents[1]
 TEMPLATES = ROOT / "playbooks/templates"
@@ -35,7 +35,7 @@ def _rank(scale, mark):
     """The template's severity rank: colored marks in scale order, and the
     no-value marks (unmeasured and friends) before every colored mark, in
     their list order."""
-    colored = scale["scale"]
+    colored = marks(scale)
     plain = [entry["mark"] for entry in scale["no_value"]]
     if mark in colored:
         return colored.index(mark)
