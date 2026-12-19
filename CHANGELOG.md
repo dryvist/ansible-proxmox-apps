@@ -1,5 +1,13 @@
 # Changelog
 
+## [5.154.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.153.0...v5.154.0) (2026-12-19)
+
+
+### Features
+
+* **grafana_stack:** alert on delegation launch failures and stopped spawns ([#4667](https://github.com/dryvist/ansible-proxmox-apps/issues/4667)) ([e3b47a3](https://github.com/dryvist/ansible-proxmox-apps/commit/e3b47a3939d4df6ed636a7d37994675ad42e7dd2))
+* **youtrack:** one key per agent service account ([#4592](https://github.com/dryvist/ansible-proxmox-apps/issues/4592)) ([54f1178](https://github.com/dryvist/ansible-proxmox-apps/commit/54f11782886ebabc47f5ff5a1f5cbe1c76ee0480))
+
 ## [5.153.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.152.2...v5.153.0) (2026-12-19)
 
 
