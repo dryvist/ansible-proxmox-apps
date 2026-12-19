@@ -1,8 +1,7 @@
-"""Spec-driven status post: gate, fail-open masked reads, the tracker spec, and the status_line macro."""
+"""The shared status-post engine gates, reads and renders report-list data."""
 
 from pathlib import Path
 
-import pytest
 import yaml
 
 from metric_scale_support import _render, expected_mark, metric_scale, no_value_mark
@@ -11,7 +10,8 @@ ROOT = Path(__file__).resolve().parents[1]
 PLAYBOOK = ROOT / "playbooks/status-post.yml"
 TEMPLATES = ROOT / "playbooks/templates"
 MESSAGE_TEMPLATE = TEMPLATES / "status-post-message.j2"
-TRACKER = ROOT / "playbooks/vars/status-posts/tracker.yml"
+REPORTS = ROOT / "playbooks/vars/status-posts.yml"
+TRACKER = REPORTS
 
 
 def _play():
@@ -20,19 +20,30 @@ def _play():
     return plays[0]
 
 
-def _message(rows, instant, history=None, *, scale, et="04:35"):
+def _message(rows, instant, history=None, *, scale, title="Tracker status", et="04:35"):
+    report = {"id": "tracker", "title": title, "period": "24h", "mode": "daily"}
     return _render(MESSAGE_TEMPLATE, {
+        "status_post_report": report,
         "status_post_rows": rows,
-        "status_post_title": "Tracker status",
         "status_post_generated_et": et,
         "status_post_instant_reads": {"results": instant},
+        "status_post_previous_reads": {"results": []},
         "status_post_history_reads": {"results": history or []},
+        "status_post_dashboard_base": "",
         "status_metric_scale": scale,
     }, trim_blocks=False, extensions=["jinja2.ext.do"])
 
 
 def _ok(value):
     return {"status": 200, "json": {"data": {"result": [{"metric": {}, "value": [0, str(value)]}]}}}
+
+
+def _series(label, value):
+    return {"metric": {"accelerator": label}, "value": [0, str(value)]}
+
+
+def _reports():
+    return yaml.safe_load(REPORTS.read_text(encoding="utf-8"))["status_post_reports"]
 
 
 def test_the_run_stays_local_and_unprivileged():
@@ -59,16 +70,17 @@ def test_the_extra_var_wins_over_the_env_fallback():
 
 
 def test_every_metrics_read_fails_open_and_is_masked():
-    reads = [task for task in _play()["tasks"] if "ansible.builtin.uri" in task
+    tasks = _play()["tasks"]
+    reads = [task for task in tasks if "ansible.builtin.uri" in task
              and str(task["ansible.builtin.uri"].get("url", "")).startswith("{{ status_post_metrics_url }}")]
-    assert len(reads) == 2
+    assert len(reads) == 4
     for task in reads:
         assert task["failed_when"] is False
         assert task["no_log"] is True
         assert task["changed_when"] is False
 
 
-def test_the_header_clock_is_us_eastern_and_runs_before_any_request():
+def test_the_clock_is_read_before_any_request_and_the_title_is_transport_metadata():
     tasks = _play()["tasks"]
     first_uri = next(index for index, task in enumerate(tasks) if "ansible.builtin.uri" in task)
     clock_index = next(index for index, task in enumerate(tasks) if "ansible.builtin.command" in task)
@@ -77,27 +89,31 @@ def test_the_header_clock_is_us_eastern_and_runs_before_any_request():
     assert clock["changed_when"] is False
     assert "America/New_York" in str(clock["ansible.builtin.command"]["argv"])
     assert not [task for task in tasks if "status_post_generated_utc" in str(task)]
-    # The clock's stdout is what the message header prints.
-    builder = next(task for task in tasks
-                   if "status_post_message" in task.get("ansible.builtin.set_fact", {}))
-    assert builder["vars"]["status_post_generated_et"] == \
-        "{{ status_post_eastern_clock.stdout | trim }}"
+    builder = next(task for task in tasks if "status_post_message" in task.get("ansible.builtin.set_fact", {}))
+    assert builder["vars"]["status_post_generated_et"] == "{{ status_post_eastern_clock.stdout | trim }}"
+    post = next(task for task in tasks if task.get("name", "").startswith("Post the status"))
+    assert post["ansible.builtin.uri"]["headers"]["Title"] == "{{ status_post_report.title }}"
 
 
-def test_the_tracker_spec_has_a_title_and_a_query_on_every_row():
-    spec = yaml.safe_load(TRACKER.read_text(encoding="utf-8"))
-    assert spec["status_post_title"] == "Tracker status"
-    assert spec["status_post_rows"]
-    assert all(row.get("query") for row in spec["status_post_rows"])
+def test_all_reports_and_their_metric_rows_are_in_the_single_list():
+    reports = _reports()
+    tracker = next(report for report in reports if report["id"] == "tracker")
+    assert tracker["title"] == "Tracker status"
+    assert tracker["metrics"]
+    assert all(row.get("query") for row in tracker["metrics"])
+    assert next(report for report in reports if report["id"] == "pull-request")["metrics"]
+    assert not (ROOT / "playbooks/templates/pr-status-message.j2").exists()
 
 
 def test_a_message_with_every_read_failed_is_all_unmeasured(metric_scale):
-    rows = yaml.safe_load(TRACKER.read_text(encoding="utf-8"))["status_post_rows"]
+    rows = next(report for report in _reports() if report["id"] == "tracker")["metrics"]
     lines = _message(rows, [{"status": -1} for _ in rows], scale=metric_scale).splitlines()
-    assert lines[0] == "*Tracker status* · 04:35"
+    assert lines[0] == "04:35"
     assert len(lines) == len(rows) + 1
     unmeasured = no_value_mark(metric_scale, "unmeasured")
     assert all(line.startswith(unmeasured) and line.endswith("unmeasured") for line in lines[1:])
+    # The notification title is carried once in ntfy metadata, never repeated in the body.
+    assert "Tracker status" not in "\n".join(lines)
 
 
 def test_a_message_renders_rows_in_spec_order_with_history(metric_scale):
@@ -112,10 +128,6 @@ def test_a_message_renders_rows_in_spec_order_with_history(metric_scale):
     lines = _message(rows, [_ok(4100), _ok(900)], ranged, scale=metric_scale).splitlines()
     assert lines[1] == f"{expected_mark(metric_scale, rows[0], 4100)} Vikunja open tasks: 4100 ▁█ ↑200"
     assert lines[2] == f"{expected_mark(metric_scale, rows[1], 900)} Zammad open tickets: 900"
-
-
-def _series(lane, value):
-    return {"metric": {"accelerator": lane}, "value": [0, str(value)]}
 
 
 def test_a_by_row_prints_one_sorted_line_per_series_with_its_own_history(metric_scale):
