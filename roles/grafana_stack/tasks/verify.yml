@@ -68,8 +68,8 @@
           not (grafana_stack_compose.changed | default(false)) and
           (grafana_stack_compose.actions | default([]) | length == 0)
         )
-      retries: 12
-      delay: 5
+      retries: "{{ grafana_stack_health_retries }}"
+      delay: "{{ grafana_stack_health_delay }}"
       until: grafana_stack_health.status | default(0) == 200
       changed_when: false
 
@@ -221,8 +221,29 @@
       changed_when: false
       failed_when: false
 
+    # The last start's startup lines scroll the cause out of a short tail, so
+    # the error lines are read from a longer one.
+    - name: Capture grafana's restart count and error lines
+      ansible.builtin.shell:
+        cmd: |
+          set -o pipefail
+          docker inspect --format '{% raw %}{{.RestartCount}}{% endraw %}' {{ grafana_stack_container_name }}
+          docker logs --tail 400 {{ grafana_stack_container_name }} 2>&1 \
+            | grep -E 'level=(error|fatal)' | tail -20 || true
+        executable: /bin/bash
+      register: grafana_stack_crash
+      check_mode: false
+      changed_when: false
+      failed_when: false
+
     - name: Fail with stack diagnostics
+      vars:
+        grafana_stack_restarts: "{{ grafana_stack_crash.stdout_lines | default([]) | first | default(0) | int }}"
       ansible.builtin.fail:
         msg: |-
           grafana stack failed to deploy/verify on {{ inventory_hostname }}.
+          {% if grafana_stack_restarts | int >= grafana_stack_crash_loop_restarts %}
+          The grafana container is crash-looping ({{ grafana_stack_restarts }} restarts). Last error lines:
+          {{ grafana_stack_crash.stdout_lines[1:] | join('\n') }}
+          {% endif %}
           {{ grafana_stack_diag.results | default([]) | map(attribute='stdout') | join('\n--- next ---\n') }}

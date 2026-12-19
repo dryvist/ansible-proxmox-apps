@@ -1,8 +1,11 @@
 """Alerting files deployed from the pinned grafana-dashboards release: one list, two consumers."""
 
+import io
 from pathlib import Path
 import re
+import tarfile
 import unittest
+import urllib.request
 
 import jinja2
 import yaml
@@ -47,7 +50,7 @@ class GrafanaStackReleaseAlerting(unittest.TestCase):
 
     def test_the_dashboard_archive_uses_the_canonical_release(self):
         version = self.defaults["grafana_stack_dashboards_version"]
-        self.assertEqual(version, "v1.58.0")
+        self.assertEqual(version, "v1.59.1")
         rendered_url = jinja2.Environment().from_string(
             self.defaults["grafana_stack_dashboards_url"]
         ).render(grafana_stack_dashboards_version=version)
@@ -55,6 +58,21 @@ class GrafanaStackReleaseAlerting(unittest.TestCase):
             rendered_url,
             f"https://github.com/jpe-siem-observability/grafana-dashboards/archive/refs/tags/{version}.tar.gz",
         )
+
+    def test_the_pinned_contact_point_opens_its_defines_the_way_grafana_reads_them(self):
+        # Grafana 13 treats the template text as a group of defines only when it
+        # matches `{{\s*define`; a `{{- define` opener makes provisioning fail
+        # with invalidFormat and grafana then restarts on every start.
+        url = jinja2.Environment().from_string(self.defaults["grafana_stack_dashboards_url"]).render(
+            grafana_stack_dashboards_version=self.defaults["grafana_stack_dashboards_version"]
+        )
+        with urllib.request.urlopen(url, timeout=60) as response:
+            archive = tarfile.open(fileobj=io.BytesIO(response.read()), mode="r:gz")
+        member = next(m for m in archive.getmembers() if m.name.endswith("/provisioning/alerting/" + CONTACT_POINT))
+        text = archive.extractfile(member).read().decode("utf-8")
+        self.assertIn("define", text)
+        self.assertIsNone(re.search(r"{{-\s*define", text))
+        self.assertTrue(re.search(r"{{\s*define", text))
 
     def test_provisioning_builds_its_unpack_patterns_from_the_default(self):
         extra_opts = self.deploy["ansible.builtin.unarchive"]["extra_opts"]
