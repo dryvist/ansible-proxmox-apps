@@ -1,0 +1,41 @@
+---
+# Records what a guest serves before an upgrade: its failed systemd units, its
+# listening TCP sockets and its running containers. guest-health-verify.yml
+# compares the guest against this record after the upgrade. A guest that is
+# already unhealthy is not touched, so a failure after the upgrade is the
+# upgrade's.
+- name: Record the failed systemd units
+  ansible.builtin.shell:
+    cmd: set -o pipefail && systemctl list-units --state=failed --no-legend --plain | awk '{print $1}' | sort -u
+    executable: /bin/bash
+  register: guest_health_failed_before
+  changed_when: false
+  check_mode: false
+
+- name: Record the listening TCP sockets
+  ansible.builtin.shell:
+    cmd: set -o pipefail && ss -H -ltn | awk '{print $4}' | sort -u
+    executable: /bin/bash
+  register: guest_health_ports_before
+  changed_when: false
+  check_mode: false
+
+- name: Record the running containers
+  ansible.builtin.shell:
+    cmd: >-
+      set -o pipefail;
+      if command -v docker >/dev/null 2>&1; then
+      docker ps --format '{% raw %}{{.Names}}{% endraw %}' | sort -u;
+      fi
+    executable: /bin/bash
+  register: guest_health_containers_before
+  changed_when: false
+  check_mode: false
+
+- name: Refuse to upgrade a guest that already has failed units
+  ansible.builtin.assert:
+    that: guest_health_failed_before.stdout_lines | length == 0
+    fail_msg: >-
+      {{ inventory_hostname }} has failed systemd units before the upgrade
+      ({{ guest_health_failed_before.stdout_lines | join(', ') }}); fix them first.
+    quiet: true

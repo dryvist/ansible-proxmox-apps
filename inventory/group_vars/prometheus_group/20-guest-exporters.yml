@@ -49,6 +49,12 @@ guest_node_exporter_static_configs: >-
   {%- endfor -%}
   {{ out }}
 
+# The plane host's own node_exporter target, for the per-mode CPU job.
+guest_node_exporter_plane_static_configs: >-
+  {{ guest_node_exporter_static_configs
+     | selectattr('labels.guest', 'equalto', plane_host | default(''))
+     | list }}
+
 # pgBackRest exporter targets use each inventory name joined to ingress_domain.
 # The enabled flag defaults to the postgres role default, with per-host
 # inventory overrides controlling membership. Labels use shared guest metadata.

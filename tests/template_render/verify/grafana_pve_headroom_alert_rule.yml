@@ -1,0 +1,64 @@
+---
+- name: Render and verify the Grafana PVE node headroom alerts
+  hosts: localhost
+  gather_facts: false
+  vars_files:
+    - ../../../roles/grafana_stack/defaults/main/00-core.yml
+  vars:
+    ansible_become: false
+    _rules_template: >-
+      {{ playbook_dir }}/../../../roles/grafana_stack/templates/alerting/rules-pve-headroom.yml.j2
+  tasks:
+    - name: Render the PVE headroom alert group
+      ansible.builtin.set_fact:
+        _headroom_group: >-
+          {{ (lookup('ansible.builtin.template', _rules_template) | from_yaml).groups[0] }}
+      vars:
+        grafana_stack_prometheus_url: http://prometheus.example.test:9090
+
+    - name: Assert one RAM rule and one CPU rule fire below the free-share floor for the duration
+      ansible.builtin.assert:
+        that:
+          - _headroom_group.rules | map(attribute='uid') | list == ['pve-node-ram-headroom', 'pve-node-cpu-headroom']
+          - _headroom_group.rules | map(attribute='for') | unique | list == [grafana_stack_alert_pve_headroom_for]
+          - >-
+            _headroom_group.rules
+            | map(attribute='data') | map('last') | map(attribute='model')
+            | map(attribute='conditions') | map('first') | map(attribute='evaluator')
+            | map(attribute='type') | unique | list == ['lt']
+          - >-
+            _headroom_group.rules
+            | map(attribute='data') | map('last') | map(attribute='model')
+            | map(attribute='conditions') | map('first') | map(attribute='evaluator')
+            | map(attribute='params') | map('first') | map('float') | unique | list
+            == [grafana_stack_alert_pve_headroom_min_free_ratio | float]
+          - "'pve_memory_usage_bytes' in _headroom_ram_expr"
+          - "'pve_memory_size_bytes' in _headroom_ram_expr"
+          - "'pve_cpu_usage_ratio' in _headroom_cpu_expr"
+          - _headroom_ram_expr is search('max by \(id\)')
+          - _headroom_cpu_expr is search('max by \(id\)')
+          - _headroom_ram_expr is match('1 - ')
+          - _headroom_cpu_expr is match('1 - ')
+        fail_msg: >-
+          Node headroom alerts must compare free RAM and free CPU with the role
+          threshold, hold for the role duration, and fold the duplicate series
+          the exporter reports per scrape target.
+      vars:
+        _headroom_ram_expr: "{{ _headroom_group.rules[0].data[0].model.expr }}"
+        _headroom_cpu_expr: "{{ _headroom_group.rules[1].data[0].model.expr }}"
+
+    - name: Assert the alert names the node and the headroom floor
+      ansible.builtin.assert:
+        that:
+          - _headroom_group.rules[0].annotations.summary is search('25% RAM free')
+          - _headroom_group.rules[1].annotations.summary is search('25% CPU free')
+          - _headroom_group.rules[0].annotations.summary is search('\$labels.id')
+        fail_msg: The summary must carry the node label and the floor from the role default.
+
+    - name: Assert the provisioning loop renders the rule file
+      ansible.builtin.assert:
+        that:
+          - "'- rules-pve-headroom' in lookup('ansible.builtin.file', _provisioning_tasks)"
+        fail_msg: rules-pve-headroom must be in the alerting render loop or the rules never reach Grafana.
+      vars:
+        _provisioning_tasks: "{{ playbook_dir }}/../../../roles/grafana_stack/tasks/provisioning.yml"

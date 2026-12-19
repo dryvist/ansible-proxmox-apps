@@ -29,7 +29,7 @@ agent_sandbox_dispatch_authorized_keys: []
 agent_sandbox_dir: /opt/agent-sandbox
 agent_sandbox_squid_image: >-
   ubuntu/squid:6.6-24.04_beta@sha256:6a097f68bae708cedbabd6188d68c7e2e7a38cedd05a176e1cc0ba29e3bbe029
-agent_sandbox_probe_image: "curlimages/curl:8.23.0"
+agent_sandbox_probe_image: "curlimages/curl:8.24.0"
 # busybox adds nc/ping/nslookup/ip for UDP, ICMP, raw-DNS and IPv6 checks that
 # curl lacks. The public literals below test route existence, not infrastructure.
 agent_sandbox_netprobe_image: "busybox:1.38.0"
@@ -87,7 +87,7 @@ agent_sandbox_zcode_web_enabled: true
 agent_sandbox_zcode_web_image: >-
   {{ (lookup('env', 'AGENT_SANDBOX_ZCODE_WEB_IMAGE_REPOSITORY')
   | default('ghcr.io/example-org/example-image', true))
-  ~ '@sha256:28b0650152509cee4f501b2d5aada8aa3b0f4f2eb8bc45307b4271e78527cb2d' }}
+  ~ '@sha256:41250285fba44cb122b30121b5033563f42ff8031145139f0e8097b922749d18' }}
 agent_sandbox_zcode_web_container: agent-zcode-web
 # VM inventory IPs may be FQDNs; bind to this host's IPv4 fact.
 agent_sandbox_zcode_web_bind_address: "{{ ansible_facts['default_ipv4']['address'] }}"
@@ -163,6 +163,10 @@ agent_sandbox_dispatch_repo_denylist: JacobPEvans-personal
 # from the converge environment. The role fails closed when it is empty.
 agent_sandbox_dispatch_repo_allowlist: >-
   {{ lookup('env', 'AGENT_SANDBOX_DISPATCH_REPO_ALLOWLIST') | default('[]', true) | from_json }}
+# Exact owner/repo names a trusted-local job may act on when the repository is private: a JSON
+# array from the converge environment. Empty leaves every private repository refused.
+agent_sandbox_dispatch_private_repo_allowlist: >-
+  {{ lookup('env', 'AGENT_SANDBOX_DISPATCH_PRIVATE_REPO_ALLOWLIST') | default('[]', true) | from_json }}
 
 # Forward only the SSO proxy addresses from localhost's loaded inventory;
 # limited runs do not propagate tofu_data to out-of-limit hosts.
@@ -182,46 +186,6 @@ agent_sandbox_nft_table: agent_sandbox
 agent_sandbox_nft_file: "{{ agent_sandbox_dir }}/agent-sandbox.nft"
 agent_sandbox_nft_service: agent-sandbox-nft
 
-# Mirror of dryvist/nix-agent-sandbox `lib.egressDomains`; regenerate with
-# `nix eval github:dryvist/nix-agent-sandbox#lib.egressDomains --json`. Keep
-# deployment-specific model API endpoints when regenerating.
-agent_sandbox_egress_domains:
-  modelApis:
-    - api.anthropic.com
-    - api.openai.com
-    - chatgpt.com
-    - generativelanguage.googleapis.com
-    - cloudcode-pa.googleapis.com
-  github:
-    - github.com
-    - api.github.com
-    - objects.githubusercontent.com
-    - raw.githubusercontent.com
-    - ghcr.io
-    - pkg-containers.githubusercontent.com
-  nix:
-    - cache.nixos.org
-    - channels.nixos.org
-    - install.determinate.systems
-  # Exact Z.ai hosts only. The CDN entry below is explicitly allowed; no
-  # wildcard CDN, object-store or telemetry domains are included.
-  zai:
-    - api.z.ai
-    - cdn-zcode.z.ai
-    - chat.z.ai
-    - zcode.z.ai
-  cursorAgent:
-    - .cursor.sh
-    - .cursorapi.com
-  internal:
-    - "{{ agent_sandbox_router_host }}"
-    - "{{ agent_sandbox_dispatch_bao_addr | urlsplit('hostname') }}"
-
-# Appended to the static allowlist by templates/allowed-domains.txt.j2 under
-# their own group, deduplicated against agent_sandbox_egress_domains, with the
-# given order preserved.
-agent_sandbox_extra_egress_domains: []
-
 # --- Session-log shipping ----------------------------------------------------
 # The launcher bind-mounts per-CLI logs under spool/<run-id>/<cli>. Cribl Edge
 # ships them to Splunk before the --rm agent exits. Root uses mode 1777 so the
@@ -235,7 +199,7 @@ agent_sandbox_spool_mount: /spool
 
 # Cribl Edge (container) that tails the spool. Pinned to the same image the
 # cribl_docker_stack role uses so the estate runs one Cribl build; keep in sync.
-agent_sandbox_cribl_image: cribl/cribl:4.21.0
+agent_sandbox_cribl_image: cribl/cribl:4.21.1
 agent_sandbox_cribl_container: agent-cribl-edge
 agent_sandbox_cribl_edge_mac_address: >-
   {{ '02:00:00' | community.general.random_mac(seed=agent_sandbox_cribl_container) }}
