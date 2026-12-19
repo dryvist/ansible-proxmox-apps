@@ -6,6 +6,7 @@
 ### Features
 
 * **observability:** add inventory-driven cAdvisor alerts ([#4612](https://github.com/dryvist/ansible-proxmox-apps/issues/4612)) ([feb165c](https://github.com/dryvist/ansible-proxmox-apps/commit/feb165cce460851c8b4e72065f08a2a5d9526b0a))
+* **status-post:** draw status marks from the scale's Slack circles ([#4620](https://github.com/dryvist/ansible-proxmox-apps/issues/4620)) ([5c0aacb](https://github.com/dryvist/ansible-proxmox-apps/commit/5c0aacb2538b9bcdc7197acb28ee045136efff34))
 
 ## [5.148.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.147.1...v5.148.0) (2026-12-19)
 
