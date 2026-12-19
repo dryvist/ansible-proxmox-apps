@@ -35,9 +35,9 @@ def test_youtrack_settings_run_on_localhost_with_controller_apps_secrets():
         "youtrack_hub_admin_token"
     ]
     assert play["vars"]["youtrack_agent_hub_roles"] == []
-    assert play["vars"]["youtrack_clerk_hub_roles"] == [{"role": "Contributor"}]
+    assert play["vars"]["youtrack_agent_clerk_roles"] == [{"role": "Contributor"}]
     assert play["vars"]["youtrack_admin_api_token_publish_openbao"] is True
-    assert play["vars"]["youtrack_clerk_token_publish_openbao"] is True
+    assert play["vars"]["youtrack_agent_token_publish_openbao"] is True
     assert play["vars"]["youtrack_closure_log_enabled"] is True
     assert not (ROOT / "inventory/group_vars/youtrack_group.yml").exists()
 

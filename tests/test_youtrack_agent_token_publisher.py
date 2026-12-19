@@ -1,6 +1,17 @@
 """The YouTrack agent-token publisher is gated, uses the collection role and hides tokens."""
 
-from app_agent_helpers import _render, _task, _task_tree, _yaml
+from app_agent_helpers import ROOT, _render, _task, _task_tree, _yaml
+
+
+def _values_for_key(value, name):
+    if isinstance(value, dict):
+        for key, nested in value.items():
+            if key == name:
+                yield nested
+            yield from _values_for_key(nested, name)
+    elif isinstance(value, list):
+        for nested in value:
+            yield from _values_for_key(nested, name)
 
 
 def test_youtrack_agent_token_publisher_is_gated_and_uses_the_collection_contract():
@@ -111,7 +122,7 @@ def test_youtrack_existing_token_leaf_requires_remint_only_when_empty():
     assert requirement["no_log"] is True
 
 
-def test_youtrack_clerk_account_has_explicit_identity_and_storage_defaults():
+def test_youtrack_agent_clerk_account_has_explicit_identity_defaults():
     defaults = _yaml("roles/youtrack/defaults/main.yml")
     assert defaults["youtrack_agent_clerk_roles"] == []
     assert defaults["youtrack_agent_clerk_token_remint"] is False
@@ -124,9 +135,54 @@ def test_youtrack_clerk_account_has_explicit_identity_and_storage_defaults():
     assert clerk["ensure_user"] is True
     assert clerk["token_name"] == "youtrack-clerk"
     assert clerk["token_remint"] == "{{ youtrack_agent_clerk_token_remint }}"
-    assert clerk["openbao_mount"] == "agent-tier"
-    assert clerk["openbao_path"] == "youtrack-clerk"
-    assert clerk["openbao_field"] == "YOUTRACK_AGENT_CLERK_TOKEN"
+
+
+def test_youtrack_agent_clerk_account_uses_the_live_token_leaf():
+    defaults = _yaml("roles/youtrack/defaults/main.yml")
+    clerk = defaults["youtrack_agent_accounts"][1]
+    assert clerk["openbao_mount"] == "int"
+    assert clerk["openbao_path"] == "youtrack/youtrack-clerk/rw"
+    assert clerk["openbao_field"] == "YOUTRACK_YOUTRACK_CLERK_RW_API_TOKEN"
+
+
+def test_youtrack_eval_account_has_only_eval_and_test_project_roles():
+    defaults = _yaml("roles/youtrack/defaults/main.yml")
+    eval_account = defaults["youtrack_agent_accounts"][2]
+
+    assert _render(eval_account["login"], {"youtrack_agent_write_login": "svc-ai"}) == (
+        "svc-ai-youtrack-eval"
+    )
+    assert eval_account["full_name"] == "YouTrack eval"
+    assert eval_account["ensure_user"] is True
+    assert eval_account["token_name"] == "youtrack-eval"
+    assert eval_account["roles"] == [
+        {"role": "Contributor", "project": "EVAL"},
+        {"role": "Contributor", "project": "TEST"},
+    ]
+    assert eval_account["token_remint"] == "{{ youtrack_agent_eval_token_remint }}"
+    assert eval_account["openbao_mount"] == "int"
+    assert eval_account["openbao_path"] == "youtrack/youtrack-eval/rw"
+    assert eval_account["openbao_field"] == "YOUTRACK_YOUTRACK_EVAL_RW_API_TOKEN"
+
+
+def test_youtrack_agent_clerk_and_eval_remint_defaults_stay_disabled():
+    defaults = _yaml("roles/youtrack/defaults/main.yml")
+    remint_variables = (
+        "youtrack_agent_write_token_remint",
+        "youtrack_agent_clerk_token_remint",
+        "youtrack_agent_eval_token_remint",
+    )
+    assert all(defaults[name] is False for name in remint_variables)
+
+    for playbook in (ROOT / "playbooks").rglob("*.yml"):
+        document = _yaml(playbook.relative_to(ROOT).as_posix())
+        for name in remint_variables:
+            values = list(_values_for_key(document, name))
+            assert all(
+                value is not True
+                and not (isinstance(value, str) and value.strip().lower() == "true")
+                for value in values
+            ), f"{name} must not be enabled in {playbook.relative_to(ROOT)}"
 
 
 def test_youtrack_users_are_validated_and_created_before_token_minting():

@@ -44,11 +44,15 @@ ansible-playbook -i inventory/hosts.yml playbooks/site.yml --tags youtrack
 - The clerk account is created through
   `jpe_ansible.youtrack.service_users` before token minting. Its Hub roles come
   from `youtrack_agent_clerk_roles`, which must be configured before enabling
-  account publication; this role does not guess role names or remove roles.
-- The clerk's explicit OpenBao defaults (`agent-tier/youtrack-clerk`, field
-  `YOUTRACK_AGENT_CLERK_TOKEN`) must match the secrets repository's internal
-  zone declaration for service `youtrack`, instance `youtrack-clerk`, access
-  `rw`. This repository has no helper that resolves that descriptor.
+  account publication; the playbook assigns Contributor globally, as before.
+- The clerk token is published to `int/youtrack/youtrack-clerk/rw` in field
+  `YOUTRACK_YOUTRACK_CLERK_RW_API_TOKEN`. Its remint switch defaults to false;
+  enabling it mints a token for `svc-ai-youtrack-clerk` and publishes it to the
+  same leaf.
+- The eval account is created with Contributor scoped only to EVAL and TEST.
+  Its token is published to `int/youtrack/youtrack-eval/rw` in field
+  `YOUTRACK_YOUTRACK_EVAL_RW_API_TOKEN`; `youtrack_agent_eval_token_remint`
+  defaults to false.
 - Set `youtrack_closure_log_enabled: true` to install the optional YouTrack
   closure-log app. Its Slack channel and bot token are read from the apps-domain
   OpenBao data supplied to the YouTrack play.
@@ -76,9 +80,10 @@ create it or manage its client secret.
 | `youtrack_agent_write_openbao_mount` | `agent-tier` | KV mount for the agent token |
 | `youtrack_agent_write_openbao_path` | `youtrack-write` | Agent-token KV leaf path |
 | `youtrack_agent_write_openbao_field` | `YOUTRACK_AGENT_WRITE_TOKEN` | Agent-token KV field |
-| `youtrack_agent_accounts` | Existing write account plus clerk | Accounts whose named tokens are ensured and published |
+| `youtrack_agent_accounts` | Existing write account, clerk, and eval | Accounts whose named tokens are ensured and published |
 | `youtrack_agent_clerk_roles` | `[]` | Hub roles assigned to the clerk; must be nonempty when its account is ensured |
 | `youtrack_agent_clerk_token_remint` | `false` | Deletes and re-creates the clerk's named token when explicitly enabled |
+| `youtrack_agent_eval_token_remint` | `false` | Deletes and re-creates the eval account's named token when explicitly enabled |
 | `youtrack_admin_api_token_publish_openbao` | `false`; true in `playbooks/site/04e-youtrack.yml` | Publishes the admin's YouTrack-scoped API token |
 | `youtrack_admin_api_login` | `admin` | YouTrack Hub login for the admin API token |
 | `youtrack_admin_api_token_name` | `ansible-youtrack-api` | Permanent YouTrack API token name |
@@ -93,7 +98,8 @@ With the repository inventory, the publication task runs under `--tags youtrack`
 without an extra flag. To recover a token that exists in Hub while its
 OpenBao field is empty, enable `token_remint` for that account
 (`youtrack_agent_write_token_remint` for the existing account or
-`youtrack_agent_clerk_token_remint` for the clerk).
+`youtrack_agent_clerk_token_remint` for the clerk or
+`youtrack_agent_eval_token_remint` for eval).
 
 An empty `DEFAULT_USERNAME` skips the default identity link. Supply an explicit
 `youtrack_hub_identity_links` list to manage other Hub users.
