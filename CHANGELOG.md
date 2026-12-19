@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.153.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.152.2...v5.153.0) (2026-12-19)
+
+
+### Features
+
+* **agent_sandbox:** ship dispatcher launch events to the log platform ([#4668](https://github.com/dryvist/ansible-proxmox-apps/issues/4668)) ([b7ced65](https://github.com/dryvist/ansible-proxmox-apps/commit/b7ced65b5e7e9233533a120c430b11bce368b704))
+
 ## [5.152.2](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.152.1...v5.152.2) (2026-12-19)
 
 
