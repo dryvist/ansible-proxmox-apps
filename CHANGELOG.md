@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.155.2](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.155.1...v5.155.2) (2026-12-19)
+
+
+### Bug Fixes
+
+* **postgres:** fetch consumer passwords as the semaphore identity ([#4689](https://github.com/dryvist/ansible-proxmox-apps/issues/4689)) ([c1d89a1](https://github.com/dryvist/ansible-proxmox-apps/commit/c1d89a1c23b292cb4437611aecdeb6bc35abf0ef))
+
 ## [5.155.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.155.0...v5.155.1) (2026-12-19)
 
 
