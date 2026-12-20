@@ -54,11 +54,7 @@
           {{ lookup('ansible.builtin.file', playbook_dir ~ '/../../playbooks/site/04-secrets-and-collab-apps.yml')
              | from_yaml }}
 
-    - name: Select the OpenBao task and evaluate a forbidden result
-      vars:
-        forbidden_result:
-          failed: true
-          msg: "Forbidden: Permission Denied"
+    - name: Select the optional household user task from the parsed play
       ansible.builtin.set_fact:
         authelia_source_task: >-
           {{ ((authelia_source_plays | map(attribute='pre_tasks', default=[]) | flatten)
@@ -66,16 +62,32 @@
              | selectattr('name', 'defined')
              | selectattr('name', 'equalto', 'Read the optional Authelia household user from OpenBao')
              | first }}
+
+    - name: Write the task's own failed_when expression as a template
+      ansible.builtin.copy:
+        dest: "{{ lookup('env', 'TMPDIR') | default('/tmp', true) }}/authelia_household_failed_when.j2"
+        content: "{{ '{{ ' ~ authelia_source_task.failed_when ~ ' }}' }}"
+        mode: "0600"
+
+    - name: Evaluate the task's failed_when for a forbidden and a missing-leaf result
+      ansible.builtin.set_fact:
         forbidden_result_would_fail: >-
-          {{ forbidden_result is failed
-             and not (
-               'invalid or missing path' in (forbidden_result.msg | default('') | lower)
-             ) }}
+          {{ lookup('ansible.builtin.template',
+                    lookup('env', 'TMPDIR') | default('/tmp', true) ~ '/authelia_household_failed_when.j2',
+                    template_vars={'authelia_household_user_secret_result':
+                                     {'failed': true, 'msg': 'Forbidden: Permission Denied'}})
+             | trim | bool }}
+        missing_result_would_fail: >-
+          {{ lookup('ansible.builtin.template',
+                    lookup('env', 'TMPDIR') | default('/tmp', true) ~ '/authelia_household_failed_when.j2',
+                    template_vars={'authelia_household_user_secret_result':
+                                     {'failed': true, 'msg': 'Invalid or missing path'}})
+             | trim | bool }}
 
     - name: Assert the OpenBao task hides output and only tolerates the missing leaf
       ansible.builtin.assert:
         quiet: true
         that:
           - authelia_source_task.no_log | bool
-          - "'invalid or missing path' in (authelia_source_task.failed_when | string | lower)"
           - forbidden_result_would_fail | bool
+          - not (missing_result_would_fail | bool)
