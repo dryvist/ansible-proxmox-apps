@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.160.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.160.0...v5.160.1) (2026-12-20)
+
+
+### Bug Fixes
+
+* **cribl_stream:** keep Claude delegation and history events on the Splunk leg ([#4738](https://github.com/dryvist/ansible-proxmox-apps/issues/4738)) ([ea833b0](https://github.com/dryvist/ansible-proxmox-apps/commit/ea833b0449d76b66c345fe4f6cf15a5ee15f5081))
+
 ## [5.160.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.159.0...v5.160.0) (2026-12-20)
 
 
