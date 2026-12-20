@@ -1,0 +1,81 @@
+---
+- name: Verify optional Authelia household user inventory
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    tofu_data:
+      domain: example.test
+    authelia_cookie_domain: example.test
+  tasks:
+    - name: Load the Authelia group variables
+      ansible.builtin.include_vars:
+        file: "{{ playbook_dir }}/../../inventory/group_vars/authelia_group.yml"
+
+    - name: Missing household user secret leaves the user list empty
+      ansible.builtin.assert:
+        quiet: true
+        that:
+          - authelia_household_users == []
+
+    - name: Invalid or missing OpenBao leaf leaves the user list empty
+      ansible.builtin.set_fact:
+        authelia_household_user_secret_result:
+          failed: true
+          msg: Invalid or missing path
+
+    - name: Assert the absent leaf is tolerated
+      ansible.builtin.assert:
+        quiet: true
+        that:
+          - authelia_household_users == []
+
+    - name: Load a household user fixture
+      ansible.builtin.set_fact:
+        authelia_household_user_secret_result:
+          secret:
+            AUTHELIA_HOUSEHOLD_RW_USERNAME: u1
+            AUTHELIA_HOUSEHOLD_RW_PASSWORD: fixture-password
+
+    - name: Assert the present leaf derives the expected user record
+      ansible.builtin.assert:
+        quiet: true
+        that:
+          - authelia_household_users | length == 1
+          - authelia_household_users[0].username == 'u1'
+          - authelia_household_users[0].email == 'u1@example.test'
+          - authelia_household_users[0].domains == ['3d.example.test']
+          - authelia_household_users[0].groups == []
+          - authelia_household_users[0].password == 'fixture-password'
+
+    - name: Parse the Authelia play and locate the optional household user task
+      ansible.builtin.set_fact:
+        authelia_source_plays: >-
+          {{ lookup('ansible.builtin.file', playbook_dir ~ '/../../playbooks/site/04-secrets-and-collab-apps.yml')
+             | from_yaml }}
+
+    - name: Select the OpenBao task and evaluate a forbidden result
+      vars:
+        forbidden_result:
+          failed: true
+          msg: "Forbidden: Permission Denied"
+      ansible.builtin.set_fact:
+        authelia_source_task: >-
+          {{ ((authelia_source_plays | map(attribute='pre_tasks', default=[]) | flatten)
+              + (authelia_source_plays | map(attribute='tasks', default=[]) | flatten))
+             | selectattr('name', 'defined')
+             | selectattr('name', 'equalto', 'Read the optional Authelia household user from OpenBao')
+             | first }}
+        forbidden_result_would_fail: >-
+          {{ forbidden_result is failed
+             and not (
+               'invalid or missing path' in (forbidden_result.msg | default('') | lower)
+             ) }}
+
+    - name: Assert the OpenBao task hides output and only tolerates the missing leaf
+      ansible.builtin.assert:
+        quiet: true
+        that:
+          - authelia_source_task.no_log | bool
+          - "'invalid or missing path' in (authelia_source_task.failed_when | string | lower)"
+          - forbidden_result_would_fail | bool
