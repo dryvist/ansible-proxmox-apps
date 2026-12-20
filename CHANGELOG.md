@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.158.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.157.4...v5.158.0) (2026-12-20)
+
+
+### Features
+
+* **youtrack:** pin ansible-youtrack v0.13.0 for the two-line closure posts ([#4722](https://github.com/dryvist/ansible-proxmox-apps/issues/4722)) ([c264a35](https://github.com/dryvist/ansible-proxmox-apps/commit/c264a357dd1cdd657c2305ff2b901983d27b2d74))
+
 ## [5.157.4](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.157.3...v5.157.4) (2026-12-19)
 
 
