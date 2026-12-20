@@ -11,7 +11,7 @@ def test_default_and_mount_contract(sources):
     assert DEFAULTS["agent_sandbox_job_github_write"] is False
     assert DEFAULTS["agent_sandbox_opencode_context_tokens"] == 98304
     assert DEFAULTS["agent_sandbox_opencode_output_tokens"] == 8192
-    assert DEFAULTS["agent_sandbox_job_backstop_seconds"] == 5400
+    assert DEFAULTS["agent_sandbox_job_backstop_seconds"] == 14400
     assert DEFAULTS["agent_sandbox_zcode_first_response_seconds"] == 300
 
     # Verify template exports
