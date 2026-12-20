@@ -17,17 +17,20 @@ import yaml
 from agent_sandbox_job_execution_support import CHANGES, DEFAULTS, ROLE, bash, sources
 
 
-@pytest.mark.parametrize("mode,write,permission,role", [
-    ("start", "false", "read", "sandbox-opencode-read"),
-    ("fix", "false", "read", "sandbox-opencode-read"),
-    ("start", "true", "write", "sandbox-opencode-write"),
-    ("fix", "true", "read", "sandbox-opencode-read"),
+@pytest.mark.parametrize("tool,mode,write,permission,role", [
+    ("opencode-local", "start", "false", "read", "sandbox-opencode-read"),
+    ("opencode-local", "fix", "false", "read", "sandbox-opencode-read"),
+    ("opencode-local", "start", "true", "write", "sandbox-opencode-write"),
+    ("opencode-local", "fix", "true", "read", "sandbox-opencode-read"),
+    ("zcode", "start", "false", "read", "sandbox-zcode-read"),
+    ("zcode", "fix", "true", "read", "sandbox-zcode-read"),
+    ("zcode", "start", "true", "write", "sandbox-zcode-write"),
 ])
-def test_job_credentials(sources, tmp_path, mode, write, permission, role):
+def test_job_credentials(sources, tmp_path, tool, mode, write, permission, role):
     script = sources["dispatcher"].rsplit('cmd="${1:-}"', 1)[0] + r'''
 job_get() {
   case "$2" in
-    .tool) echo opencode-local ;;
+    .tool) echo "$TEST_TOOL" ;;
     .repo) echo example/repository ;;
     *mode*) echo "$TEST_MODE" ;;
     *tty*) echo 0 ;;
@@ -55,9 +58,12 @@ mkdir -p "$STATE_DIR/job/runs/1"
 run_job job 1 task
 '''
     result = bash(
-        script, tmp_path, TEST_MODE=mode, AGENT_JOB_GITHUB_WRITE=write,
+        script, tmp_path, TEST_TOOL=tool, TEST_MODE=mode, AGENT_JOB_GITHUB_WRITE=write,
         AGENT_DISPATCH_STATE_DIR=str(tmp_path),
-        AGENT_TASK_PROFILES='{"opencode-local":{"env":[],"trackerAccess":false}}',
+        AGENT_TASK_PROFILES=(
+            '{"opencode-local":{"env":[],"trackerAccess":false},'
+            '"zcode":{"env":[],"trackerAccess":false}}'
+        ),
         BAO_ADDR="https://secrets.example.test", GIT_MIRROR_URL="https://git.example.test",
     )
     assert result.returncode == 1
