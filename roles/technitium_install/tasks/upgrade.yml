@@ -104,7 +104,9 @@
       changed_when: false
       failed_when: technitium_install_upgrade_login.json.status | default('') != "ok"
       no_log: true
-      when: not ansible_check_mode
+      when:
+        - not ansible_check_mode
+        - technitium_install_previous_build_path | default('') | length > 0
 
     - name: Confirm the upgraded server reports the pinned version
       # Answering on the port is not proof the new build loaded — a runtime
@@ -123,7 +125,9 @@
         (technitium_install_upgrade_verify.json.info.version | default('')) !=
         (technitium_install_app_version_clean | trim)
       no_log: true
-      when: not ansible_check_mode
+      when:
+        - not ansible_check_mode
+        - technitium_install_previous_build_path | default('') | length > 0
 
     - name: Record the healthy Technitium build version
       ansible.builtin.copy:

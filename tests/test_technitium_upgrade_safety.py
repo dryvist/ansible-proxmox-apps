@@ -28,6 +28,29 @@ class TechnitiumUpgradeSafety(unittest.TestCase):
             (ROOT / "playbooks/site/02-dns-and-pipeline.yml").read_text(encoding="utf-8")
         )
 
+    def test_fresh_install_skips_configured_login_until_credential_bootstrap(self):
+        deploy = _task(self.main, "Deploy or upgrade Technitium when local state differs from the pin")
+        default_login = _task(self.main, "Try login with default password")
+        bootstrap = _task(self.main, "Bootstrap credentials (default password still active)")
+        upgrade_tasks = _task(self.upgrade, "Deploy the pinned Technitium build from local state")["block"]
+        configured_login = _task(upgrade_tasks, "Log in to the upgraded server")
+        verify = _task(upgrade_tasks, "Confirm the upgraded server reports the pinned version")
+
+        main_names = [task.get("name") for task in self.main]
+        self.assertLess(main_names.index(deploy["name"]), main_names.index(default_login["name"]))
+        self.assertLess(main_names.index(default_login["name"]), main_names.index(bootstrap["name"]))
+        for task in (configured_login, verify):
+            self.assertIn(
+                "technitium_install_previous_build_path | default('') | length > 0",
+                task["when"],
+            )
+
+        previous_build_guard = Environment().compile_expression(
+            "technitium_install_previous_build_path | default('') | length > 0"
+        )
+        self.assertFalse(previous_build_guard(technitium_install_previous_build_path=""))
+        self.assertTrue(previous_build_guard(technitium_install_previous_build_path="/opt/technitium/builds/15.3"))
+
     def test_installed_build_uses_the_unit_and_version_marker_not_the_api(self):
         unit = _task(self.main, "Check for the Technitium DNS systemd unit")
         marker = _task(self.main, "Check the installed Technitium version marker")
