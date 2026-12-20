@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.160.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.159.0...v5.160.0) (2026-12-20)
+
+
+### Features
+
+* **agent_sandbox:** run nix-agent-sandbox 1.35.0 ([#4735](https://github.com/dryvist/ansible-proxmox-apps/issues/4735)) ([77f8c39](https://github.com/dryvist/ansible-proxmox-apps/commit/77f8c393e7e94917edc3c4ecd0a39a6ec11c6d93))
+
 ## [5.159.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.158.1...v5.159.0) (2026-12-20)
 
 
