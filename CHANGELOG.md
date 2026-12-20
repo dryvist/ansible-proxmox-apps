@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.164.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.163.0...v5.164.0) (2026-12-20)
+
+
+### Features
+
+* **authelia:** read the optional household SSO user from OpenBao ([#4754](https://github.com/dryvist/ansible-proxmox-apps/issues/4754)) ([32a8109](https://github.com/dryvist/ansible-proxmox-apps/commit/32a810966bde5f81ec615c1e80f3ff88560c76e5))
+
 ## [5.163.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.162.0...v5.163.0) (2026-12-20)
 
 
