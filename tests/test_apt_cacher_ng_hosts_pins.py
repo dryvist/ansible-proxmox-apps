@@ -36,11 +36,11 @@ def _task():
 class AptCacherNgHostsPins(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        defaults = yaml.safe_load((ROLE / "defaults" / "main.yml").read_text())
+        cls.defaults = yaml.safe_load((ROLE / "defaults" / "main.yml").read_text())
         env = Environment()
         env.filters["urlsplit"] = lambda url, part: re.match(r"\w+://([^/]+)", url).group(1)
         env.filters["regex_escape"] = re.escape
-        cls.hosts = yaml.safe_load(env.from_string(defaults["apt_cacher_ng_dns_only_hosts"]).render(defaults))
+        cls.hosts = yaml.safe_load(env.from_string(cls.defaults["apt_cacher_ng_dns_only_hosts"]).render(cls.defaults))
         task = _task()["ansible.builtin.lineinfile"]
         assert task["state"] == "absent"
         cls.regexps = [re.compile(env.from_string(task["regexp"]).render(item=h)) for h in cls.hosts]
@@ -49,6 +49,9 @@ class AptCacherNgHostsPins(unittest.TestCase):
         self.assertIn("download.proxmox.com", self.hosts)
         self.assertIn("deb.debian.org", self.hosts)
         self.assertEqual(len(self.hosts), len(set(self.hosts)))
+
+    def test_adoptium_repository_is_allowed_to_tunnel(self):
+        self.assertIn("packages.adoptium.net", self.defaults["apt_cacher_ng_passthrough_hosts"])
 
     def test_a_pin_for_each_upstream_is_removed(self):
         for host, regexp in zip(self.hosts, self.regexps):
