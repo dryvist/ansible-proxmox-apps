@@ -83,11 +83,11 @@
         - type: split-column
           widgets:
 {{ audience_widget(_ui_monitored if glance_monitor_enabled | bool else _ui, glance_monitor_enabled | bool) }}
-{%- if _api | length > 0 %}
-{{ audience_widget(_api, false) }}
-{%- endif %}
-{%- if glance_monitor_enabled | bool and _ui_unmonitored | length > 0 %}
-{{ audience_widget(_ui_unmonitored, false) }}
+{#- Unprobed UI tiles (health_check false) join the bookmarks side: split-column
+   nests only two widgets deterministically. -#}
+{%- set _bookmarks = _api + (_ui_unmonitored if glance_monitor_enabled | bool else []) %}
+{%- if _bookmarks | length > 0 %}
+{{ audience_widget(_bookmarks, false) }}
 {%- endif %}
 {% if glance_llm_profile_enabled | bool %}
         # Glance v0.8.6 custom-api. Named extra requests are `subrequests`,
