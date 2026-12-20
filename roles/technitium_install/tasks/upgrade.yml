@@ -1,50 +1,80 @@
 ---
-- name: Upgrade Technitium DNS server to the pinned version
+- name: Deploy the pinned Technitium build from local state
   vars:
-    technitium_install_upgrade_backups:
-      - path: "{{ technitium_install_app_dir }}/dns"
-        archive: >-
-          {{ technitium_install_backup_dir }}/dns-app-{{
-          technitium_install_session.json.info.version | default('unknown', true) }}-{{
-          ansible_facts.date_time.epoch }}.tgz
-      - path: "{{ technitium_install_data_dir }}"
-        archive: >-
-          {{ technitium_install_backup_dir }}/dns-data-{{
-          technitium_install_session.json.info.version | default('unknown', true) }}-{{
-          ansible_facts.date_time.epoch }}.tgz
+    technitium_install_data_backup_path: >-
+      {{ technitium_install_backup_dir }}/dns-data-{{
+      (technitium_install_version_marker_content.content | default('') | b64decode | trim)
+      | default('unknown', true) }}-{{ ansible_facts.date_time.epoch }}.tgz
   block:
-    - name: Download and verify the pinned Technitium app build before upgrade
+    - name: Download and verify the pinned Technitium app build
       ansible.builtin.include_tasks: download_app.yml
 
-    - name: Ensure the backup directory exists
+    - name: Prepare the versioned Technitium app build
+      ansible.builtin.include_tasks: deploy_app.yml
+
+    - name: Ensure the Technitium backup directory exists before upgrade
       ansible.builtin.file:
         path: "{{ technitium_install_backup_dir }}"
         state: directory
         mode: "0700"
+      when:
+        - not ansible_check_mode
+        - technitium_install_previous_build_path | default('') | length > 0
 
-    - name: Stop dns.service before swapping the app binaries
-      ansible.builtin.systemd_service:
-        name: dns.service
-        state: stopped
-
-    - name: Back up the existing Technitium app build and data for rollback
+    - name: Back up Technitium DNS data before switching builds
       community.general.archive:
-        path: "{{ item.path }}"
-        dest: "{{ item.archive }}"
+        path: "{{ technitium_install_data_dir }}"
+        dest: "{{ technitium_install_data_backup_path }}"
         format: gz
         mode: "0600"
-      loop: "{{ technitium_install_upgrade_backups }}"
-      register: technitium_install_upgrade_backup
+      register: technitium_install_data_backup
+      when:
+        - not ansible_check_mode
+        - technitium_install_previous_build_path | default('') | length > 0
 
-    - name: Deploy the pinned Technitium app build
-      ansible.builtin.include_tasks: deploy_app.yml
+    - name: Stage the new Technitium build link
+      ansible.builtin.file:
+        path: "{{ technitium_install_current_link }}.next"
+        state: link
+        src: "{{ technitium_install_release_dir | trim }}"
+        force: true
+      when: not technitium_install_release_is_current | bool
 
-    - name: Start Technitium DNS
+    - name: Atomically switch to the pinned Technitium build
+      ansible.builtin.command:
+        argv:
+          - mv
+          - -Tf
+          - "{{ technitium_install_current_link }}.next"
+          - "{{ technitium_install_current_link }}"
+      register: technitium_install_build_link_swap
+      changed_when: true
+      when:
+        - not technitium_install_release_is_current | bool
+        - not ansible_check_mode
+
+    - name: Record that the Technitium build link changed
+      ansible.builtin.set_fact:
+        technitium_install_pointer_switched: true
+      when:
+        - not technitium_install_release_is_current | bool
+        - not ansible_check_mode
+
+    - name: Install the dns.service systemd unit
+      ansible.builtin.template:
+        src: dns.service.j2
+        dest: /etc/systemd/system/dns.service
+        mode: "0644"
+
+    - name: Enable and restart Technitium DNS for the changed build
       ansible.builtin.systemd_service:
         name: dns.service
-        state: started
+        enabled: true
+        state: restarted
+        daemon_reload: true
+      when: not ansible_check_mode or technitium_install_dns_unit_file.stat.exists
 
-    - name: Wait for Technitium to come back after the upgrade
+    - name: Wait for Technitium after the build restart
       ansible.builtin.uri:
         url: "{{ technitium_install_api_url }}"
         method: GET
@@ -56,6 +86,7 @@
       delay: 5
       until: technitium_install_upgrade_wait.status in [200, 301, 302]
       changed_when: false
+      when: not ansible_check_mode or technitium_install_dns_unit_file.stat.exists
 
     - name: Log in to the upgraded server
       # A fresh login: the pre-upgrade session token does not survive the
@@ -73,6 +104,7 @@
       changed_when: false
       failed_when: technitium_install_upgrade_login.json.status | default('') != "ok"
       no_log: true
+      when: not ansible_check_mode
 
     - name: Confirm the upgraded server reports the pinned version
       # Answering on the port is not proof the new build loaded — a runtime
@@ -91,33 +123,98 @@
         (technitium_install_upgrade_verify.json.info.version | default('')) !=
         (technitium_install_app_version_clean | trim)
       no_log: true
+      when: not ansible_check_mode
+
+    - name: Record the healthy Technitium build version
+      ansible.builtin.copy:
+        content: "{{ technitium_install_app_version | trim }}"
+        dest: "{{ technitium_install_version_marker }}"
+        mode: "0644"
 
   rescue:
-    - name: Remove the failed Technitium app and data paths
+    - name: Restore the previous Technitium build link
       ansible.builtin.file:
-        path: "{{ item.path }}"
-        state: absent
-      loop: "{{ technitium_install_upgrade_backups }}"
-      when: technitium_install_upgrade_backup is defined and technitium_install_upgrade_backup is succeeded
-
-    # The archive roots entries at the parent directory.
-    - name: Restore the pre-upgrade Technitium app and data
-      ansible.builtin.unarchive:
-        src: "{{ item.archive }}"
-        dest: "{{ item.path | dirname }}"
-        remote_src: true
-      loop: "{{ technitium_install_upgrade_backups }}"
+        path: "{{ technitium_install_current_link }}.rollback"
+        state: link
+        src: "{{ technitium_install_previous_build_path }}"
+        force: true
       when:
-        - technitium_install_upgrade_backup is defined and technitium_install_upgrade_backup is succeeded
-        - not (ansible_check_mode and technitium_install_upgrade_backup is changed)
+        - technitium_install_pointer_switched | default(false) | bool
+        - technitium_install_previous_build_path | default('') | length > 0
 
-    - name: Start dns.service after the failed upgrade
+    - name: Atomically restore the previous Technitium build link
+      ansible.builtin.command:
+        argv:
+          - mv
+          - -Tf
+          - "{{ technitium_install_current_link }}.rollback"
+          - "{{ technitium_install_current_link }}"
+      changed_when: true
+      when:
+        - technitium_install_pointer_switched | default(false) | bool
+        - technitium_install_previous_build_path | default('') | length > 0
+        - not ansible_check_mode
+
+    - name: Remove the failed Technitium data path before restoring its archive
+      ansible.builtin.file:
+        path: "{{ technitium_install_data_dir }}"
+        state: absent
+      when:
+        - technitium_install_data_backup is defined
+        - technitium_install_data_backup is changed
+        - not ansible_check_mode
+
+    - name: Restore the pre-upgrade Technitium data
+      ansible.builtin.unarchive:
+        src: "{{ technitium_install_data_backup_path }}"
+        dest: "{{ technitium_install_data_dir | dirname }}"
+        remote_src: true
+      when:
+        - technitium_install_data_backup is defined
+        - technitium_install_data_backup is changed
+        - not ansible_check_mode
+
+    - name: Restart Technitium on the restored build
       ansible.builtin.systemd_service:
         name: dns.service
-        state: started
+        state: restarted
+        daemon_reload: true
+      when:
+        - technitium_install_pointer_switched | default(false) | bool
+        - technitium_install_previous_build_path | default('') | length > 0
 
-    - name: Report the failed Technitium upgrade
+    - name: Stop Technitium when no previous build exists to restore
+      ansible.builtin.systemd_service:
+        name: dns.service
+        state: stopped
+      when:
+        - technitium_install_pointer_switched | default(false) | bool
+        - technitium_install_previous_build_path | default('') | length == 0
+
+    - name: Report the failed Technitium build deployment
       ansible.builtin.fail:
         msg: >-
-          Technitium upgrade failed at '{{ ansible_failed_task.name }}'; restored the pre-upgrade
-          build and data when they were archived, and started dns.service.
+          Technitium deployment failed at '{{ ansible_failed_task.name }}';
+          the previous build remains available and was restored when present.
+
+- name: Remove the previous versioned Technitium build after health succeeds
+  ansible.builtin.file:
+    path: "{{ technitium_install_previous_build_path }}"
+    state: absent
+  when:
+    - technitium_install_current_link_stat.stat.islnk | default(false)
+    - technitium_install_previous_build_path | length > 0
+    - technitium_install_previous_build_path != (technitium_install_release_dir | trim)
+
+- name: Remove the legacy Technitium app directory after health succeeds
+  ansible.builtin.file:
+    path: "{{ technitium_install_app_dir }}/dns"
+    state: absent
+  when:
+    - technitium_install_legacy_app_stat.stat.isdir | default(false)
+    - not (technitium_install_legacy_app_stat.stat.islnk | default(false))
+
+- name: Remove the downloaded tarball
+  ansible.builtin.file:
+    path: /tmp/technitium-app.tgz
+    state: absent

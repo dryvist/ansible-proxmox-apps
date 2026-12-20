@@ -1,8 +1,10 @@
-"""Contract for checksum preflight and recovery around Technitium upgrades."""
+"""Contracts for local-state deployment and safe Technitium build replacement."""
 
+import base64
 from pathlib import Path
 import unittest
 
+from jinja2 import Environment
 import yaml
 
 
@@ -19,16 +21,111 @@ class TechnitiumUpgradeSafety(unittest.TestCase):
     def setUpClass(cls):
         cls.main = yaml.safe_load((ROLE / "tasks" / "main.yml").read_text(encoding="utf-8"))
         cls.upgrade = yaml.safe_load((ROLE / "tasks" / "upgrade.yml").read_text(encoding="utf-8"))
+        cls.deploy = yaml.safe_load((ROLE / "tasks" / "deploy_app.yml").read_text(encoding="utf-8"))
         cls.download = yaml.safe_load((ROLE / "tasks" / "download_app.yml").read_text(encoding="utf-8"))
         cls.defaults = yaml.safe_load((ROLE / "defaults" / "main.yml").read_text(encoding="utf-8"))
+        cls.dns_playbook = yaml.safe_load(
+            (ROOT / "playbooks/site/02-dns-and-pipeline.yml").read_text(encoding="utf-8")
+        )
 
-    def test_download_is_checksum_pinned_before_install_mutates_the_host(self):
-        preflight = _task(self.main, "Download and verify the pinned Technitium app build before installation")
-        install = _task(self.main, "Install Technitium DNS server (bare-metal from mirror)")
-        names = [task["name"] for task in install["block"]]
-        self.assertLess(self.main.index(preflight), self.main.index(install))
-        self.assertEqual(preflight["ansible.builtin.include_tasks"], "download_app.yml")
-        self.assertEqual(names[0], "Deploy the pinned Technitium app build")
+    def test_installed_build_uses_the_unit_and_version_marker_not_the_api(self):
+        unit = _task(self.main, "Check for the Technitium DNS systemd unit")
+        marker = _task(self.main, "Check the installed Technitium version marker")
+        decision = _task(self.main, "Decide whether the pinned Technitium build needs deployment")
+        deploy = _task(self.main, "Deploy or upgrade Technitium when local state differs from the pin")
+
+        self.assertEqual(unit["ansible.builtin.stat"]["path"], "/etc/systemd/system/dns.service")
+        self.assertEqual(marker["ansible.builtin.stat"]["path"], "{{ technitium_install_version_marker }}")
+        condition = decision["ansible.builtin.set_fact"]["technitium_install_deployment_required"]
+        self.assertIn("technitium_install_dns_unit_file.stat.exists", condition)
+        self.assertIn("technitium_install_version_marker_stat.stat.exists", condition)
+        self.assertIn("technitium_install_app_version", condition)
+        self.assertNotIn("technitium_install_check", condition)
+        self.assertNotIn("api_url", condition)
+        self.assertEqual(deploy["when"], "technitium_install_deployment_required | bool")
+
+        templating = Environment()
+        templating.filters["b64decode"] = lambda value: base64.b64decode(value).decode()
+        rendered = templating.from_string(condition).render(
+            technitium_install_dns_unit_file={"stat": {"exists": True}},
+            technitium_install_version_marker_stat={"stat": {"exists": True}},
+            technitium_install_version_marker_content={
+                "content": base64.b64encode(self.defaults["technitium_install_app_version"].encode()).decode(),
+            },
+            technitium_install_app_version=self.defaults["technitium_install_app_version"],
+            technitium_install_check={"status": -1},
+        )
+        self.assertEqual(rendered.strip(), "False")
+
+        install_play = _task(self.dns_playbook, "Install and bootstrap Technitium DNS server")
+        self.assertEqual(install_play["serial"], 1)
+        self.assertEqual(install_play["max_fail_percentage"], 0)
+
+    def test_changed_build_is_staged_switched_restarted_then_checked_before_cleanup(self):
+        deployment = _task(self.upgrade, "Deploy the pinned Technitium build from local state")
+        block = deployment["block"]
+        names = [task["name"] for task in block]
+        download = _task(block, "Download and verify the pinned Technitium app build")
+        prepare = _task(block, "Prepare the versioned Technitium app build")
+        switch = _task(block, "Atomically switch to the pinned Technitium build")
+        restart = _task(block, "Enable and restart Technitium DNS for the changed build")
+        wait = _task(block, "Wait for Technitium after the build restart")
+        backup = _task(block, "Back up Technitium DNS data before switching builds")
+        login = _task(block, "Log in to the upgraded server")
+        verify = _task(block, "Confirm the upgraded server reports the pinned version")
+        marker = _task(block, "Record the healthy Technitium build version")
+        cleanup = _task(self.upgrade, "Remove the previous versioned Technitium build after health succeeds")
+
+        self.assertLess(names.index(download["name"]), names.index(prepare["name"]))
+        self.assertEqual(prepare["ansible.builtin.include_tasks"], "deploy_app.yml")
+        self.assertEqual(switch["ansible.builtin.command"]["argv"][:2], ["mv", "-Tf"])
+        self.assertEqual(restart["ansible.builtin.systemd_service"]["state"], "restarted")
+        self.assertNotEqual(restart["ansible.builtin.systemd_service"]["state"], "started")
+        self.assertLess(names.index(switch["name"]), names.index(restart["name"]))
+        self.assertLess(names.index(restart["name"]), names.index(wait["name"]))
+        self.assertLess(names.index(backup["name"]), names.index(switch["name"]))
+        self.assertIn(
+            "technitium_install_previous_build_path | default('') | length > 0",
+            backup["when"],
+        )
+        self.assertIn("not ansible_check_mode", backup["when"])
+        self.assertEqual(backup["community.general.archive"]["path"], "{{ technitium_install_data_dir }}")
+        self.assertEqual(backup["community.general.archive"]["mode"], "0600")
+        backup_path = deployment["vars"]["technitium_install_data_backup_path"]
+        self.assertEqual(backup["community.general.archive"]["dest"], "{{ technitium_install_data_backup_path }}")
+        self.assertIn("b64decode", backup_path)
+        self.assertIn("unknown", backup_path)
+        backup_directory = _task(block, "Ensure the Technitium backup directory exists before upgrade")
+        self.assertEqual(backup_directory["ansible.builtin.file"]["mode"], "0700")
+        self.assertEqual(self.defaults["technitium_install_backup_dir"], "/var/backups/technitium")
+        self.assertLess(names.index(wait["name"]), names.index(marker["name"]))
+        self.assertLess(names.index(wait["name"]), names.index(login["name"]))
+        self.assertLess(names.index(login["name"]), names.index(verify["name"]))
+        self.assertLess(names.index(verify["name"]), names.index(marker["name"]))
+        self.assertTrue(login["no_log"])
+        self.assertTrue(verify["no_log"])
+
+        rescue = deployment["rescue"]
+        restore = _task(rescue, "Restore the pre-upgrade Technitium data")
+        rollback_restart = _task(rescue, "Restart Technitium on the restored build")
+        rescue_names = [task["name"] for task in rescue]
+        self.assertLess(
+            rescue_names.index("Atomically restore the previous Technitium build link"),
+            rescue_names.index(restore["name"]),
+        )
+        self.assertLess(rescue_names.index(restore["name"]), rescue_names.index(rollback_restart["name"]))
+        self.assertIn("technitium_install_data_backup is changed", restore["when"])
+        self.assertGreater(self.upgrade.index(cleanup), self.upgrade.index(deployment))
+        self.assertGreater(self.upgrade.index(
+            _task(self.upgrade, "Remove the legacy Technitium app directory after health succeeds")
+        ), self.upgrade.index(deployment))
+        self.assertIn("technitium_install_app_version", marker["ansible.builtin.copy"]["content"])
+
+        extraction = _task(self.deploy, "Extract the Technitium app distribution")
+        self.assertIn(".staging", extraction["ansible.builtin.unarchive"]["dest"])
+        self.assertIn("technitium_install_staging_directory is changed", " ".join(extraction["when"]))
+        self.assertIn("technitium_install_staging_cleanup is changed", " ".join(extraction["when"]))
+        self.assertIn("technitium_install_app_download is changed", " ".join(extraction["when"]))
         self.assertIn("checksum", self.download[0]["ansible.builtin.get_url"])
 
     def test_pinned_version_has_a_recorded_mirror_digest(self):
@@ -42,83 +139,49 @@ class TechnitiumUpgradeSafety(unittest.TestCase):
             "64-hex output under this version in roles/technitium_install/defaults/main.yml.",
         )
         self.assertRegex(digests[version], r"^[0-9a-f]{64}$")
-        self.assertEqual(
-            self.defaults["technitium_install_app_sha256"],
-            "{{ technitium_install_app_sha256s[technitium_install_app_version] }}",
-        )
 
-    def test_upgrade_download_is_first_and_precedes_the_stop(self):
-        upgrade_include = _task(self.main, "Upgrade Technitium DNS server to the pinned version")
-        self.assertEqual(upgrade_include["ansible.builtin.include_tasks"], "upgrade.yml")
-        self.assertEqual(
-            upgrade_include["when"],
-            [
-                "technitium_install_check.status != -1",
-                "(technitium_install_session.json.info.version | default('', true)) != "
-                "(technitium_install_app_version_clean | trim)",
-            ],
+    def test_gatus_declares_an_http_probe_for_each_dns_tagged_guest(self):
+        targets = yaml.safe_load((ROOT / "inventory/load_tofu/monitor_targets.yml").read_text(encoding="utf-8"))
+        probe = _task(targets, "Build HTTP health targets — Technitium DNS API")
+        self.assertEqual(probe["loop"], "{{ monitor_targets_guests | dict2items }}")
+        self.assertIn("'dns' in", probe["when"])
+        environment = Environment()
+        condition = environment.compile_expression(probe["when"])
+        self.assertTrue(condition(item={"value": {"tags": ["dns"]}}))
+        self.assertFalse(condition(item={"value": {"tags": ["vm"]}}))
+        values = probe["ansible.builtin.set_fact"]["monitor_targets_http"]
+        self.assertIn("technitium-api-", values)
+        self.assertIn("monitor_targets_technitium_api_port", values)
+        self.assertIn("[200, 301, 302]", values)
+        rendered = environment.from_string(values).render(
+            monitor_targets_http=[],
+            monitor_targets_technitium_api_port=5380,
+            item={"key": "mt-technitium", "value": {"hostname": "mt-technitium"}},
+            tofu_data={"domain": "example.test"},
         )
+        self.assertEqual(yaml.safe_load(rendered), [{
+            "name": "technitium-api-mt-technitium",
+            "fqdn": "mt-technitium.example.test",
+            "port": 5380,
+            "path": "/",
+            "expect_status": [200, 301, 302],
+            "group": "service",
+        }])
 
-        upgrade = _task(self.upgrade, "Upgrade Technitium DNS server to the pinned version")
-        block = upgrade["block"]
-        preflight = block[0]
-        stop = _task(block, "Stop dns.service before swapping the app binaries")
-        self.assertEqual(preflight["ansible.builtin.include_tasks"], "download_app.yml")
-        self.assertLess(block.index(preflight), block.index(stop))
-        self.assertIn("checksum", self.download[0]["ansible.builtin.get_url"])
-        self.assertEqual(stop["ansible.builtin.systemd_service"]["state"], "stopped")
+    def test_data_rollback_is_gated_on_a_written_backup_archive(self):
+        deployment = _task(self.upgrade, "Deploy the pinned Technitium build from local state")
+        rescue = deployment["rescue"]
+        remove = _task(rescue, "Remove the failed Technitium data path before restoring its archive")
+        restore = _task(rescue, "Restore the pre-upgrade Technitium data")
 
-    def test_archive_and_rescue_restore_use_the_same_backup_list(self):
-        upgrade = _task(self.upgrade, "Upgrade Technitium DNS server to the pinned version")
-        backup_list = "{{ technitium_install_upgrade_backups }}"
-        backups = upgrade["vars"]["technitium_install_upgrade_backups"]
-        self.assertEqual(len(backups), 2)
-        self.assertEqual(
-            [backup["path"] for backup in backups],
-            ["{{ technitium_install_app_dir }}/dns", "{{ technitium_install_data_dir }}"],
-        )
-        for backup, prefix in zip(backups, ("dns-app-", "dns-data-")):
-            self.assertIn(prefix, backup["archive"])
-            self.assertIn("technitium_install_session.json.info.version", backup["archive"])
-            self.assertIn("ansible_facts.date_time.epoch", backup["archive"])
+        for task in (remove, restore):
+            self.assertEqual(task["when"][0], "technitium_install_data_backup is defined")
+            self.assertIn("technitium_install_data_backup is changed", task["when"])
+            self.assertNotIn("technitium_install_data_backup is succeeded", task["when"])
+            self.assertIn("not ansible_check_mode", task["when"])
 
-        block = upgrade["block"]
-        archives = [task for task in block if "community.general.archive" in task]
-        self.assertEqual(len(archives), 1)
-        archive = archives[0]
-        self.assertEqual(archive["community.general.archive"]["path"], "{{ item.path }}")
-        self.assertEqual(archive["community.general.archive"]["dest"], "{{ item.archive }}")
-        self.assertEqual(archive["loop"], backup_list)
-        self.assertEqual(archive["register"], "technitium_install_upgrade_backup")
-        names = [task.get("name") for task in block]
-        self.assertEqual(
-            names[:5],
-            [
-                "Download and verify the pinned Technitium app build before upgrade",
-                "Ensure the backup directory exists",
-                "Stop dns.service before swapping the app binaries",
-                "Back up the existing Technitium app build and data for rollback",
-                "Deploy the pinned Technitium app build",
-            ],
-        )
-
-        remove, restore, start, fail = upgrade["rescue"]
-        self.assertEqual(remove["ansible.builtin.file"]["path"], "{{ item.path }}")
-        self.assertEqual(remove["ansible.builtin.file"]["state"], "absent")
-        self.assertEqual(remove["loop"], backup_list)
-        self.assertEqual(restore["ansible.builtin.unarchive"]["src"], "{{ item.archive }}")
-        self.assertEqual(restore["ansible.builtin.unarchive"]["dest"], "{{ item.path | dirname }}")
-        self.assertIs(restore["ansible.builtin.unarchive"]["remote_src"], True)
-        self.assertEqual(restore["loop"], backup_list)
-        self.assertEqual(restore["when"][0], remove["when"])
-        self.assertIn("ansible_check_mode", restore["when"][1])
-        self.assertIn("technitium_install_upgrade_backup is changed", restore["when"][1])
-        self.assertEqual(start["ansible.builtin.systemd_service"]["state"], "started")
-        self.assertEqual(
-            fail["ansible.builtin.fail"]["msg"],
-            "Technitium upgrade failed at '{{ ansible_failed_task.name }}'; restored the "
-            "pre-upgrade build and data when they were archived, and started dns.service.",
-        )
+        rescue_names = [task["name"] for task in rescue]
+        self.assertLess(rescue_names.index(remove["name"]), rescue_names.index(restore["name"]))
 
 
 if __name__ == "__main__":

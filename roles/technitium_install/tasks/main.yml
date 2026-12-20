@@ -1,8 +1,8 @@
 ---
 # Technitium DNS Server Installation
 # Installs the server and bootstraps credentials from Doppler.
-# Idempotent: skips installation if already running, skips password
-# change if default password no longer works (already changed).
+# Idempotent: local unit and version-marker state controls build deployment;
+# API calls configure credentials after the build path is settled.
 
 - name: Validate admin password is defined
   ansible.builtin.assert:
@@ -13,21 +13,31 @@
       first deploy.
     quiet: true
 
-- name: Check if Technitium is already running
-  ansible.builtin.uri:
-    url: "{{ technitium_install_api_url }}/api/user/login"
-    method: GET
-    status_code: [200, 400, 405]
-    timeout: "{{ technitium_install_api_timeout }}"
-  register: technitium_install_check
-  failed_when: false
-  changed_when: false
-  # Read-only; the install condition needs a status result in check mode.
-  check_mode: false
+- name: Check for the Technitium DNS systemd unit
+  ansible.builtin.stat:
+    path: /etc/systemd/system/dns.service
+  register: technitium_install_dns_unit_file
 
-- name: Download and verify the pinned Technitium app build before installation
-  ansible.builtin.include_tasks: download_app.yml
-  when: technitium_install_check.status == -1
+- name: Check the installed Technitium version marker
+  ansible.builtin.stat:
+    path: "{{ technitium_install_version_marker }}"
+  register: technitium_install_version_marker_stat
+
+- name: Read the installed Technitium version marker
+  ansible.builtin.slurp:
+    src: "{{ technitium_install_version_marker }}"
+  register: technitium_install_version_marker_content
+  when: technitium_install_version_marker_stat.stat.exists
+
+- name: Decide whether the pinned Technitium build needs deployment
+  ansible.builtin.set_fact:
+    technitium_install_deployment_required: >-
+      {{ not (
+           (technitium_install_dns_unit_file.stat.exists | default(false)) and
+           (technitium_install_version_marker_stat.stat.exists | default(false)) and
+           ((technitium_install_version_marker_content.content | default('') | b64decode | trim) ==
+            (technitium_install_app_version | trim))
+         ) }}
 
 # The runtime tasks below are idempotent and run on EVERY converge, not just
 # the fresh-install path: a server bump onto a newer target framework (15.x is
@@ -102,10 +112,8 @@
   failed_when: false
 
 - name: Require the pinned build's framework before touching the server
-  # THE safety gate. The binaries are swapped while dns.service is stopped, and a
-  # framework mismatch fails at assembly load — i.e. AFTER the old build is gone.
-  # Asserting here means a runtime that the muxer cannot see stops the play with
-  # DNS still serving, instead of stranding a stopped server with no rollback.
+  # A runtime mismatch stops before the versioned release is activated, leaving
+  # the existing DNS process on its current build.
   ansible.builtin.assert:
     that:
       - >-
@@ -121,51 +129,12 @@
     quiet: true
   when: not ansible_check_mode
 
-- name: Install Technitium DNS server (bare-metal from mirror)
-  when: technitium_install_check.status == -1
-  block:
-    - name: Deploy the pinned Technitium app build
-      ansible.builtin.include_tasks: deploy_app.yml
+- name: Deploy or upgrade Technitium when local state differs from the pin
+  ansible.builtin.include_tasks: upgrade.yml
+  when: technitium_install_deployment_required | bool
 
-    # Under --check a first install only previews, so the service step below skips.
-    - name: Check for the Technitium DNS systemd unit
-      ansible.builtin.stat:
-        path: /etc/systemd/system/dns.service
-      register: technitium_install_dns_unit_file
-      when: ansible_check_mode
-
-    - name: Install the dns.service systemd unit
-      ansible.builtin.template:
-        src: dns.service.j2
-        dest: /etc/systemd/system/dns.service
-        mode: "0644"
-
-    - name: Enable and start Technitium DNS
-      ansible.builtin.systemd_service:
-        name: dns.service
-        enabled: true
-        state: started
-        daemon_reload: true
-      when: not ansible_check_mode or technitium_install_dns_unit_file.stat.exists
-
-    - name: Wait for Technitium to start
-      ansible.builtin.uri:
-        url: "{{ technitium_install_api_url }}"
-        method: GET
-        status_code: [200, 301, 302]
-        timeout: "{{ technitium_install_api_timeout }}"
-      register: technitium_install_wait
-      check_mode: false
-      retries: 12
-      delay: 5
-      until: technitium_install_wait.status in [200, 301, 302]
-      changed_when: false
-      when: >-
-        not ansible_check_mode or
-        (technitium_install_legacy_muxer.stat.exists | default(false))
-
-# The API reads below change no server state; they run under --check so a
-# preview reaches the real upgrade decision (uri itself has no check mode).
+# The API reads below change no server state; local files already decided whether
+# a build deployment is needed, and uri itself has no check mode.
 - name: Try login with default password
   ansible.builtin.uri:
     url: "{{ technitium_install_api_url }}/api/user/login"
@@ -230,33 +199,6 @@
   check_mode: false
   no_log: true
 
-- name: Read the running server version
-  # /api/user/login does NOT carry an info block — only /api/user/session/get
-  # reports info.version. Reading the version off the login response yields an
-  # undefined attribute, so the upgrade gate can never compare a real version.
-  ansible.builtin.uri:
-    url: >-
-      {{ technitium_install_api_url }}/api/user/session/get?token={{
-      technitium_install_login.json.token }}
-    method: GET
-    return_content: true
-    timeout: "{{ technitium_install_api_timeout }}"
-  register: technitium_install_session
-  changed_when: false
-  failed_when: technitium_install_session.json.status | default('') != "ok"
-  check_mode: false
-  no_log: true
-
-# Upgrade only when the authenticated session reports a version different from
-# the pinned build.
-- name: Upgrade Technitium DNS server to the pinned version
-  ansible.builtin.include_tasks: upgrade.yml
-  when:
-    - technitium_install_check.status != -1
-    - >-
-      (technitium_install_session.json.info.version | default('', true)) !=
-      (technitium_install_app_version_clean | trim)
-
 # NOTE: this role deliberately does NOT create an API token. It used to call
 # /api/user/createToken on every converge, which mints a NEW long-lived token
 # that never expires — the server does not deduplicate by tokenName, so every
@@ -269,19 +211,12 @@
 # If a durable token is ever needed again, mint it ONCE out-of-band and inject
 # it — do not re-add a per-converge createToken call.
 - name: Verify Technitium DNS is healthy
-  # Reuses an existing session token instead of minting a permanent one.
-  # Prefer the post-upgrade login: the upgrade block stops and restarts the
-  # service, which invalidates the pre-upgrade session token, so it re-logs in
-  # as technitium_install_upgrade_login. Fall back to the pre-upgrade token
-  # when no upgrade ran (fresh install or steady state), where it is still
-  # valid. Technitium authenticates via the ?token=... query parameter, NOT an
-  # X-Api-Token header — the header is silently ignored and the server responds
-  # with "Parameter 'token' missing."
+  # Reuses the configured-password login session token. Technitium authenticates
+  # via the ?token=... query parameter, not an X-Api-Token header.
   ansible.builtin.uri:
     url: >-
       {{ technitium_install_api_url }}/api/zones/list?token={{
-      technitium_install_upgrade_login.json.token
-      | default(technitium_install_login.json.token) }}
+      technitium_install_login.json.token }}
     method: GET
     return_content: true
     timeout: "{{ technitium_install_api_timeout }}"

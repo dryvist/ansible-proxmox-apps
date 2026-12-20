@@ -46,10 +46,7 @@ GUARDED_UNARCHIVES = (
         ("Ensure the AutoKuma static-monitors directory exists", "status_stack_autokuma_directory"),
     )),
     ("roles/technitium_install/tasks/deploy_app.yml", "Extract the Technitium app distribution", (
-        ("Ensure the Technitium app directory exists", "technitium_install_app_directory"),
-    )),
-    ("roles/technitium_install/tasks/upgrade.yml", "Restore the pre-upgrade Technitium app and data", (
-        ("Back up the existing Technitium app build and data for rollback", "technitium_install_upgrade_backup"),
+        ("Create Technitium build staging directory", "technitium_install_staging_directory"),
     )),
     ("roles/wall/tasks/main.yml", "Unpack the verified archives", (
         ("Create the wall directories", "wall_directories"),
