@@ -155,14 +155,14 @@ class GatusCatalogProbe(unittest.TestCase):
             "icmp": [],
             "tcp": [],
             "http": [{
-                "name": "technitium-dns-node",
+                "name": "technitium-api-node",
                 "fqdn": "dns-node.example.test",
                 "port": 5380,
                 "path": "/",
                 "expect_status": [200, 301, 302],
                 "group": "service",
             }],
-        })["http-technitium-dns-node"]
+        })["http-technitium-api-node"]
         self.assertEqual(ep["url"], "http://dns-node.example.test:5380/")
         self.assertEqual(ep["conditions"], ["[STATUS] == any(200, 301, 302)"])
 

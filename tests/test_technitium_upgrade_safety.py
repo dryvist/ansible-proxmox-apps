@@ -24,6 +24,9 @@ class TechnitiumUpgradeSafety(unittest.TestCase):
         cls.deploy = yaml.safe_load((ROLE / "tasks" / "deploy_app.yml").read_text(encoding="utf-8"))
         cls.download = yaml.safe_load((ROLE / "tasks" / "download_app.yml").read_text(encoding="utf-8"))
         cls.defaults = yaml.safe_load((ROLE / "defaults" / "main.yml").read_text(encoding="utf-8"))
+        cls.dns_playbook = yaml.safe_load(
+            (ROOT / "playbooks/site/02-dns-and-pipeline.yml").read_text(encoding="utf-8")
+        )
 
     def test_installed_build_uses_the_unit_and_version_marker_not_the_api(self):
         unit = _task(self.main, "Check for the Technitium DNS systemd unit")
@@ -54,6 +57,10 @@ class TechnitiumUpgradeSafety(unittest.TestCase):
         )
         self.assertEqual(rendered.strip(), "False")
 
+        install_play = _task(self.dns_playbook, "Install and bootstrap Technitium DNS server")
+        self.assertEqual(install_play["serial"], 1)
+        self.assertEqual(install_play["max_fail_percentage"], 0)
+
     def test_changed_build_is_staged_switched_restarted_then_checked_before_cleanup(self):
         deployment = _task(self.upgrade, "Deploy the pinned Technitium build from local state")
         block = deployment["block"]
@@ -63,6 +70,9 @@ class TechnitiumUpgradeSafety(unittest.TestCase):
         switch = _task(block, "Atomically switch to the pinned Technitium build")
         restart = _task(block, "Enable and restart Technitium DNS for the changed build")
         wait = _task(block, "Wait for Technitium after the build restart")
+        backup = _task(block, "Back up Technitium DNS data before switching builds")
+        login = _task(block, "Log in to the upgraded server")
+        verify = _task(block, "Confirm the upgraded server reports the pinned version")
         marker = _task(block, "Record the healthy Technitium build version")
         cleanup = _task(self.upgrade, "Remove the previous versioned Technitium build after health succeeds")
 
@@ -73,7 +83,38 @@ class TechnitiumUpgradeSafety(unittest.TestCase):
         self.assertNotEqual(restart["ansible.builtin.systemd_service"]["state"], "started")
         self.assertLess(names.index(switch["name"]), names.index(restart["name"]))
         self.assertLess(names.index(restart["name"]), names.index(wait["name"]))
+        self.assertLess(names.index(backup["name"]), names.index(switch["name"]))
+        self.assertIn(
+            "technitium_install_previous_build_path | default('') | length > 0",
+            backup["when"],
+        )
+        self.assertIn("not ansible_check_mode", backup["when"])
+        self.assertEqual(backup["community.general.archive"]["path"], "{{ technitium_install_data_dir }}")
+        self.assertEqual(backup["community.general.archive"]["mode"], "0600")
+        backup_path = deployment["vars"]["technitium_install_data_backup_path"]
+        self.assertEqual(backup["community.general.archive"]["dest"], "{{ technitium_install_data_backup_path }}")
+        self.assertIn("b64decode", backup_path)
+        self.assertIn("unknown", backup_path)
+        backup_directory = _task(block, "Ensure the Technitium backup directory exists before upgrade")
+        self.assertEqual(backup_directory["ansible.builtin.file"]["mode"], "0700")
+        self.assertEqual(self.defaults["technitium_install_backup_dir"], "/var/backups/technitium")
         self.assertLess(names.index(wait["name"]), names.index(marker["name"]))
+        self.assertLess(names.index(wait["name"]), names.index(login["name"]))
+        self.assertLess(names.index(login["name"]), names.index(verify["name"]))
+        self.assertLess(names.index(verify["name"]), names.index(marker["name"]))
+        self.assertTrue(login["no_log"])
+        self.assertTrue(verify["no_log"])
+
+        rescue = deployment["rescue"]
+        restore = _task(rescue, "Restore the pre-upgrade Technitium data")
+        rollback_restart = _task(rescue, "Restart Technitium on the restored build")
+        rescue_names = [task["name"] for task in rescue]
+        self.assertLess(
+            rescue_names.index("Atomically restore the previous Technitium build link"),
+            rescue_names.index(restore["name"]),
+        )
+        self.assertLess(rescue_names.index(restore["name"]), rescue_names.index(rollback_restart["name"]))
+        self.assertIn("technitium_install_data_backup is succeeded", restore["when"])
         self.assertGreater(self.upgrade.index(cleanup), self.upgrade.index(deployment))
         self.assertGreater(self.upgrade.index(
             _task(self.upgrade, "Remove the legacy Technitium app directory after health succeeds")
@@ -109,7 +150,7 @@ class TechnitiumUpgradeSafety(unittest.TestCase):
         self.assertTrue(condition(item={"value": {"tags": ["dns"]}}))
         self.assertFalse(condition(item={"value": {"tags": ["vm"]}}))
         values = probe["ansible.builtin.set_fact"]["monitor_targets_http"]
-        self.assertIn("technitium-dns-", values)
+        self.assertIn("technitium-api-", values)
         self.assertIn("monitor_targets_technitium_api_port", values)
         self.assertIn("[200, 301, 302]", values)
         rendered = environment.from_string(values).render(
@@ -119,7 +160,7 @@ class TechnitiumUpgradeSafety(unittest.TestCase):
             tofu_data={"domain": "example.test"},
         )
         self.assertEqual(yaml.safe_load(rendered), [{
-            "name": "technitium-dns-mt-technitium",
+            "name": "technitium-api-mt-technitium",
             "fqdn": "mt-technitium.example.test",
             "port": 5380,
             "path": "/",
