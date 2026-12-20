@@ -1,5 +1,33 @@
 # Changelog
 
+## [5.159.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.158.1...v5.159.0) (2026-12-20)
+
+
+### Features
+
+* **grafana_stack:** alert on failing, stale or missing disk SMART data ([#4721](https://github.com/dryvist/ansible-proxmox-apps/issues/4721)) ([1a719a7](https://github.com/dryvist/ansible-proxmox-apps/commit/1a719a7deff538244295b12ae5603723c7e2f16a))
+
+## [5.158.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.158.0...v5.158.1) (2026-12-20)
+
+
+### Bug Fixes
+
+* **grafana_stack:** pin dashboards v1.60.1 ([#4726](https://github.com/dryvist/ansible-proxmox-apps/issues/4726)) ([5583b69](https://github.com/dryvist/ansible-proxmox-apps/commit/5583b69def8583732eb7674c9411335d29452242))
+
+## [5.158.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.157.4...v5.158.0) (2026-12-20)
+
+
+### Features
+
+* **youtrack:** pin ansible-youtrack v0.13.0 for the two-line closure posts ([#4722](https://github.com/dryvist/ansible-proxmox-apps/issues/4722)) ([c264a35](https://github.com/dryvist/ansible-proxmox-apps/commit/c264a357dd1cdd657c2305ff2b901983d27b2d74))
+
+## [5.157.4](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.157.3...v5.157.4) (2026-12-19)
+
+
+### Bug Fixes
+
+* **youtrack:** pin ansible-youtrack v0.12.2 for the closure-log fix ([#4718](https://github.com/dryvist/ansible-proxmox-apps/issues/4718)) ([f42cd30](https://github.com/dryvist/ansible-proxmox-apps/commit/f42cd307b4b42933b8f10223f358562af01e4a48))
+
 ## [5.157.3](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.157.2...v5.157.3) (2026-12-19)
 
 
