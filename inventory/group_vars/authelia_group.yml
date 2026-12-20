@@ -7,3 +7,31 @@
 
 # On: the converge renders the clients and asserts its required inputs.
 authelia_bao_elevation_enabled: true
+
+# Optional household SSO user; its username and one-time password come from
+# this OpenBao leaf at converge time.
+authelia_household_user_secret:
+  zone: int
+  service: authelia
+  instance: household
+  access: rw
+# The household record, built from the leaf the Authelia play reads; empty when
+# the leaf is absent.
+authelia_household_users: >-
+  {{ [
+       {
+         'username': authelia_household_username,
+         'display_name': authelia_household_username | title,
+         'email': authelia_household_username ~ '@' ~ tofu_data.domain,
+         'groups': [],
+         'domains': ['3d.' ~ authelia_cookie_domain],
+         'password': authelia_household_secret_values[
+           authelia_household_user_secret | combine({'kind': 'PASSWORD'}) | dryvist.homelab.secret_path('field')],
+       }
+     ] if authelia_household_secret_values | length > 0 else [] }}
+authelia_household_username: >-
+  {{ authelia_household_secret_values[
+       authelia_household_user_secret | combine({'kind': 'USERNAME'}) | dryvist.homelab.secret_path('field')]
+     | default('') }}
+authelia_household_secret_values: >-
+  {{ (authelia_household_user_secret_result | default({})).secret | default({}) }}
