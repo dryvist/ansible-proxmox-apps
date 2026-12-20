@@ -68,6 +68,7 @@
   vars:
     postgres_ha_patroni_rest_port: 8008
     postgres_ha_test_members: "{{ groups['postgres_patroni_test_group'] }}"
+    postgres_ha_test_survivors: "{{ postgres_ha_test_members | difference([postgres_ha_test_leader]) | sort }}"
 
   tasks:
     - name: Compute each member's leader flag
@@ -190,28 +191,33 @@
         name: patroni
         state: stopped
 
-    - name: Wait for one of the remaining members to become the new leader
+    # Poll cluster state instead of waiting for EVERY survivor's /primary
+    # endpoint to succeed: a healthy replica correctly keeps returning 503.
+    - name: Wait for the surviving cluster to report exactly one new leader
       ansible.builtin.uri:
-        url: "http://127.0.0.1:{{ postgres_ha_patroni_rest_port }}/primary"
-      delegate_to: "{{ item }}"
-      loop: "{{ postgres_ha_test_members | difference([postgres_ha_test_leader]) }}"
-      loop_control:
-        label: "{{ item }}"
-      register: postgres_ha_test_new_leader_check
-      until: (postgres_ha_test_new_leader_check.status | default(0)) == 200
+        url: "http://127.0.0.1:{{ postgres_ha_patroni_rest_port }}/cluster"
+        return_content: true
+      delegate_to: "{{ postgres_ha_test_survivors | first }}"
+      register: postgres_ha_test_cluster_after_failover
+      vars:
+        leaders: >-
+          {{ postgres_ha_test_cluster_after_failover.json.members | default([])
+             | selectattr('role', 'defined') | selectattr('role', 'equalto', 'leader') | list }}
+      until:
+        - (postgres_ha_test_cluster_after_failover.status | default(0)) == 200
+        - leaders | length == 1
+        - (leaders | first).name | default('') in postgres_ha_test_survivors
       retries: 15
       delay: 4
-      failed_when: false
       changed_when: false
 
     - name: Determine the newly elected leader
       vars:
-        candidates: "{{ postgres_ha_test_members | difference([postgres_ha_test_leader]) }}"
-        candidate_statuses: "{{ postgres_ha_test_new_leader_check.results | map(attribute='status') | list }}"
+        leaders: >-
+          {{ postgres_ha_test_cluster_after_failover.json.members
+             | selectattr('role', 'defined') | selectattr('role', 'equalto', 'leader') | list }}
       ansible.builtin.set_fact:
-        postgres_ha_test_new_leader: >-
-          {{ (dict(candidates | zip(candidate_statuses)) | dict2items)
-             | selectattr('value', 'equalto', 200) | map(attribute='key') | list | first }}
+        postgres_ha_test_new_leader: "{{ (leaders | first).name }}"
 
     - name: Assert a different member was promoted
       ansible.builtin.assert:
@@ -225,6 +231,16 @@
         success_msg: >-
           Failover promoted {{ postgres_ha_test_new_leader }} after
           {{ postgres_ha_test_leader }} was stopped.
+
+    - name: Verify the promoted member is running as primary with the leader lock
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ postgres_ha_patroni_rest_port }}/primary"
+      delegate_to: "{{ postgres_ha_test_new_leader }}"
+      register: postgres_ha_test_new_leader_check
+      until: (postgres_ha_test_new_leader_check.status | default(0)) == 200
+      retries: 15
+      delay: 4
+      changed_when: false
 
     - name: Query the vector extension on the new leader after failover
       become: true
