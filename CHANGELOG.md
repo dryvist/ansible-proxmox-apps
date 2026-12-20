@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.168.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.168.0...v5.168.1) (2026-12-20)
+
+
+### Bug Fixes
+
+* **molecule:** poll elected patroni leader once ([#4783](https://github.com/dryvist/ansible-proxmox-apps/issues/4783)) ([dd38d76](https://github.com/dryvist/ansible-proxmox-apps/commit/dd38d761085e7b1edb9b24ba6b2271cd676f625b))
+
 ## [5.168.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.167.0...v5.168.0) (2026-12-20)
 
 
