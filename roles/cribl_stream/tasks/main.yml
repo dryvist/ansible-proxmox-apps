@@ -270,13 +270,48 @@
     - cribl_stream_entry_context.active | bool
     - cribl_stream_run_pipelines | default(false) | bool
 
+- name: Read the optional Agent Evals HEC token from OpenBao
+  community.hashi_vault.vault_kv2_get:
+    url: "{{ lookup('env', 'BAO_ADDR') }}"
+    auth_method: token
+    token: "{{ lookup('env', 'BAO_TOKEN') | default(lookup('env', 'VAULT_TOKEN'), true) }}"
+    engine_mount_point: "{{ cribl_stream_agent_evals_hec_secret | dryvist.homelab.secret_path('mount') }}"
+    path: "{{ cribl_stream_agent_evals_hec_secret | dryvist.homelab.secret_path('path') }}"
+  register: cribl_stream_agent_evals_hec_secret_result
+  delegate_to: localhost
+  connection: local
+  become: false
+  vars:
+    ansible_become: false
+  changed_when: false
+  failed_when: >-
+    cribl_stream_agent_evals_hec_secret_result is failed
+    and not (
+      'invalid or missing path' in (cribl_stream_agent_evals_hec_secret_result.msg | default('') | lower)
+    )
+  no_log: true
+  tags:
+    - cribl_stream_inputs
+
+- name: Resolve the optional Agent Evals HEC token
+  ansible.builtin.set_fact:
+    cribl_stream_agent_evals_hec_token: >-
+      {{ (cribl_stream_agent_evals_hec_secret_result.secret | default({}))[
+           cribl_stream_agent_evals_hec_secret | dryvist.homelab.secret_path('field')
+         ] | default('', true) }}
+  no_log: true
+  tags:
+    - cribl_stream_inputs
+
 - name: Deploy Cribl Stream inputs configuration
+  # The generated file contains HEC credentials, so Ansible must not print its diff.
   ansible.builtin.template:
     src: inputs.yml.j2
     dest: "{{ cribl_stream_install_dir }}/local/cribl/inputs.yml"
     owner: "{{ cribl_stream_user }}"
     group: "{{ cribl_stream_group }}"
     mode: "0644"
+  no_log: true
   notify: Restart cribl stream
   tags:
     - cribl_stream_inputs
