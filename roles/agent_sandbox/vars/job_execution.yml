@@ -51,7 +51,7 @@ agent_sandbox_job_source_changes:
             -e "AGENT_MODEL_CLASS=$8"
             -e "AGENT_JOB_RUN=$2"
             -v "$AGENT_JOB_ENTRYPOINT:$AGENT_JOB_IMAGE_ENTRYPOINT:ro"
-    - before: '  budget="${AGENT_TIMEOUT:-$AGENT_TIMEOUT_DEFAULT}"'
+    - before: '  echo "$DISPATCH_BACKSTOP_SECONDS" >"$rdir/backstop_seconds"'
       after: |2-
           model_id=
           for name in "${names[@]}"; do
@@ -63,6 +63,7 @@ agent_sandbox_job_source_changes:
           else
             budget=$(agent_timeout_for_class "$model_class")
           fi
+          echo "$budget" >"$rdir/backstop_seconds"
     - before: '  container_args "$id" "$run" "$tool" "$repo" "$cont" "$tty" "$mode"'
       after: '  container_args "$id" "$run" "$tool" "$repo" "$cont" "$tty" "$mode" "$model_class"'
     - before: '  mode=$(job_get "$id" .mode 2>/dev/null || echo start)'
