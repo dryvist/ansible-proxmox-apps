@@ -19,7 +19,7 @@ DISPATCH = re.compile(r"openhands:dispatch task=(\S+) attempt=(\S+)")
 
 
 def task_result(job: dict) -> dict | None:
-    """Accept only the latest dispatch result; its reason must be non-empty."""
+    """Accept only the latest dispatch result; reason=(.+) rejects an empty reason on purpose."""
     dispatch = DISPATCH.fullmatch((job.get("dispatch") or "").strip())
     result = RESULT.fullmatch((job.get("result") or "").strip())
     if not dispatch or not result or dispatch.group(1) != str(job["id"]):
