@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.158.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.158.0...v5.158.1) (2026-12-20)
+
+
+### Bug Fixes
+
+* **grafana_stack:** pin dashboards v1.60.1 ([#4726](https://github.com/dryvist/ansible-proxmox-apps/issues/4726)) ([5583b69](https://github.com/dryvist/ansible-proxmox-apps/commit/5583b69def8583732eb7674c9411335d29452242))
+
 ## [5.158.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.157.4...v5.158.0) (2026-12-20)
 
 
