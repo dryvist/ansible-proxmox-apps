@@ -57,13 +57,43 @@
           {{ lookup('ansible.builtin.file', playbook_dir ~ '/../../playbooks/site/04-secrets-and-collab-apps.yml')
              | from_yaml }}
 
-    - name: Select the optional household user include_role task from the parsed play
+    - name: Select the household user include from the parsed play
       ansible.builtin.set_fact:
-        authelia_source_task: >-
+        authelia_source_include: >-
           {{ (authelia_source_plays | map(attribute='pre_tasks', default=[]) | flatten)
              | selectattr('name', 'defined')
              | selectattr('name', 'equalto', 'Read the optional Authelia household user from OpenBao')
              | first }}
+        authelia_source_task_file: >-
+          {{ lookup('ansible.builtin.file', playbook_dir ~ '/../../playbooks/tasks/authelia_household_user.yml')
+             | from_yaml }}
+
+    - name: Assert the play runs the household user task file before the role
+      ansible.builtin.assert:
+        quiet: true
+        that:
+          - authelia_source_include['ansible.builtin.include_tasks'].file == '../tasks/authelia_household_user.yml'
+          - "'authelia' in authelia_source_include['ansible.builtin.include_tasks'].apply.tags"
+
+    - name: Select the optional household user include_role task from the task file
+      ansible.builtin.set_fact:
+        authelia_source_task: >-
+          {{ authelia_source_task_file
+             | selectattr('name', 'defined')
+             | selectattr('name', 'equalto', 'Read the optional Authelia household user from OpenBao')
+             | first }}
+        authelia_source_assert: >-
+          {{ authelia_source_task_file
+             | selectattr('name', 'defined')
+             | selectattr('name', 'equalto', 'Require an OpenBao address for the household user read')
+             | first }}
+
+    - name: Assert the address check runs before the household read
+      ansible.builtin.assert:
+        quiet: true
+        that:
+          - authelia_source_task_file[0].name == 'Require an OpenBao address for the household user read'
+          - "'SECRET_STORE_ADDR' in authelia_source_assert['ansible.builtin.assert'].that[0]"
 
     - name: Select the OpenBao household domain settings
       ansible.builtin.set_fact:
