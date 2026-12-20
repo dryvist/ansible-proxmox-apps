@@ -52,7 +52,8 @@ def sources():
 
 
 def bash(script, tmp_path, *, timeout=None, **values):
-    env = dict(os.environ, **values)
+    # The dispatcher profile exports the backstop on the host; the tests stand in for it.
+    env = dict(os.environ, AGENT_JOB_BACKSTOP_SECONDS=str(DEFAULTS["agent_sandbox_job_backstop_seconds"]), **values)
     env.update(GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_SYSTEM="/dev/null")
     return subprocess.run(
         ["bash", "-euo", "pipefail", "-c", script],

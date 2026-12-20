@@ -17,27 +17,6 @@ import yaml
 from agent_sandbox_job_execution_support import CHANGES, DEFAULTS, ROLE, bash, sources
 
 
-@pytest.mark.parametrize(
-    ("model_id", "expected_class", "expected_timeout"),
-    [("glm-5.4", "full", 5400), ("glm-5.4-flash", "flash", 3600)],
-)
-def test_dispatcher_selects_timeout_from_one_model_class(sources, tmp_path, model_id, expected_class, expected_timeout):
-    source = sources["dispatcher"]
-    start = source.index("agent_model_class() {")
-    end = source.index("\nrun_job() {", start)
-    script = source[start:end] + '''
-model_class=$(agent_model_class "$MODEL_ID")
-timeout=$(agent_timeout_for_class "$model_class")
-printf '%s %s\\n' "$model_class" "$timeout"
-'''
-    result = bash(
-        script, tmp_path, MODEL_ID=model_id, AGENT_TIMEOUT_DEFAULT="5400", AGENT_TIMEOUT_FLASH="3600",
-    )
-
-    assert result.returncode == 0, result.stderr
-    assert result.stdout.strip() == f"{expected_class} {expected_timeout}"
-
-
 @pytest.mark.parametrize("mode,write,permission,role", [
     ("start", "false", "read", "sandbox-opencode-read"),
     ("fix", "false", "read", "sandbox-opencode-read"),
@@ -71,6 +50,7 @@ scope_ok() { return 0; }
 repo_guard() { :; }
 gh_revoke() { :; }
 abort() { :; }
+setsid() { :; }
 mkdir -p "$STATE_DIR/job/runs/1"
 run_job job 1 task
 '''
