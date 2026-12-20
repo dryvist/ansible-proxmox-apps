@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.163.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.162.0...v5.163.0) (2026-12-20)
+
+
+### Features
+
+* **ntfy:** add optional YouTrack eval route ([#4747](https://github.com/dryvist/ansible-proxmox-apps/issues/4747)) ([954d2cc](https://github.com/dryvist/ansible-proxmox-apps/commit/954d2cc65b68878d5b68702538b3de33eef4d43d))
+
 ## [5.162.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.161.0...v5.162.0) (2026-12-20)
 
 
