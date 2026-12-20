@@ -153,11 +153,14 @@
   changed_when: false
   check_mode: false
   no_log: true
+  when: not ansible_check_mode or technitium_install_dns_unit_file.stat.exists
 
 - name: Bootstrap credentials (default password still active)
-  when: >-
-    technitium_install_default_login.status == 200 and
-    (technitium_install_default_login.json.status | default('')) == 'ok'
+  when:
+    - technitium_install_default_login is not skipped
+    - >-
+      technitium_install_default_login.status == 200 and
+      (technitium_install_default_login.json.status | default('')) == 'ok'
   block:
     - name: Change admin password
       # Technitium /api/user/changePassword requires THREE parameters:
@@ -200,6 +203,7 @@
   failed_when: technitium_install_login.json.status | default('') != "ok"
   check_mode: false
   no_log: true
+  when: not ansible_check_mode or technitium_install_dns_unit_file.stat.exists
 
 # NOTE: this role deliberately does NOT create an API token. It used to call
 # /api/user/createToken on every converge, which mints a NEW long-lived token
@@ -227,3 +231,6 @@
   failed_when: technitium_install_health.json.status | default('') != "ok"
   check_mode: false
   no_log: true
+  when:
+    - technitium_install_login is not skipped
+    - not ansible_check_mode or technitium_install_dns_unit_file.stat.exists

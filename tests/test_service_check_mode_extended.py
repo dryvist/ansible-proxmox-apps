@@ -31,7 +31,12 @@ CASES = [
     },
     {
         "role": "technitium_install",
-        "tasks": [("tasks/upgrade.yml", "Enable and restart Technitium DNS for the changed build", "not ansible_check_mode or technitium_install_dns_unit_file.stat.exists")],
+        "tasks": [
+            ("tasks/main.yml", "Try login with default password", "not ansible_check_mode or technitium_install_dns_unit_file.stat.exists"),
+            ("tasks/main.yml", "Verify login with configured password", "not ansible_check_mode or technitium_install_dns_unit_file.stat.exists"),
+            ("tasks/main.yml", "Verify Technitium DNS is healthy", "not ansible_check_mode or technitium_install_dns_unit_file.stat.exists"),
+            ("tasks/upgrade.yml", "Enable and restart Technitium DNS for the changed build", "not ansible_check_mode or technitium_install_dns_unit_file.stat.exists"),
+        ],
     },
     {
         "role": "ntfy_docker",
