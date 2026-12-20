@@ -1,0 +1,17 @@
+---
+# Every persistent queue lives on its own data disk, never the OS disk.
+- name: Require the persistent-queue data disk
+  ansible.builtin.assert:
+    that:
+      - cribl_stream_pq_mount in (ansible_facts['mounts'] | map(attribute='mount') | list)
+    fail_msg: >-
+      {{ cribl_stream_pq_mount }} is not a separate mount. Persistent queues
+      never share the OS disk: add the data disk to this guest first.
+
+- name: Ensure the persistent-queue directory exists
+  ansible.builtin.file:
+    path: "{{ cribl_stream_pq_path }}"
+    state: directory
+    owner: "{{ cribl_stream_user }}"
+    group: "{{ cribl_stream_group }}"
+    mode: "0750"

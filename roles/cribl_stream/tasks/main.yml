@@ -270,25 +270,8 @@
     - cribl_stream_entry_context.active | bool
     - cribl_stream_run_pipelines | default(false) | bool
 
-- name: Require the persistent-queue data disk
-  ansible.builtin.assert:
-    that:
-      - cribl_stream_pq_mount in (ansible_facts['mounts'] | map(attribute='mount') | list)
-    fail_msg: >-
-      {{ cribl_stream_pq_mount }} is not a separate mount. Persistent queues
-      never share the OS disk: add the data disk to this guest first.
-  when: cribl_stream_pq_enabled | bool
-  tags:
-    - always
-    - cribl_stream_inputs
-
-- name: Ensure the persistent-queue directory exists
-  ansible.builtin.file:
-    path: "{{ cribl_stream_pq_path }}"
-    state: directory
-    owner: "{{ cribl_stream_user }}"
-    group: "{{ cribl_stream_group }}"
-    mode: "0750"
+- name: Prepare the persistent-queue data disk
+  ansible.builtin.import_tasks: persistent_queue.yml
   when: cribl_stream_pq_enabled | bool
   tags:
     - always
