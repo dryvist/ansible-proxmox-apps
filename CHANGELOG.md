@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.165.2](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.165.1...v5.165.2) (2026-12-20)
+
+
+### Bug Fixes
+
+* **cribl_stream:** read the agent-evals HEC token with a valid secret kind ([#4764](https://github.com/dryvist/ansible-proxmox-apps/issues/4764)) ([2f0ad82](https://github.com/dryvist/ansible-proxmox-apps/commit/2f0ad82199ca92c83ea133748a6da3a5140f98c8))
+
 ## [5.165.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.165.0...v5.165.1) (2026-12-20)
 
 
