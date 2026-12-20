@@ -1,5 +1,47 @@
 # Changelog
 
+## [5.168.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.168.0...v5.168.1) (2026-12-20)
+
+
+### Bug Fixes
+
+* **molecule:** poll elected patroni leader once ([#4783](https://github.com/dryvist/ansible-proxmox-apps/issues/4783)) ([dd38d76](https://github.com/dryvist/ansible-proxmox-apps/commit/dd38d761085e7b1edb9b24ba6b2271cd676f625b))
+
+## [5.168.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.167.0...v5.168.0) (2026-12-20)
+
+
+### Features
+
+* **agent_sandbox:** run nix-agent-sandbox 1.37.0 ([#4782](https://github.com/dryvist/ansible-proxmox-apps/issues/4782)) ([1a4b987](https://github.com/dryvist/ansible-proxmox-apps/commit/1a4b987f5099ee25423198592551274dd0aa878d))
+
+## [5.167.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.166.0...v5.167.0) (2026-12-20)
+
+
+### Features
+
+* **prometheus_stack:** read ZCode quota through the router pass-through ([#4777](https://github.com/dryvist/ansible-proxmox-apps/issues/4777)) ([2a87c45](https://github.com/dryvist/ansible-proxmox-apps/commit/2a87c458fc8772b9a763e8410e679fd4d58f59dc))
+
+## [5.166.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.165.4...v5.166.0) (2026-12-20)
+
+
+### Features
+
+* **agent_sandbox:** run nix-agent-sandbox 1.36.0 with ZCode jobs ([#4775](https://github.com/dryvist/ansible-proxmox-apps/issues/4775)) ([a176612](https://github.com/dryvist/ansible-proxmox-apps/commit/a176612858b83b84d2a5d4355217ddfda470d0b6))
+
+## [5.165.4](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.165.3...v5.165.4) (2026-12-20)
+
+
+### Bug Fixes
+
+* **authelia:** read the household user through the shared secrets role ([#4769](https://github.com/dryvist/ansible-proxmox-apps/issues/4769)) ([bc12b44](https://github.com/dryvist/ansible-proxmox-apps/commit/bc12b448f521e5ae29cf42580a0a1d27d366e5ee))
+
+## [5.165.3](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.165.2...v5.165.3) (2026-12-20)
+
+
+### Bug Fixes
+
+* **apt_cacher_ng:** pass through the Adoptium apt repository ([#4768](https://github.com/dryvist/ansible-proxmox-apps/issues/4768)) ([132cb3a](https://github.com/dryvist/ansible-proxmox-apps/commit/132cb3a5fbac1c0873918c5c7a4ac2161696f2f7))
+
 ## [5.165.2](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.165.1...v5.165.2) (2026-12-20)
 
 
