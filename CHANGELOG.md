@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.167.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.166.0...v5.167.0) (2026-12-20)
+
+
+### Features
+
+* **prometheus_stack:** read ZCode quota through the router pass-through ([#4777](https://github.com/dryvist/ansible-proxmox-apps/issues/4777)) ([2a87c45](https://github.com/dryvist/ansible-proxmox-apps/commit/2a87c458fc8772b9a763e8410e679fd4d58f59dc))
+
 ## [5.166.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.165.4...v5.166.0) (2026-12-20)
 
 
