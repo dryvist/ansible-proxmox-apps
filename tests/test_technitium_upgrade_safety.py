@@ -132,8 +132,9 @@ class TechnitiumUpgradeSafety(unittest.TestCase):
         self.assertTrue(verify["no_log"])
 
         rescue = deployment["rescue"]
-        restore = _task(rescue, "Restore the pre-upgrade Technitium data")
-        rollback_restart = _task(rescue, "Restart Technitium on the restored build")
+        restore_data = _task(rescue, "Restore the pre-upgrade Technitium data")
+        finish_restore = _task(restore_data["always"], "Finish restored data cleanup and restart DNS")
+        rollback_restart = _task(finish_restore["always"], "Restart Technitium on the restored build")
         self.assertIn(
             "technitium_install_upgrade_service_stopped | default(false) | bool",
             " ".join(rollback_restart["when"]),
@@ -141,10 +142,11 @@ class TechnitiumUpgradeSafety(unittest.TestCase):
         rescue_names = [task["name"] for task in rescue]
         self.assertLess(
             rescue_names.index("Atomically restore the previous Technitium build link"),
-            rescue_names.index(restore["name"]),
+            rescue_names.index(restore_data["name"]),
         )
-        self.assertLess(rescue_names.index(restore["name"]), rescue_names.index(rollback_restart["name"]))
-        self.assertIn("technitium_install_data_backup is changed", restore["when"])
+        self.assertLess(rescue_names.index(restore_data["name"]), rescue_names.index(
+            "Report the failed Technitium build deployment"
+        ))
         self.assertGreater(self.upgrade.index(cleanup), self.upgrade.index(deployment))
         self.assertGreater(self.upgrade.index(
             _task(self.upgrade, "Remove the legacy Technitium app directory after health succeeds")
@@ -201,17 +203,39 @@ class TechnitiumUpgradeSafety(unittest.TestCase):
     def test_data_rollback_is_gated_on_a_written_backup_archive(self):
         deployment = _task(self.upgrade, "Deploy the pinned Technitium build from local state")
         rescue = deployment["rescue"]
-        remove = _task(rescue, "Remove the failed Technitium data path before restoring its archive")
         restore = _task(rescue, "Restore the pre-upgrade Technitium data")
+        restore_tasks = restore["block"]
+        extract = _task(restore_tasks, "Extract the pre-upgrade Technitium data to staging")
+        preserve = _task(restore_tasks, "Move the failed Technitium data path aside after restore extraction")
+        install = _task(restore_tasks, "Move restored Technitium data into place")
+        finish = _task(restore["always"], "Finish restored data cleanup and restart DNS")
+        remove = _task(finish["block"], "Remove the failed Technitium data copy after restore succeeds")
+        rollback_restart = _task(finish["always"], "Restart Technitium on the restored build")
 
-        for task in (remove, restore):
+        restore_names = [task["name"] for task in restore_tasks]
+        self.assertLess(restore_names.index(extract["name"]), restore_names.index(preserve["name"]))
+        self.assertLess(restore_names.index(extract["name"]), restore_names.index(install["name"]))
+        self.assertEqual(extract["ansible.builtin.unarchive"]["dest"], "{{ technitium_install_data_restore_staging_dir }}")
+        self.assertEqual(preserve["ansible.builtin.command"]["argv"][:2], ["mv", "-T"])
+        self.assertEqual(install["ansible.builtin.command"]["argv"][:2], ["mv", "-T"])
+        self.assertEqual(
+            remove["ansible.builtin.file"]["path"],
+            "{{ technitium_install_data_failed_path }}",
+        )
+        self.assertIn(
+            "technitium_install_data_restore_complete | default(false) | bool",
+            remove["when"],
+        )
+        self.assertIn("dns.service", rollback_restart["ansible.builtin.systemd_service"]["name"])
+
+        for task in (extract, preserve, install):
             self.assertEqual(task["when"][0], "technitium_install_data_backup is defined")
             self.assertIn("technitium_install_data_backup is changed", task["when"])
-            self.assertNotIn("technitium_install_data_backup is succeeded", task["when"])
             self.assertIn("not ansible_check_mode", task["when"])
 
-        rescue_names = [task["name"] for task in rescue]
-        self.assertLess(rescue_names.index(remove["name"]), rescue_names.index(restore["name"]))
+        always_names = [task["name"] for task in deployment["always"]]
+        self.assertTrue(any("staging directory" in name for name in always_names))
+        self.assertTrue(any("tarball" in name for name in always_names))
 
 
 if __name__ == "__main__":
