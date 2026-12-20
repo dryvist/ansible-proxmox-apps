@@ -1,4 +1,5 @@
-  # Secondary trace fan-out: capped error queue, drop when full.
+{% import 'persistent_queue.j2' as pq with context %}
+  # Secondary trace fan-out: error queue on the shared disk, drop when full.
   otel_metrics_collector:
     id: otel_metrics_collector
     type: open_telemetry
@@ -21,10 +22,4 @@
       backoffRate: 2
       maxBackoff: 60000
     responseHonorRetryAfterHeader: true
-    onBackpressure: queue
-    pqMode: error
-    pqOnBackpressure: drop
-    pqPath: "$CRIBL_HOME/state/queues"
-    pqMaxFileSize: "100 MB"
-    pqMaxSize: "1 GB"
-    pqCompress: gzip
+{{ pq.destination('error', 'drop') }}

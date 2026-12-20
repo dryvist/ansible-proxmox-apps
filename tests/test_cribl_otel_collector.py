@@ -30,6 +30,8 @@ def context(enabled=False, namespace=""):
     variables = defaults()
     variables.update(fixture_vars("cribl_stream"))
     variables.update({
+        # A role run puts the role on the template lookup's search path.
+        "ansible_search_path": [str(ROLE)],
         "cribl_stream_otel_collector_enabled": enabled,
         "cribl_stream_otel_collector_url": "http://collector.example.invalid:4318",
         "cribl_stream_hec_namespace": namespace,

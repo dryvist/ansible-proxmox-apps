@@ -76,7 +76,7 @@
       - "'pipeline' not in _ch_outputs['clickhouse_llm_' ~ item]"
       - "_ch_outputs['clickhouse_llm_' ~ item].onBackpressure == 'queue'"
       - "_ch_outputs['clickhouse_llm_' ~ item].pqOnBackpressure == 'drop'"
-      - "_ch_outputs['clickhouse_llm_' ~ item].pqMaxSize == '1 GB'"
+      - "_ch_outputs['clickhouse_llm_' ~ item].pqMaxSize == cribl_stream_pq_max_size"
     fail_msg: "clickhouse_llm_{{ item }} is missing or misconfigured in the rendered outputs"
   loop: "{{ _ch.cribl_stream_clickhouse_tables }}"
   loop_control:
@@ -112,11 +112,12 @@
       - raw
       - host
 
-- name: Splunk outputs keep their blocking backpressure and HEC pipeline
+- name: Splunk outputs keep their queue-then-block backpressure and HEC pipeline
   ansible.builtin.assert:
     quiet: true
     that:
-      - "_ch_outputs.splunk_hec.onBackpressure == 'block'"
+      - "_ch_outputs.splunk_hec.onBackpressure == 'queue'"
+      - "_ch_outputs.splunk_hec.pqOnBackpressure == 'block'"
       - "_ch_outputs.splunk_hec.pipeline == cribl_stream_splunk_hec_post_processing_pipeline"
     fail_msg: "the Splunk output changed when the ClickHouse copies were added"
 

@@ -211,7 +211,7 @@
       could not be traced to a source on 2026-08-05. Mask PII (email), not
       the fields the logs exist to answer with.
 
-- name: Assert the secondary sinks drop under backpressure, HEC sinks do not
+- name: Assert every queue shares the data disk and only secondary sinks drop
   ansible.builtin.assert:
     that:
       # langfuse_otlp + phoenix_otlp: a dead sink must not gate in_otel
@@ -221,18 +221,21 @@
       # + victoriametrics_rw and prometheus_rw: the metrics fan-out must not
       # gate the route that also feeds Splunk.
       - "_cribl_stream_outputs_pi.count('type: prometheus') == 2"
-      # langfuse_otlp and both remote_write sinks drop; phoenix_otlp,
-      # victoriametrics_otlp, Grafana-to-ntfy, and critical Nautobot-to-Slack
-      # use capped disk queues that drop when full.
-      - "_cribl_stream_outputs_pi.count('onBackpressure: drop') == 3"
-      - "_cribl_stream_outputs_pi.count('onBackpressure: queue') == 5"
-      - "_cribl_stream_outputs_pi.count('pqOnBackpressure: drop') == 5"
-      # Every splunk_hec output (base + per-index) keeps its current
-      # block behaviour — unchanged by this fix.
+      # Both remote_write sinks drop with no queue. Langfuse, Phoenix, OTLP
+      # metrics, Grafana-to-ntfy, and critical Nautobot-to-Slack queue to
+      # disk and drop new events only when the queue is full.
+      - "_cribl_stream_outputs_pi.count('onBackpressure: drop') == 2"
+      - "_cribl_stream_outputs_pi.count('pqOnBackpressure: drop') == 6"
+      # Every splunk_hec output (base + per-index) queues and blocks when full.
       - "_cribl_stream_outputs_pi.count('type: splunk_hec')
-         == _cribl_stream_outputs_pi.count('onBackpressure: block')"
+         == _cribl_stream_outputs_pi.count('pqOnBackpressure: block')"
+      # Every queue uses the one shared path and size limit.
+      - "_cribl_stream_outputs_pi.count('onBackpressure: queue')
+         == _cribl_stream_outputs_pi.count('pqPath: \"' ~ cribl_stream_pq_path ~ '\"')"
+      - "_cribl_stream_outputs_pi.count('onBackpressure: queue')
+         == _cribl_stream_outputs_pi.count('pqMaxSize: \"' ~ cribl_stream_pq_max_size ~ '\"')"
     fail_msg: >-
-      outputs.yml.j2 must keep backpressure bounded on each secondary sink:
-      Langfuse and remote_write drop; Phoenix, Arize AX, OTLP metrics, Grafana-to-ntfy,
-      and critical Nautobot-to-Slack use capped disk queues that drop if full. Every splunk_hec
-      destination keeps its current onBackpressure: block.
+      outputs.yml.j2 must queue every disk-queued destination on the shared
+      data disk with the shared size limit. Remote_write sinks drop; secondary
+      sinks drop only when the queue is full; every splunk_hec destination
+      blocks when its queue is full.

@@ -97,8 +97,11 @@
                   else ''))
       or cribl_stream_hec_live.get('rejectUnauthorized', none) | bool
          != cribl_stream_splunk_hec_tls_verify | bool
-      or cribl_stream_hec_live.get('pqEnabled', none) | bool
-         != cribl_stream_pq_enabled | bool
+      or cribl_stream_hec_live.get('onBackpressure', '')
+         != ('queue' if cribl_stream_pq_enabled | bool else 'block')
+      or (cribl_stream_pq_enabled | bool
+          and (cribl_stream_hec_live.get('pqPath', '') != cribl_stream_pq_path
+               or cribl_stream_hec_live.get('pqMaxSize', '') != cribl_stream_pq_max_size))
       or ((cribl_stream_hec_namespace | default('')) | length > 0
           and (cribl_stream_per_index_indexes
                | map('regex_replace', '^', 'splunk_hec_') | list)

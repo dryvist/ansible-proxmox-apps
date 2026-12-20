@@ -14,6 +14,14 @@ cribl_stream_worker_count: >-
 
 # Persistent queue
 cribl_stream_pq_enabled: true
+# Queue files live on their own data disk, never the OS disk. The role fails
+# before it writes any config when this path is not a separate mount.
+cribl_stream_pq_mount: /opt/cribl/data
+cribl_stream_pq_path: "{{ cribl_stream_pq_mount }}/queues"
+# Every source and destination queue shares that one disk. Each queue's limit
+# is the whole disk, so the disk is the only cap: Cribl stops queueing when
+# the disk runs low. Cribl applies the limit as an average per Worker Process.
+cribl_stream_pq_max_size: "100 GB"
 
 # Mac Edge fan-out connections require the pack to be installed on Stream.
 cribl_stream_macos_fanout_enabled: true

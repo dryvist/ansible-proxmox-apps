@@ -33,6 +33,7 @@ BASE_VARS = {
     "cribl_stream_netflow_port": 2055,
     "cribl_stream_otel_port": 4318,
     "cribl_stream_pq_enabled": True,
+    **yaml.safe_load((ROOT / "tests/template_render/verify/cribl_stream/telemetry_vars.yml").read_text()),
     "cribl_stream_splunk_hec_token": "test-hec-token-placeholder",
     "cribl_stream_prometheus_rw_api_path": "/api/v1/write",
     "cribl_stream_prometheus_rw_port": 9090,

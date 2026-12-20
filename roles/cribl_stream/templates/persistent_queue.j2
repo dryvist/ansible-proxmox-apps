@@ -1,0 +1,27 @@
+{#- The one persistent-queue block for every Cribl Stream source and
+    destination. All queues share one data disk (cribl_stream_pq_path) and
+    one size limit (cribl_stream_pq_max_size). Call each macro at column 0;
+    it emits lines at the four-space field indent. -#}
+
+{#- mode: error | backpressure | always. on_full: block | drop, used when the
+    queue is full and, with queueing off, as the backpressure behaviour. -#}
+{% macro destination(mode, on_full) %}
+{% if cribl_stream_pq_enabled | bool %}
+    onBackpressure: queue
+    pqMode: {{ mode }}
+    pqOnBackpressure: {{ on_full }}
+    pqPath: "{{ cribl_stream_pq_path }}"
+    pqMaxFileSize: "100 MB"
+    pqMaxSize: "{{ cribl_stream_pq_max_size }}"
+    pqCompress: gzip
+{% else %}
+    onBackpressure: {{ on_full }}
+{% endif %}
+{%- endmacro %}
+
+{% macro source() %}
+    pqEnabled: {{ cribl_stream_pq_enabled | lower }}
+    pq:
+      path: "{{ cribl_stream_pq_path }}"
+      maxSize: "{{ cribl_stream_pq_max_size }}"
+{%- endmacro %}
