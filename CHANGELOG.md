@@ -1,5 +1,61 @@
 # Changelog
 
+## [5.165.4](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.165.3...v5.165.4) (2026-12-20)
+
+
+### Bug Fixes
+
+* **authelia:** read the household user through the shared secrets role ([#4769](https://github.com/dryvist/ansible-proxmox-apps/issues/4769)) ([bc12b44](https://github.com/dryvist/ansible-proxmox-apps/commit/bc12b448f521e5ae29cf42580a0a1d27d366e5ee))
+
+## [5.165.3](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.165.2...v5.165.3) (2026-12-20)
+
+
+### Bug Fixes
+
+* **apt_cacher_ng:** pass through the Adoptium apt repository ([#4768](https://github.com/dryvist/ansible-proxmox-apps/issues/4768)) ([132cb3a](https://github.com/dryvist/ansible-proxmox-apps/commit/132cb3a5fbac1c0873918c5c7a4ac2161696f2f7))
+
+## [5.165.2](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.165.1...v5.165.2) (2026-12-20)
+
+
+### Bug Fixes
+
+* **cribl_stream:** read the agent-evals HEC token with a valid secret kind ([#4764](https://github.com/dryvist/ansible-proxmox-apps/issues/4764)) ([2f0ad82](https://github.com/dryvist/ansible-proxmox-apps/commit/2f0ad82199ca92c83ea133748a6da3a5140f98c8))
+
+## [5.165.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.165.0...v5.165.1) (2026-12-20)
+
+
+### Bug Fixes
+
+* **technitium_install:** deploy pinned builds atomically ([#4744](https://github.com/dryvist/ansible-proxmox-apps/issues/4744)) ([fdb6dbc](https://github.com/dryvist/ansible-proxmox-apps/commit/fdb6dbc850ed80e29ab225fa91422bee7619912b))
+
+## [5.165.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.164.0...v5.165.0) (2026-12-20)
+
+
+### Features
+
+* **cribl_stream:** accept the agent-evals HEC token ([#4758](https://github.com/dryvist/ansible-proxmox-apps/issues/4758)) ([62b7127](https://github.com/dryvist/ansible-proxmox-apps/commit/62b7127261d24c82a53d24281d7fe4ae736755ca))
+
+## [5.164.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.163.0...v5.164.0) (2026-12-20)
+
+
+### Features
+
+* **authelia:** read the optional household SSO user from OpenBao ([#4754](https://github.com/dryvist/ansible-proxmox-apps/issues/4754)) ([32a8109](https://github.com/dryvist/ansible-proxmox-apps/commit/32a810966bde5f81ec615c1e80f3ff88560c76e5))
+
+## [5.163.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.162.0...v5.163.0) (2026-12-20)
+
+
+### Features
+
+* **ntfy:** add optional YouTrack eval route ([#4747](https://github.com/dryvist/ansible-proxmox-apps/issues/4747)) ([954d2cc](https://github.com/dryvist/ansible-proxmox-apps/commit/954d2cc65b68878d5b68702538b3de33eef4d43d))
+
+## [5.162.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.161.0...v5.162.0) (2026-12-20)
+
+
+### Features
+
+* **log-policy:** apply bounded logging to managed Linux guests ([#4746](https://github.com/dryvist/ansible-proxmox-apps/issues/4746)) ([2497510](https://github.com/dryvist/ansible-proxmox-apps/commit/2497510de7d6206d8a7d32172a17d70ec5150936))
+
 ## [5.161.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.160.1...v5.161.0) (2026-12-20)
 
 
