@@ -1,36 +1,79 @@
 ---
-# Deploy the downloaded Technitium app build into app_dir. The caller fetches
-# and verifies it first, before any destructive installation or upgrade tasks.
-#
-# Callers gate this behind their own `when`. It always replaces app_dir/dns,
-# so it runs only when a deploy is due.
+# Prepare a pinned Technitium build in its own versioned directory. The caller
+# switches the unit's current symlink only after the archive is verified.
 
-- name: Ensure the Technitium app directory exists
+- name: Ensure the Technitium builds directory exists
   ansible.builtin.file:
-    path: "{{ technitium_install_app_dir }}"
+    path: "{{ technitium_install_builds_dir }}"
     state: directory
     mode: "0755"
-  register: technitium_install_app_directory
+  register: technitium_install_builds_directory
 
-- name: Remove the previous app build (no-op on first install)
-  # app_dir holds binaries only — all state lives in data_dir, which the unit
-  # passes to DnsServerApp.dll as an argument. Clearing it first keeps a
-  # downgrade from leaving newer stray assemblies behind to be loaded.
-  ansible.builtin.file:
+- name: Check the current Technitium build link
+  ansible.builtin.stat:
+    path: "{{ technitium_install_current_link }}"
+    follow: false
+  register: technitium_install_current_link_stat
+
+- name: Check the legacy Technitium app directory
+  ansible.builtin.stat:
     path: "{{ technitium_install_app_dir }}/dns"
+    follow: false
+  register: technitium_install_legacy_app_stat
+
+- name: Record the active Technitium build path
+  ansible.builtin.set_fact:
+    technitium_install_previous_build_path: >-
+      {{ (technitium_install_current_link_stat.stat.lnk_target
+          if technitium_install_current_link_stat.stat.islnk | default(false)
+          else technitium_install_app_dir
+          if technitium_install_legacy_app_stat.stat.isdir | default(false)
+          else '') | trim }}
+    technitium_install_release_is_current: >-
+      {{ (technitium_install_current_link_stat.stat.lnk_target | default('')) ==
+         (technitium_install_release_dir | trim) }}
+
+- name: Remove incomplete Technitium build staging directory
+  ansible.builtin.file:
+    path: "{{ technitium_install_builds_dir }}/.{{ technitium_install_app_version | trim }}.staging"
     state: absent
+  register: technitium_install_staging_cleanup
+  when: not technitium_install_release_is_current | bool
+
+- name: Create Technitium build staging directory
+  ansible.builtin.file:
+    path: "{{ technitium_install_builds_dir }}/.{{ technitium_install_app_version | trim }}.staging"
+    state: directory
+    mode: "0755"
+  register: technitium_install_staging_directory
+  when: not technitium_install_release_is_current | bool
 
 - name: Extract the Technitium app distribution
   ansible.builtin.unarchive:
     src: /tmp/technitium-app.tgz
-    dest: "{{ technitium_install_app_dir }}"
+    dest: "{{ technitium_install_builds_dir }}/.{{ technitium_install_app_version | trim }}.staging"
     remote_src: true
-  when: >-
-    not (ansible_check_mode and
-         (technitium_install_app_directory is changed or
-          technitium_install_app_download is changed))
+  when:
+    - not technitium_install_release_is_current | bool
+    - not (ansible_check_mode and
+           (technitium_install_staging_cleanup is changed or
+            technitium_install_staging_directory is changed or
+            technitium_install_app_download is changed))
 
-- name: Remove the downloaded tarball
+- name: Remove a stale inactive Technitium release directory
   ansible.builtin.file:
-    path: /tmp/technitium-app.tgz
+    path: "{{ technitium_install_release_dir }}"
     state: absent
+  when:
+    - not technitium_install_release_is_current | bool
+    - technitium_install_previous_build_path != (technitium_install_release_dir | trim)
+
+- name: Atomically publish the staged Technitium release directory
+  ansible.builtin.command:
+    argv:
+      - mv
+      - -T
+      - "{{ technitium_install_builds_dir }}/.{{ technitium_install_app_version | trim }}.staging"
+      - "{{ technitium_install_release_dir | trim }}"
+  changed_when: true
+  when: not technitium_install_release_is_current | bool

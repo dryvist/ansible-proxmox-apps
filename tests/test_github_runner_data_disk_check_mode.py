@@ -41,7 +41,7 @@ READ_ONLY_PROBES = {
     "roles/technitium_install/tasks/main.yml": (
         "Try login with default password",
         "Verify login with configured password",
-        "Read the running server version",
+        "Read the installed Technitium version marker",
         "Verify Technitium DNS is healthy",
     ),
     "roles/github_runner/tasks/seccomp_profile.yml": (

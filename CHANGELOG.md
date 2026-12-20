@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.165.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.165.0...v5.165.1) (2026-12-20)
+
+
+### Bug Fixes
+
+* **technitium_install:** deploy pinned builds atomically ([#4744](https://github.com/dryvist/ansible-proxmox-apps/issues/4744)) ([fdb6dbc](https://github.com/dryvist/ansible-proxmox-apps/commit/fdb6dbc850ed80e29ab225fa91422bee7619912b))
+
 ## [5.165.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.164.0...v5.165.0) (2026-12-20)
 
 
