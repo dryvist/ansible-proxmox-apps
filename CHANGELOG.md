@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.159.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.158.1...v5.159.0) (2026-12-20)
+
+
+### Features
+
+* **grafana_stack:** alert on failing, stale or missing disk SMART data ([#4721](https://github.com/dryvist/ansible-proxmox-apps/issues/4721)) ([1a719a7](https://github.com/dryvist/ansible-proxmox-apps/commit/1a719a7deff538244295b12ae5603723c7e2f16a))
+
 ## [5.158.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.158.0...v5.158.1) (2026-12-20)
 
 
