@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.169.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.168.1...v5.169.0) (2026-12-20)
+
+
+### Features
+
+* **work-loop:** add attempt-aware dispatch reconciliation ([#4787](https://github.com/dryvist/ansible-proxmox-apps/issues/4787)) ([e17c184](https://github.com/dryvist/ansible-proxmox-apps/commit/e17c184b4ae853eb47362c151dffa31ec404aa8b))
+
 ## [5.168.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.168.0...v5.168.1) (2026-12-20)
 
 
