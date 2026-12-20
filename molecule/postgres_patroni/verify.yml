@@ -193,6 +193,10 @@
 
     # Poll cluster state instead of waiting for EVERY survivor's /primary
     # endpoint to succeed: a healthy replica correctly keeps returning 503.
+    # The former per-member loop needed failed_when: false for that replica.
+    # The bounded cluster poll and selected member's /primary check below must
+    # instead fail the scenario after retries if no unique surviving primary
+    # is established; neither check may tolerate an exhausted retry budget.
     - name: Wait for the surviving cluster to report exactly one new leader
       ansible.builtin.uri:
         url: "http://127.0.0.1:{{ postgres_ha_patroni_rest_port }}/cluster"
