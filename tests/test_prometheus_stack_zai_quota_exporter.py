@@ -79,7 +79,7 @@ def test_role_declares_the_executor_url_module_and_window_mapping_once():
         {
             "name": "zcode",
             "module": "zcode_quota",
-            "url": "http://{{ prometheus_stack_llm_router_targets | first }}/v1/usage/zcode/quota-limit",
+            "url": "{{ ('http://' ~ (prometheus_stack_llm_router_targets | first) ~ '/v1/usage/zcode/quota-limit') if prometheus_stack_llm_router_targets | length > 0 else '' }}",
             "credential_name": "zcode",
             "credential_path_suffix": "llm_router_bearer",
             "credentials_file": "/run/secrets/llm_router_bearer",
@@ -112,6 +112,7 @@ def test_executor_url_resolves_from_the_existing_router_target():
     )
 
     assert rendered_url == "http://router.example.test:4000/v1/usage/zcode/quota-limit"
+    assert environment.from_string(executor["url"]).render(prometheus_stack_llm_router_targets=[]) == ""
 
 
 def test_module_renders_bearer_auth_and_the_contract_series_for_both_windows():

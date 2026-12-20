@@ -22,7 +22,10 @@ prometheus_stack_json_exporter_address: >-
 prometheus_stack_json_exporter_executors:
   - name: zcode
     module: zcode_quota
-    url: "http://{{ prometheus_stack_llm_router_targets | first }}/v1/usage/zcode/quota-limit"
+    # Empty without a router target; the scrape then has no URL and renders nothing.
+    url: >-
+      {{ ('http://' ~ (prometheus_stack_llm_router_targets | first) ~ '/v1/usage/zcode/quota-limit')
+      if prometheus_stack_llm_router_targets | length > 0 else '' }}
     credential_name: zcode
     credential_path_suffix: llm_router_bearer
     credentials_file: /run/secrets/llm_router_bearer
@@ -46,6 +49,7 @@ prometheus_stack_json_exporter_active_executors: >-
                   dict(prometheus_stack_json_exporter_credentials.keys()
                        | zip(prometheus_stack_json_exporter_credentials.values() | map('string') | map('trim')))
                   | dict2items | selectattr('value') | map(attribute='key') | list)
+     | rejectattr('url', 'equalto', '')
      | list
      if prometheus_stack_json_exporter_quota_enabled | bool
      else [] }}
