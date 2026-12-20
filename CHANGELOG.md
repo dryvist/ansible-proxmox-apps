@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.170.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.169.0...v5.170.0) (2026-12-20)
+
+
+### Features
+
+* **hatchet-docker:** unpause work-loop dispatch ([#4797](https://github.com/dryvist/ansible-proxmox-apps/issues/4797)) ([360e159](https://github.com/dryvist/ansible-proxmox-apps/commit/360e1594f85d50e82bb35d5549d5465aacedd45e))
+
 ## [5.169.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.168.1...v5.169.0) (2026-12-20)
 
 
