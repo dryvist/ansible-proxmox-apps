@@ -38,7 +38,7 @@ WEBHOOK = {
 TRIGGER = {
     "name": "notify-automation-ticket-created",
     "condition": {
-        "ticket.action": {"operator": "is", "value": ["create"]},
+        "ticket.action": {"operator": "is", "value": "create"},
         "ticket.group_id": {"operator": "is", "value": [1]},
     },
     "webhook": "ticket-created",
@@ -127,10 +127,36 @@ def test_activity_feed_webhook_and_trigger_render_only_when_enabled():
     assert _render(defaults["zammad_triggers"], enabled) == [
         {
             "name": "notify-zammad-activity",
-            "condition": {"ticket.action": {"operator": "is", "value": ["create", "update"]}},
+            "condition": {
+                "operator": "OR",
+                "conditions": [
+                    {"name": "ticket.action", "operator": "is", "value": "create"},
+                    {"name": "ticket.action", "operator": "is", "value": "update"},
+                ],
+            },
             "webhook": "zammad-activity",
         }
     ]
+
+
+def test_activity_feed_trigger_condition_is_an_or_of_scalar_actions():
+    defaults = _zammad_defaults()
+    enabled = {
+        **defaults,
+        "zammad_activity_feed_enabled": True,
+        "bao_ntfy_secrets": {"zammad-activity": "https://hooks.example.test/zammad-activity"},
+    }
+
+    trigger = _render(defaults["zammad_triggers"], enabled)[0]
+
+    assert trigger["condition"] == {
+        "operator": "OR",
+        "conditions": [
+            {"name": "ticket.action", "operator": "is", "value": "create"},
+            {"name": "ticket.action", "operator": "is", "value": "update"},
+        ],
+    }
+    assert all(isinstance(clause["value"], str) for clause in trigger["condition"]["conditions"])
 
 
 def test_declared_entries_render_and_pass_validation():
@@ -208,7 +234,7 @@ def test_custom_payload_must_be_valid_json_after_placeholder_substitution():
 def test_unknown_trigger_webhook_fails_validation():
     trigger_task = _trigger_validation_task()
     names = ["ticket-created"]
-    ok_condition = {"ticket.action": {"operator": "is", "value": ["create"]}}
+    ok_condition = {"ticket.action": {"operator": "is", "value": "create"}}
     ok = {"name": "notify-x", "condition": ok_condition, "webhook": "ticket-created"}
     unknown_webhook = {"name": "notify-x", "condition": ok_condition, "webhook": "not-declared"}
     no_condition = {"name": "notify-x", "webhook": "ticket-created"}
@@ -222,6 +248,7 @@ def test_no_token_value_appears_in_any_rendered_output():
     assert run_task.get("no_log") is True
 
     webhook_task = _webhook_validation_task()
+    assert webhook_task.get("no_log") is True
     # The key name itself must stay out of the validation task: its loop items
     # are what this task can print on a failure.
     assert "bearer_token" not in str(webhook_task)

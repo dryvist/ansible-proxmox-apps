@@ -88,8 +88,8 @@
 # =========================================================================
 - name: Validate each declared Zammad webhook entry
   vars:
-    # Whitelist projection: the loop items land in task output on a failure,
-    # so secret-bearing keys are never part of what this task can print.
+    # Keep bearer tokens out of the projection; no_log below also hides the
+    # endpoint URLs when a loop item fails validation.
     webhooks_inspectable: >-
       {{ zammad_webhooks | map('dict2items')
          | map('selectattr', 'key', 'in', ['name', 'endpoint', 'ssl_verify', 'active', 'note', 'custom_payload'])
@@ -106,6 +106,7 @@
       and a custom_payload that is valid JSON once its ticket placeholders are
       replaced.
   loop: "{{ webhooks_inspectable }}"
+  no_log: true
 
 - name: Validate each declared Zammad trigger entry
   vars:

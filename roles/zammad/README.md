@@ -53,7 +53,7 @@ zammad_triggers:
     condition:
       ticket.action:
         operator: is
-        value: [create]
+        value: create
       ticket.group_id:
         operator: is
         value: [1]
