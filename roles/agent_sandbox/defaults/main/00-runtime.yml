@@ -87,7 +87,7 @@ agent_sandbox_zcode_web_enabled: true
 agent_sandbox_zcode_web_image: >-
   {{ (lookup('env', 'AGENT_SANDBOX_ZCODE_WEB_IMAGE_REPOSITORY')
   | default('ghcr.io/example-org/example-image', true))
-  ~ '@sha256:44300b2c5d6a7c3b56ebc53339bce25ea475f4c86422d8eda03b3e01a675967e' }}
+  ~ '@sha256:68df7bb9cd573be5a8e8b7e7d50ade9385afab24035f769014e0555d33b283a3' }}
 agent_sandbox_zcode_web_container: agent-zcode-web
 # VM inventory IPs may be FQDNs; bind to this host's IPv4 fact.
 agent_sandbox_zcode_web_bind_address: "{{ ansible_facts['default_ipv4']['address'] }}"
@@ -110,10 +110,10 @@ agent_sandbox_dispatch_image_pull_timeout: 900
 # Seconds allowed for the bounded pre-pull of the compose images; a new tag can exceed the 240-second task_timeout.
 agent_sandbox_image_pull_timeout: 900
 # The CI resolver is fetched at this commit too: update agent_sandbox_ci_resolver_source_sha256 with it.
-agent_sandbox_dispatch_source_commit: 4b017f4e643577d8333583bd11edeb06a7498f2b
+agent_sandbox_dispatch_source_commit: 53a208f68662da0e121e8d9df41edf194160c455
 agent_sandbox_dispatch_sources:
   - { name: agent-dispatch-result.sh, sha256: 6edd20a23a3091ef9117eb96d1b34f5900a0e45075a86a80fea978c69871edf5 }
-  - { name: agent-dispatch.sh, sha256: ec4d514abcb670e3c95aec4945f285eb7ec9b27381eaff69f813513c53e1ea10 }
+  - { name: agent-dispatch.sh, sha256: cb6a0b2d775cfb62fec6d7b934a5cb43332bc061dc7798954d2f10b0131ccd50 }
   - { name: dispatch-ssh.sh, sha256: 37d05e58151593f7bdd8c956af4ea03f07d09c3922947ab23262e2883f3614c8 }
 agent_sandbox_dispatch_stage_prefix: "/tmp/agent-sandbox-{{ agent_sandbox_dispatch_source_commit[:8] }}-"
 agent_sandbox_dispatch_dispatcher: /usr/local/bin/agent-dispatch
@@ -126,18 +126,16 @@ agent_sandbox_opencode_output_tokens: 8192
 agent_sandbox_job_entrypoint: /usr/local/lib/agent-sandbox/job-entrypoint
 # Fail ZCode jobs that make no first response within this window.
 agent_sandbox_zcode_first_response_seconds: 300
-# Seconds the dispatcher lets one run keep going (AGENT_TIMEOUT_DEFAULT and
-# AGENT_TIMEOUT_FLASH in the profile below). Each job authenticates its
-# sandbox AppRole exactly once and the in-job OpenBao Agent renews that token
-# up to the role's token_max_ttl;
-# dryvist.secrets_management declares that bound for every per-job identity in
-# roles/openbao/defaults/main/07h-sandbox-agent-approles.yml. That bound must
-# stay above the longest model-class timeout plus a margin — the single-use
-# SecretID makes any second login impossible — and
-# tests/test_agent_sandbox_openbao_client.py fails when the two sides drift
-# apart. Raise the bound there first.
-agent_sandbox_job_timeout: 5400
-agent_sandbox_job_timeout_flash: 3600
+# The dispatcher checks each run every 300 seconds, ends a run after three
+# checks with no progress, and ends any run at this backstop
+# (AGENT_JOB_BACKSTOP_SECONDS in the profile). Each job logs in once with a
+# single-use SecretID, and the in-job OpenBao Agent renews that token up to the
+# role's token_max_ttl; dryvist.secrets_management declares that bound for every
+# per-job identity in roles/openbao/defaults/main/07h-sandbox-agent-approles.yml.
+# That bound must stay above this backstop plus a margin, and
+# tests/test_agent_sandbox_openbao_client.py fails when the two drift apart.
+# Raise the bound there first.
+agent_sandbox_job_backstop_seconds: 14400
 # Read the checksum from OpenBao's signed release manifest at converge time.
 # renovate: datasource=github-releases depName=openbao/openbao
 agent_sandbox_dispatch_bao_version: "2.7.3"
@@ -227,7 +225,7 @@ agent_sandbox_cribl_packs:
   - name: cc-edge-codex-io
     repo: jpe-cribl/cc-edge-codex-io
     # renovate: datasource=github-tags depName=jpe-cribl/cc-edge-codex-io
-    version: v0.1.5
+    version: v0.1.6
     pipeline: codex_sessions
   - name: cc-edge-gemini-antigravity-io
     repo: JacobPEvans-personal/cc-edge-gemini-antigravity-io

@@ -1,5 +1,26 @@
 # Changelog
 
+## [5.161.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.160.1...v5.161.0) (2026-12-20)
+
+
+### Features
+
+* **agent_sandbox:** raise the job backstop to four hours ([#4741](https://github.com/dryvist/ansible-proxmox-apps/issues/4741)) ([a27b9b7](https://github.com/dryvist/ansible-proxmox-apps/commit/a27b9b7e3cf47538690d2c336ad42d02e182b10c))
+
+## [5.160.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.160.0...v5.160.1) (2026-12-20)
+
+
+### Bug Fixes
+
+* **cribl_stream:** keep Claude delegation and history events on the Splunk leg ([#4738](https://github.com/dryvist/ansible-proxmox-apps/issues/4738)) ([ea833b0](https://github.com/dryvist/ansible-proxmox-apps/commit/ea833b0449d76b66c345fe4f6cf15a5ee15f5081))
+
+## [5.160.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.159.0...v5.160.0) (2026-12-20)
+
+
+### Features
+
+* **agent_sandbox:** run nix-agent-sandbox 1.35.0 ([#4735](https://github.com/dryvist/ansible-proxmox-apps/issues/4735)) ([77f8c39](https://github.com/dryvist/ansible-proxmox-apps/commit/77f8c393e7e94917edc3c4ecd0a39a6ec11c6d93))
+
 ## [5.159.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.158.1...v5.159.0) (2026-12-20)
 
 
