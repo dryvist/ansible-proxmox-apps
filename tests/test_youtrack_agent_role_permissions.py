@@ -23,14 +23,14 @@ def test_agent_accounts_use_only_agent_writer_without_delete_permissions():
     }
 
     assert play_vars["youtrack_agent_hub_roles"] == [expected_role]
-    assert play_vars["youtrack_agent_clerk_roles"] == [{"role": "Contributor"}]
+    assert play_vars["youtrack_agent_clerk_roles"] == [{"role": "Agent Writer"}]
     assert expected_role["deny"] == DELETE_PERMISSION_KEYS
 
     accounts = defaults["youtrack_agent_accounts"]
     assert len(accounts) == 3
     shared = accounts[0]
     assert shared["login"] == "{{ youtrack_agent_write_login }}"
-    assert shared["roles"] == [{"role": "Contributor"}]
+    assert shared["roles"] == [{"role": "Agent Writer"}]
     assert shared["ensure_user"] is True
     assert shared["exclusive"] is True
 
@@ -41,7 +41,7 @@ def test_agent_accounts_use_only_agent_writer_without_delete_permissions():
                 roles,
                 {"youtrack_agent_clerk_roles": play_vars["youtrack_agent_clerk_roles"]},
             )
-        assert all(role["role"] == "Contributor" for role in roles)
+        assert all(role["role"] == "Agent Writer" for role in roles)
 
     clerk = accounts[1]
     assert clerk["roles"] == "{{ youtrack_agent_clerk_roles }}"
@@ -50,8 +50,8 @@ def test_agent_accounts_use_only_agent_writer_without_delete_permissions():
     eval_account = accounts[2]
     assert eval_account["exclusive"] is True
     assert eval_account["roles"] == [
-        {"role": "Contributor", "project": "EVAL"},
-        {"role": "Contributor", "project": "TEST"},
+        {"role": "Agent Writer", "project": "EVAL"},
+        {"role": "Agent Writer", "project": "TEST"},
     ]
 
     publisher = _yaml("roles/youtrack/tasks/publish_agent_token.yml")
