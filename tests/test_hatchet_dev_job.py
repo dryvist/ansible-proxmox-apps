@@ -57,7 +57,7 @@ def test_dev_job_validates_only_after_every_check_passes(work_loop, monkeypatch,
         "labels": ["dev-job", "dev-job:planned"],
         "description": "repo: o/r\ndev-job plan:\n1. Add the pack.",
         "dispatch": "openhands:dispatch task=7 attempt=a",
-        "result": "openhands:result task=7 attempt=a repo=o/r pr=3 head=abc status=success reason=ok",
+        "result": "openhands:done https://github.com/o/r/pull/3 task=7 attempt=a repo=o/r head=abc reason=ok",
     }
     router = FakeRouter(
         {"dev_validate": {"verdict": verdict, "reason": "matches the plan"}},
@@ -104,7 +104,7 @@ def result_job(labels=None, **overrides):
         "labels": labels or ["openhands"],
         "description": "repo: o/r\ndev-job plan:\n1. Add the pack.",
         "dispatch": "openhands:dispatch task=7 attempt=a",
-        "result": "openhands:result task=7 attempt=a repo=o/r pr=3 head=abc status=success reason=ok",
+        "result": "openhands:done https://github.com/o/r/pull/3 task=7 attempt=a repo=o/r head=abc reason=ok",
         **overrides,
     }
 
@@ -128,13 +128,26 @@ def test_stale_or_wrong_task_result_is_ignored_and_still_running(work_loop, monk
     assert not any(text.startswith("Update") for text in router.requests(work_loop.CLERK))
 
 
-def test_result_parser_preserves_reason_and_rejects_legacy_comments(work_loop):
+@pytest.mark.parametrize(("prefix", "pull", "head", "number"), [
+    ("done", "https://github.com/o/r/pull/3", "abc", "3"),
+    ("failed", "https://github.com/o/r/pull/3", "abc", "3"),
+    ("failed", "none", "none", "none"),
+])
+def test_result_parser_preserves_reason(work_loop, prefix, pull, head, number):
     module = sys.modules["dev_job"]
-    job = result_job(result="openhands:result task=7 attempt=a repo=o/r pr=3 head=abc status=failed reason=tests failed with exit 1")
+    job = result_job(result=f"openhands:{prefix} {pull} task=7 attempt=a repo=o/r head={head} reason=tests failed with exit 1")
     parsed = module.task_result(job)
-    assert parsed["reason"] == "tests failed with exit 1"
-    assert parsed["repo"] == "o/r" and parsed["head"] == "abc"
-    assert module.task_result(result_job(result="openhands:done https://github.com/o/r/pull/3")) is None
+    assert parsed == {
+        "status": prefix, "pr": number, "task": "7", "attempt": "a", "repo": "o/r",
+        "head": head, "reason": "tests failed with exit 1",
+    }
+
+
+@pytest.mark.parametrize("fields", ["", " task=7 repo=o/r head=abc reason=ok"])
+def test_result_parser_rejects_comments_without_attempt(work_loop, fields):
+    job = result_job(result=f"openhands:done https://github.com/o/r/pull/3{fields}")
+    assert sys.modules["dev_job"].task_result(job) is None
+    assert work_loop.is_running(job) is True
 
 
 @pytest.mark.parametrize("labels", [["openhands"], ["dev-job", "dev-job:planned", "dev-job:validated", "review"]])
@@ -173,13 +186,13 @@ def test_reconciliation_revokes_review_and_distinguishes_pr_states(work_loop, mo
 
 
 def test_failed_result_blocks_with_reason_once(work_loop, monkeypatch):
-    job = result_job(result="openhands:result task=7 attempt=a repo=o/r pr=3 head=abc status=failed reason=test command failed")
+    job = result_job(result="openhands:failed none task=7 attempt=a repo=o/r head=none reason=test command failed")
     router = FakeRouter({}, {"List open tasks labelled dev-job": {"status": "ok", "items": [job]}})
     monkeypatch.setattr(work_loop, "ask", router)
     assert work_loop.dev_job_steps(FakeContext(), "failed", {}, {}) == {"jobs": {"7": "blocked"}}
     writes = [text for text in router.requests(work_loop.CLERK) if text.startswith("Update")]
     assert len(writes) == 1 and "dev-job:blocked" in writes[0] and "reason=test command failed" in writes[0]
-    job["reconcile"] = "openhands:reconcile task=7 attempt=a head=abc status=blocked reason=test command failed"
+    job["reconcile"] = "openhands:reconcile task=7 attempt=a head=none status=blocked reason=test command failed"
     router.calls.clear()
     assert work_loop.dev_job_steps(FakeContext(), "again", {}, {}) == {"jobs": {"7": "blocked"}}
     assert not any(text.startswith("Update") for text in router.requests(work_loop.CLERK))

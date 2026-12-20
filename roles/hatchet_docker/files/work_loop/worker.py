@@ -127,8 +127,8 @@ def openhands_tasks(ctx: Context, run: str) -> list[dict]:
         f"List open tasks in project {SETTINGS['openhands_project']} labelled openhands. "
         "Return each as an item with exactly these fields: id, dispatched_at (the UTC time on the last "
         "'dispatched-by: work-loop' line of its description, or empty), result_at (the UTC time of its latest "
-        "comment starting 'openhands:result', or empty), dispatch (latest openhands:dispatch comment), "
-        "result (latest openhands:result comment).",
+        "comment starting 'openhands:done' or 'openhands:failed', or empty), dispatch (latest openhands:dispatch comment), "
+        "result (latest openhands:done or openhands:failed comment).",
         ctx,
         run,
     )

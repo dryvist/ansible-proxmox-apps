@@ -146,7 +146,7 @@ def test_dispatch_counts_only_dispatched_tasks_without_a_later_result_as_running
         {"id": "7", "dispatched_at": "", "result_at": ""},
         {"id": "8", "dispatched_at": "2026-12-06T10:00:00Z", "result_at": ""},
         {"id": "9", "dispatch": "openhands:dispatch task=9 attempt=a",
-         "result": "openhands:result task=9 attempt=a repo=o/r pr=3 head=abc status=success reason=ok"},
+         "result": "openhands:done https://github.com/o/r/pull/3 task=9 attempt=a repo=o/r head=abc reason=ok"},
     ]
     router = FakeRouter(
         {"start_or_halt": {"start": False, "slots": 0}},

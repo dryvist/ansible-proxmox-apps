@@ -13,7 +13,7 @@ REPO_LINE = re.compile(r"repo:\s*([\w.-]+/[\w.-]+)")
 PROFILE_LINE = re.compile(r"profile:\s*([a-z0-9-]+)")
 PLAN_MARK = "dev-job plan:"
 RESULT = re.compile(
-    r"^openhands:result task=(\S+) attempt=(\S+) repo=(\S+) pr=(\S+) head=(\S+) status=(\S+) reason=(.*)$",
+    r"^openhands:(done|failed) (\S+) task=(\S+) attempt=(\S+) repo=(\S+) head=(\S+) reason=(.*)$",
     re.MULTILINE,
 )
 DISPATCH = re.compile(r"^openhands:dispatch task=(\S+) attempt=(\S+)", re.MULTILINE)
@@ -25,7 +25,12 @@ def task_result(job: dict) -> dict | None:
     result = RESULT.search(job.get("result") or "")
     if not dispatch or not result or dispatch.group(1) != str(job["id"]):
         return None
-    fields = dict(zip(("task", "attempt", "repo", "pr", "head", "status", "reason"), result.groups()))
+    fields = dict(zip(("status", "pr", "task", "attempt", "repo", "head", "reason"), result.groups()))
+    if fields["pr"] != "none":
+        pull = PR_URL.fullmatch(fields["pr"])
+        if not pull or "/".join(pull.groups()[:2]) != fields["repo"]:
+            return None
+        fields["pr"] = pull.group(3)
     return fields if fields["task"] == str(job["id"]) and fields["attempt"] == dispatch.group(2) else None
 
 
@@ -148,7 +153,7 @@ class DevJobs:
         jobs = self.clerk(
             "List open tasks labelled dev-job or openhands, without duplicates. "
             "Return each as an item with exactly these fields: id, title, description, "
-            "labels, dispatch (latest openhands:dispatch comment), result (latest openhands:result comment), "
+            "labels, dispatch (latest openhands:dispatch comment), result (latest openhands:done or openhands:failed comment), "
             "reconcile (latest openhands:reconcile comment).",
             ctx,
             run,
