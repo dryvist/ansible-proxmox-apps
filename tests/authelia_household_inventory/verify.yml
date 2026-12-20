@@ -1,0 +1,141 @@
+---
+- name: Verify optional Authelia household user inventory
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    tofu_data:
+      domain: example.test
+    authelia_cookie_domain: example.test
+  tasks:
+    - name: Start with no OpenBao household domain result
+      ansible.builtin.set_fact:
+        openbao_secrets_by_domain: {}
+
+    - name: Load the Authelia group variables
+      ansible.builtin.include_vars:
+        file: "{{ playbook_dir }}/../../inventory/group_vars/authelia_group.yml"
+
+    - name: Missing household domain leaves the user list empty
+      ansible.builtin.assert:
+        quiet: true
+        that:
+          - authelia_household_users == []
+
+    - name: Model an absent optional household leaf
+      ansible.builtin.set_fact:
+        openbao_secrets_by_domain:
+          authelia-household: {}
+
+    - name: Assert the absent leaf stays empty and the play continues
+      ansible.builtin.assert:
+        quiet: true
+        that:
+          - authelia_household_users == []
+
+    - name: Load a household user fixture
+      ansible.builtin.set_fact:
+        openbao_secrets_by_domain:
+          authelia-household:
+            AUTHELIA_HOUSEHOLD_RW_USERNAME: u1
+            AUTHELIA_HOUSEHOLD_RW_PASSWORD: fixture-password
+
+    - name: Assert the present leaf derives the expected user record
+      ansible.builtin.assert:
+        quiet: true
+        that:
+          - authelia_household_users | length == 1
+          - authelia_household_users[0].username == 'u1'
+          - authelia_household_users[0].email == 'u1@example.test'
+          - authelia_household_users[0].domains == ['3d.example.test']
+          - authelia_household_users[0].groups == []
+          - authelia_household_users[0].password == 'fixture-password'
+
+    - name: Parse the Authelia play and locate the optional household user task
+      ansible.builtin.set_fact:
+        authelia_source_plays: >-
+          {{ lookup('ansible.builtin.file', playbook_dir ~ '/../../playbooks/site/04-secrets-and-collab-apps.yml')
+             | from_yaml }}
+
+    - name: Select the household user include from the parsed play
+      ansible.builtin.set_fact:
+        authelia_source_include: >-
+          {{ (authelia_source_plays | map(attribute='pre_tasks', default=[]) | flatten)
+             | selectattr('name', 'defined')
+             | selectattr('name', 'equalto', 'Read the optional Authelia household user from OpenBao')
+             | first }}
+        authelia_source_task_file: >-
+          {{ lookup('ansible.builtin.file', playbook_dir ~ '/../../playbooks/tasks/authelia_household_user.yml')
+             | from_yaml }}
+
+    - name: Assert the play runs the household user task file before the role
+      ansible.builtin.assert:
+        quiet: true
+        that:
+          - authelia_source_include['ansible.builtin.include_tasks'].file == '../tasks/authelia_household_user.yml'
+          - "'authelia' in authelia_source_include['ansible.builtin.include_tasks'].apply.tags"
+
+    - name: Select the optional household user include_role task from the task file
+      ansible.builtin.set_fact:
+        authelia_source_task: >-
+          {{ authelia_source_task_file
+             | selectattr('name', 'defined')
+             | selectattr('name', 'equalto', 'Read the optional Authelia household user from OpenBao')
+             | first }}
+        authelia_source_assert: >-
+          {{ authelia_source_task_file
+             | selectattr('name', 'defined')
+             | selectattr('name', 'equalto', 'Require an OpenBao address for the household user read')
+             | first }}
+
+    - name: Assert the address check runs before the household read
+      ansible.builtin.assert:
+        quiet: true
+        that:
+          - authelia_source_task_file[0].name == 'Require an OpenBao address for the household user read'
+          - "'SECRET_STORE_ADDR' in authelia_source_assert['ansible.builtin.assert'].that[0]"
+
+    - name: Select the OpenBao household domain settings
+      ansible.builtin.set_fact:
+        authelia_source_role_vars: "{{ authelia_source_task.vars }}"
+        authelia_source_domain: >-
+          {{ authelia_source_task.vars.openbao_secrets_domains
+             | selectattr('name', 'equalto', 'authelia-household') | first }}
+
+    - name: Build the household read path the play renders from the group variable
+      ansible.builtin.set_fact:
+        authelia_source_path: "{{ authelia_household_user_secret | combine({'optional': true}) }}"
+
+    - name: Assert the household read uses the role's optional named-path contract
+      ansible.builtin.assert:
+        quiet: true
+        that:
+          - authelia_source_task['ansible.builtin.include_role'].name == 'dryvist.homelab.openbao_secrets'
+          - "'authelia' in authelia_source_task['ansible.builtin.include_role'].apply.tags"
+          - "'sso' in authelia_source_task['ansible.builtin.include_role'].apply.tags"
+          - "'auth' in authelia_source_task['ansible.builtin.include_role'].apply.tags"
+          - authelia_source_task.no_log | bool
+          - authelia_source_domain.credential_domain == 'semaphore'
+          - authelia_source_domain.required | bool
+          - authelia_source_domain.paths | length == 1
+          - >-
+            authelia_source_domain.paths[0] ==
+            "{{ '{{' }} authelia_household_user_secret | combine({'optional': true}) {{ '}}' }}"
+          - authelia_source_path.service == 'authelia'
+          - authelia_source_path.instance == 'household'
+          - authelia_source_path.access == 'rw'
+          - authelia_source_path.optional | bool
+          - "'path' not in authelia_source_path"
+          - "'zone' not in authelia_source_path"
+          - "'authelia-household' not in (authelia_source_role_vars.openbao_secrets_optional_domains | default([]))"
+
+    - name: Assert login, unavailable endpoint, and non-404 read failures remain fatal
+      ansible.builtin.assert:
+        quiet: true
+        that:
+          - authelia_source_role_vars.openbao_secrets_fail_on_missing_credentials | bool
+          - authelia_source_role_vars.openbao_secrets_fail_when_unavailable | bool
+          - not (authelia_source_role_vars.openbao_secrets_skip_cidr_refusals | bool)
+          - authelia_source_role_vars.openbao_secrets_strict_reads | bool
+          - not (authelia_source_role_vars.openbao_secrets_isolate_optional_login_failures | bool)
+          - not (authelia_source_role_vars.openbao_secrets_isolate_optional_read_failures | bool)
