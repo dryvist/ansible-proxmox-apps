@@ -50,7 +50,7 @@ class GrafanaStackReleaseAlerting(unittest.TestCase):
 
     def test_the_dashboard_archive_uses_the_canonical_release(self):
         version = self.defaults["grafana_stack_dashboards_version"]
-        self.assertEqual(version, "v1.59.1")
+        self.assertEqual(version, "v1.60.1")
         rendered_url = jinja2.Environment().from_string(
             self.defaults["grafana_stack_dashboards_url"]
         ).render(grafana_stack_dashboards_version=version)
