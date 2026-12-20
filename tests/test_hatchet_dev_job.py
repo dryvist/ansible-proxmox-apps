@@ -168,6 +168,14 @@ def test_result_parser_accepts_trailing_newline(work_loop):
     assert sys.modules["dev_job"].task_result(job)["attempt"] == "a"
 
 
+def test_result_parser_accepts_leading_whitespace_and_rejects_empty_reason(work_loop):
+    module = sys.modules["dev_job"]
+    job = result_job(result=" \n" + result_job()["result"])
+    assert module.task_result(job)["attempt"] == "a"
+    job["result"] = job["result"].replace("reason=ok", "reason=")
+    assert module.task_result(job) is None
+
+
 def test_reconcile_skips_write_when_a_new_dispatch_supersedes_result(work_loop, monkeypatch):
     job = result_job(result="openhands:failed none task=7 attempt=a repo=o/r head=none reason=tests failed")
     router = FakeRouter({}, {

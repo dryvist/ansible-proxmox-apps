@@ -19,9 +19,9 @@ DISPATCH = re.compile(r"openhands:dispatch task=(\S+) attempt=(\S+)")
 
 
 def task_result(job: dict) -> dict | None:
-    """Accept only a result for this task's latest dispatch attempt."""
-    dispatch = DISPATCH.fullmatch((job.get("dispatch") or "").rstrip())
-    result = RESULT.fullmatch((job.get("result") or "").rstrip())
+    """Accept only the latest dispatch result; its reason must be non-empty."""
+    dispatch = DISPATCH.fullmatch((job.get("dispatch") or "").strip())
+    result = RESULT.fullmatch((job.get("result") or "").strip())
     if not dispatch or not result or dispatch.group(1) != str(job["id"]):
         return None
     fields = dict(zip(("status", "pr", "task", "attempt", "repo", "head", "reason"), result.groups()))

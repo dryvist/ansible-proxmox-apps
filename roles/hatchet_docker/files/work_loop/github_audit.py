@@ -72,7 +72,12 @@ def _pull_checks(owner: str, repo: str, number: str, expected_head: str) -> str:
     head = pull["head"]["sha"]
     if expected_head and head != expected_head:
         return "head-changed"
-    if pull.get("state") != "open" or pull.get("draft") or pull.get("mergeable") is not True:
+    if (
+        pull.get("state") != "open"
+        or pull.get("draft")
+        or pull.get("mergeable") is not True
+        or pull.get("mergeable_state") != "clean"
+    ):
         return "pending"
     rules = github_json(f"{owner}/{repo}/rules/branches/{quote(pull['base']['ref'], safe='')}")
     required = {
@@ -129,7 +134,12 @@ def _pull_checks(owner: str, repo: str, number: str, expected_head: str) -> str:
     current = github_json(f"{owner}/{repo}/pulls/{number}")
     if current["head"]["sha"] != head:
         return "head-changed"
-    return "success" if current.get("state") == "open" and not current.get("draft") and current.get("mergeable") is True else "pending"
+    return "success" if (
+        current.get("state") == "open"
+        and not current.get("draft")
+        and current.get("mergeable") is True
+        and current.get("mergeable_state") == "clean"
+    ) else "pending"
 
 
 def pull_diff(owner: str, repo: str, number: str) -> str:

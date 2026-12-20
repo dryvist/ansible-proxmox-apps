@@ -10,7 +10,7 @@ from hatchet_work_loop_support import FakeContext, FakeRouter, work_loop  # noqa
 
 def github_responses(monkeypatch, *, pull=None, checks=None, required=None, protection=None, statuses=None, next_pull=None):
     audit = sys.modules["github_audit"]
-    current = {"state": "open", "draft": False, "mergeable": True, "head": {"sha": "abc"}, "base": {"ref": "develop"}}
+    current = {"state": "open", "draft": False, "mergeable": True, "mergeable_state": "clean", "head": {"sha": "abc"}, "base": {"ref": "develop"}}
     current.update(pull or {})
     checks = checks if checks is not None else [{"id": 1, "name": "ci", "status": "completed", "conclusion": "success", "app": {"id": 5}}]
     required = required if required is not None else [{"context": "ci", "integration_id": 5}]
@@ -71,11 +71,28 @@ def test_audit_counts_passes_from_github_and_writes_pepper_limit(work_loop, monk
 @pytest.mark.parametrize(("pull", "outcome"), [
     ({"state": "closed"}, "closed-unmerged"), ({"state": "closed", "merged": True}, "merged"),
     ({"draft": True}, "pending"), ({"mergeable": False}, "pending"), ({"mergeable": None}, "pending"),
+    ({"mergeable_state": "blocked"}, "pending"), ({"mergeable_state": "unknown"}, "pending"),
+    ({"mergeable_state": None}, "pending"), ({"mergeable_state": "clean"}, "success"),
     ({"head": {"sha": "changed"}}, "head-changed"), ({}, "success"),
 ])
 def test_ready_requires_open_non_draft_mergeable_current_head(work_loop, monkeypatch, pull, outcome):
     audit, _ = github_responses(monkeypatch, pull=pull)
     assert audit.pull_checks("o", "r", "3", "abc") == outcome
+
+
+def test_missing_mergeable_state_is_not_ready(work_loop, monkeypatch):
+    audit, _ = github_responses(monkeypatch)
+    reply = audit.github_json
+
+    def missing_state(path):
+        result = reply(path)
+        if "/pulls/" in path:
+            result = dict(result)
+            result.pop("mergeable_state", None)
+        return result
+
+    monkeypatch.setattr(audit, "github_json", missing_state)
+    assert audit.pull_checks("o", "r", "3", "abc") == "pending"
 
 
 @pytest.mark.parametrize(("status", "conclusion", "outcome"), [
