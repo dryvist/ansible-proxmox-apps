@@ -1,28 +1,8 @@
 ---
 agent_sandbox_job_source_changes:
   dispatcher:
-    - before: 'run_job() {'
-      after: |2-
-        agent_model_class() {
-          case "${1,,}" in
-            *flash*) printf '%s\n' flash ;;
-            *) printf '%s\n' full ;;
-          esac
-        }
-        agent_timeout_for_class() {
-          case "$1" in
-            flash) printf '%s\n' "${AGENT_TIMEOUT_FLASH}" ;;
-            full) printf '%s\n' "${AGENT_TIMEOUT_DEFAULT}" ;;
-            *) return 64 ;;
-          esac
-        }
-        run_job() {
-    - before: '# container_args <id> <run> <tool> <repo> <continue> <tty> <mode>:'
-      after: '# container_args <id> <run> <tool> <repo> <continue> <tty> <mode> <model-class>:'
-    - before: '  local -a names args'
-      after: |2-
-          local -a names args
-          local model_id model_class
+    - before: 'DISPATCH_BACKSTOP_SECONDS=14400'
+      after: 'DISPATCH_BACKSTOP_SECONDS=${AGENT_JOB_BACKSTOP_SECONDS:?AGENT_JOB_BACKSTOP_SECONDS is not set}'
     - before: |2-
           if [ "$mode" = fix ]; then
             request=$(jq -cn
@@ -48,24 +28,8 @@ agent_sandbox_job_source_changes:
             -e "AGENT_OPENCODE_CONTEXT_TOKENS=${AGENT_OPENCODE_CONTEXT_TOKENS:-}"
             -e "AGENT_OPENCODE_OUTPUT_TOKENS=${AGENT_OPENCODE_OUTPUT_TOKENS:-}"
             -e "AGENT_ZCODE_FIRST_RESPONSE_SECONDS=${AGENT_ZCODE_FIRST_RESPONSE_SECONDS:-}"
-            -e "AGENT_MODEL_CLASS=$8"
             -e "AGENT_JOB_RUN=$2"
             -v "$AGENT_JOB_ENTRYPOINT:$AGENT_JOB_IMAGE_ENTRYPOINT:ro"
-    - before: '  echo "$DISPATCH_BACKSTOP_SECONDS" >"$rdir/backstop_seconds"'
-      after: |2-
-          model_id=
-          for name in "${names[@]}"; do
-            if [ "$name" = ZAI_MODEL ]; then model_id=$(credential_value ZAI_MODEL); break; fi
-          done
-          model_class=$(agent_model_class "$model_id")
-          if [ -n "${AGENT_TIMEOUT:-}" ]; then
-            budget=$AGENT_TIMEOUT
-          else
-            budget=$(agent_timeout_for_class "$model_class")
-          fi
-          echo "$budget" >"$rdir/backstop_seconds"
-    - before: '  container_args "$id" "$run" "$tool" "$repo" "$cont" "$tty" "$mode"'
-      after: '  container_args "$id" "$run" "$tool" "$repo" "$cont" "$tty" "$mode" "$model_class"'
     - before: '  mode=$(job_get "$id" .mode 2>/dev/null || echo start)'
       after: |2-
           mode=$(job_get "$id" .mode 2>/dev/null || echo start)
