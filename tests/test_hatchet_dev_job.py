@@ -27,7 +27,7 @@ def test_dev_job_plans_an_allowlisted_job_and_queues_it_for_dispatch(work_loop, 
     assert "cribl-pack-build" in payload["data"]["profile"]
     updates = [text for text in router.requests(work_loop.CLERK) if text.startswith("Update Vikunja task 7:")]
     assert len(updates) == 1
-    assert "dev-job:planned" in updates[0] and "openhands-ready" in updates[0]
+    assert "dev-job:planned" in updates[0] and "openhands:ready" in updates[0]
     assert "dev-job plan:\n1. Add the pack." in updates[0]
 
 
@@ -46,9 +46,9 @@ def test_dev_job_blocks_a_job_it_cannot_plan_without_asking_pepper(work_loop, mo
 
 
 @pytest.mark.parametrize(("checks", "verdict", "outcome"), [
-    ("pending", None, "testing: pending"),
-    ("failure", None, "testing: failure"),
-    ("success", "pass", "validated"),
+    ("pending", None, "pending"),
+    ("failure", None, "failure"),
+    ("success", "pass", "ready"),
     ("success", "fail", "blocked"),
 ])
 def test_dev_job_validates_only_after_every_check_passes(work_loop, monkeypatch, checks, verdict, outcome):
@@ -56,14 +56,15 @@ def test_dev_job_validates_only_after_every_check_passes(work_loop, monkeypatch,
         **DEV_JOB,
         "labels": ["dev-job", "dev-job:planned"],
         "description": "repo: o/r\ndev-job plan:\n1. Add the pack.",
-        "result": "openhands:done https://github.com/o/r/pull/3 Tests: make test, no new failures.",
+        "dispatch": "openhands:dispatch task=7 attempt=a",
+        "result": "openhands:result task=7 attempt=a repo=o/r pr=3 head=abc status=success reason=ok",
     }
     router = FakeRouter(
         {"dev_validate": {"verdict": verdict, "reason": "matches the plan"}},
         {"List open tasks labelled dev-job": {"status": "ok", "items": [job]}},
     )
     monkeypatch.setattr(work_loop, "ask", router)
-    monkeypatch.setattr(sys.modules["dev_job"], "pull_checks", lambda owner, repo, number: checks)
+    monkeypatch.setattr(sys.modules["dev_job"], "pull_checks", lambda owner, repo, number, expected_head: checks)
     monkeypatch.setattr(sys.modules["dev_job"], "pull_diff", lambda owner, repo, number: "diff --git a/x b/x")
 
     result = work_loop.run_workflow("dev-job", FakeContext(), {}, work_loop.dev_job_steps)
@@ -78,7 +79,7 @@ def test_dev_job_validates_only_after_every_check_passes(work_loop, monkeypatch,
         assert any(label in text for text in router.requests(work_loop.CLERK))
 
 
-def test_dev_job_skips_finished_jobs_and_intake_skips_dev_job_tasks(work_loop, monkeypatch):
+def test_dev_job_keeps_validated_jobs_active_and_intake_skips_dev_job_tasks(work_loop, monkeypatch):
     finished = {**DEV_JOB, "labels": ["dev-job", "dev-job:planned", "dev-job:validated"], "description": "repo: o/r"}
     task = {"id": "8", "title": "t", "description": "repo: o/r", "labels": ["dev-job"], "project_id": "9", "latest_comment": ""}
     router = FakeRouter(
@@ -91,7 +92,94 @@ def test_dev_job_skips_finished_jobs_and_intake_skips_dev_job_tasks(work_loop, m
     )
     monkeypatch.setattr(work_loop, "ask", router)
 
-    assert work_loop.run_workflow("dev-job", FakeContext(), {}, work_loop.dev_job_steps) == {"jobs": {}}
+    assert work_loop.run_workflow("dev-job", FakeContext(), {}, work_loop.dev_job_steps) == {"jobs": {"7": "implementing"}}
     work_loop.run_workflow("intake", FakeContext(), {}, work_loop.intake_steps)
 
     assert "classify" not in router.judged()
+
+
+def result_job(labels=None, **overrides):
+    return {
+        **DEV_JOB,
+        "labels": labels or ["openhands"],
+        "description": "repo: o/r\ndev-job plan:\n1. Add the pack.",
+        "dispatch": "openhands:dispatch task=7 attempt=a",
+        "result": "openhands:result task=7 attempt=a repo=o/r pr=3 head=abc status=success reason=ok",
+        **overrides,
+    }
+
+
+@pytest.mark.parametrize("labels", [["openhands-ready", "dev-job-planned"], [{"title": "openhands:ready"}, {"title": "dev-job:planned"}]])
+def test_legacy_and_canonical_loop_labels_are_read(work_loop, labels):
+    names = sys.modules["dev_job"].label_names({"labels": labels + ["dev-job", "openhands"]})
+    assert names == {"openhands:ready", "dev-job:planned", "dev-job", "openhands"}
+
+
+@pytest.mark.parametrize("change", ["task=8", "attempt=stale"])
+def test_stale_or_wrong_task_result_is_ignored_and_still_running(work_loop, monkeypatch, change):
+    job = result_job()
+    field = change.split("=", 1)[0]
+    job["result"] = job["result"].replace(f"{field}={'7' if field == 'task' else 'a'}", change)
+    assert sys.modules["dev_job"].task_result(job) is None
+    assert work_loop.is_running(job) is True
+    router = FakeRouter({}, {"List open tasks labelled dev-job": {"status": "ok", "items": [job]}})
+    monkeypatch.setattr(work_loop, "ask", router)
+    assert work_loop.dev_job_steps(FakeContext(), "stale", {}, {}) == {"jobs": {"7": "implementing"}}
+    assert not any(text.startswith("Update") for text in router.requests(work_loop.CLERK))
+
+
+def test_result_parser_preserves_reason_and_rejects_legacy_comments(work_loop):
+    module = sys.modules["dev_job"]
+    job = result_job(result="openhands:result task=7 attempt=a repo=o/r pr=3 head=abc status=failed reason=tests failed with exit 1")
+    parsed = module.task_result(job)
+    assert parsed["reason"] == "tests failed with exit 1"
+    assert parsed["repo"] == "o/r" and parsed["head"] == "abc"
+    assert module.task_result(result_job(result="openhands:done https://github.com/o/r/pull/3")) is None
+
+
+@pytest.mark.parametrize("labels", [["openhands"], ["dev-job", "dev-job:planned", "dev-job:validated", "review"]])
+def test_ordinary_and_validated_jobs_reconcile_ready_idempotently_then_merge(work_loop, monkeypatch, labels):
+    job = result_job(labels)
+    router = FakeRouter({"dev_validate": {"verdict": "pass"}}, {"List open tasks labelled dev-job": {"status": "ok", "items": [job]}})
+    monkeypatch.setattr(work_loop, "ask", router)
+    module = sys.modules["dev_job"]
+    monkeypatch.setattr(module, "pull_checks", lambda *args: "success")
+    monkeypatch.setattr(module, "pull_diff", lambda *args: "diff --git a/x b/x")
+    assert work_loop.dev_job_steps(FakeContext(), "first", {}, {}) == {"jobs": {"7": "ready"}}
+    writes = [text for text in router.requests(work_loop.CLERK) if text.startswith("Update")]
+    assert len(writes) == 1 and "review" in writes[0] and "status=ready" in writes[0]
+    job["reconcile"] = "openhands:reconcile task=7 attempt=a head=abc status=ready"
+    router.calls.clear()
+    assert work_loop.dev_job_steps(FakeContext(), "again", {}, {}) == {"jobs": {"7": "ready"}}
+    assert not any(text.startswith("Update") for text in router.requests(work_loop.CLERK))
+    assert router.judged() == []
+    monkeypatch.setattr(module, "pull_checks", lambda *args: "merged")
+    assert work_loop.dev_job_steps(FakeContext(), "merge", {}, {}) == {"jobs": {"7": "merged"}}
+    assert any("mark the task done" in text for text in router.requests(work_loop.CLERK))
+
+
+@pytest.mark.parametrize("state", ["pending", "failure", "closed-unmerged", "head-changed"])
+def test_reconciliation_revokes_review_and_distinguishes_pr_states(work_loop, monkeypatch, state):
+    job = result_job(["openhands", "review"], reconcile="openhands:reconcile task=7 attempt=a head=abc status=ready")
+    router = FakeRouter({}, {"List open tasks labelled dev-job": {"status": "ok", "items": [job]}})
+    monkeypatch.setattr(work_loop, "ask", router)
+    monkeypatch.setattr(sys.modules["dev_job"], "pull_checks", lambda *args: state)
+    assert work_loop.dev_job_steps(FakeContext(), "check", {}, {}) == {"jobs": {"7": state}}
+    writes = [text for text in router.requests(work_loop.CLERK) if text.startswith("Update")]
+    assert len(writes) == 1
+    assert "remove the label" in writes[0] and "review" in writes[0] and f"status={state}" in writes[0]
+    if state in ("failure", "closed-unmerged"):
+        assert "dev-job:blocked" in writes[0]
+
+
+def test_failed_result_blocks_with_reason_once(work_loop, monkeypatch):
+    job = result_job(result="openhands:result task=7 attempt=a repo=o/r pr=3 head=abc status=failed reason=test command failed")
+    router = FakeRouter({}, {"List open tasks labelled dev-job": {"status": "ok", "items": [job]}})
+    monkeypatch.setattr(work_loop, "ask", router)
+    assert work_loop.dev_job_steps(FakeContext(), "failed", {}, {}) == {"jobs": {"7": "blocked"}}
+    writes = [text for text in router.requests(work_loop.CLERK) if text.startswith("Update")]
+    assert len(writes) == 1 and "dev-job:blocked" in writes[0] and "reason=test command failed" in writes[0]
+    job["reconcile"] = "openhands:reconcile task=7 attempt=a head=abc status=blocked reason=test command failed"
+    router.calls.clear()
+    assert work_loop.dev_job_steps(FakeContext(), "again", {}, {}) == {"jobs": {"7": "blocked"}}
+    assert not any(text.startswith("Update") for text in router.requests(work_loop.CLERK))

@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import re
+from pathlib import Path
 import sys
 
 import pytest
@@ -75,8 +77,10 @@ def test_intake_adds_openhands_ready_only_for_non_client_work(work_loop, monkeyp
     assert len(updates) == 1
     assert "effort:2" in updates[0]
     if task_class == "homelab":
-        assert "openhands-ready" in updates[0]
+        assert "openhands:ready" in updates[0]
+        assert "openhands-ready" not in updates[0]
     else:
+        assert "openhands:ready" not in updates[0]
         assert "openhands-ready" not in updates[0]
 
 
@@ -94,6 +98,7 @@ def test_intake_halts_after_audit_read_when_gate_says_no(work_loop, monkeypatch)
 
 
 def test_dispatch_applies_only_candidate_ids_up_to_slots_in_pepper_order(work_loop, monkeypatch):
+    monkeypatch.setitem(work_loop.SETTINGS, "dispatch_paused", "false")
     candidates = [{"id": "1"}, {"id": "2"}, {"id": "3"}]
     router = FakeRouter(
         {
@@ -102,7 +107,7 @@ def test_dispatch_applies_only_candidate_ids_up_to_slots_in_pepper_order(work_lo
         },
         {
             "labelled openhands. Return each": {"status": "ok", "items": []},
-            "labelled openhands-ready. Return each": {"status": "ok", "items": candidates},
+            "labelled openhands:ready or openhands-ready. Return each": {"status": "ok", "items": candidates},
         },
     )
     monkeypatch.setattr(work_loop, "ask", router)
@@ -115,6 +120,7 @@ def test_dispatch_applies_only_candidate_ids_up_to_slots_in_pepper_order(work_lo
 
 
 def test_dispatch_matches_int_pick_to_string_candidate_id(work_loop, monkeypatch):
+    monkeypatch.setitem(work_loop.SETTINGS, "dispatch_paused", "false")
     router = FakeRouter(
         {
             "start_or_halt": {"start": True, "slots": 1},
@@ -122,7 +128,7 @@ def test_dispatch_matches_int_pick_to_string_candidate_id(work_loop, monkeypatch
         },
         {
             "labelled openhands. Return each": {"status": "ok", "items": []},
-            "labelled openhands-ready. Return each": {"status": "ok", "items": [{"id": "10739"}]},
+            "labelled openhands:ready or openhands-ready. Return each": {"status": "ok", "items": [{"id": "10739"}]},
         },
     )
     monkeypatch.setattr(work_loop, "ask", router)
@@ -135,10 +141,12 @@ def test_dispatch_matches_int_pick_to_string_candidate_id(work_loop, monkeypatch
 
 
 def test_dispatch_counts_only_dispatched_tasks_without_a_later_result_as_running(work_loop, monkeypatch):
+    monkeypatch.setitem(work_loop.SETTINGS, "dispatch_paused", "false")
     open_tasks = [
         {"id": "7", "dispatched_at": "", "result_at": ""},
         {"id": "8", "dispatched_at": "2026-12-06T10:00:00Z", "result_at": ""},
-        {"id": "9", "dispatched_at": "2026-12-06T10:00:00Z", "result_at": "2026-12-06T11:00:00Z"},
+        {"id": "9", "dispatch": "openhands:dispatch task=9 attempt=a",
+         "result": "openhands:result task=9 attempt=a repo=o/r pr=3 head=abc status=success reason=ok"},
     ]
     router = FakeRouter(
         {"start_or_halt": {"start": False, "slots": 0}},
@@ -173,7 +181,7 @@ def test_audit_counts_passes_from_github_and_writes_pepper_limit(work_loop, monk
         {"throughput": {"limit": 3, "intake_open": True}, "stale": {"stale": [7]}},
         {
             "List the latest 10 comments starting 'openhands:done'": {"status": "ok", "items": done},
-            "labelled openhands-ready. Return each": {"status": "ok", "items": ready_tasks},
+            "labelled openhands:ready or openhands-ready. Return each": {"status": "ok", "items": ready_tasks},
         },
     )
     monkeypatch.setattr(work_loop, "ask", router)
@@ -225,3 +233,164 @@ def test_decision_file_exists_and_fills_every_setting_placeholder(work_loop, kin
     assert text.startswith("# ")
     for placeholder in SETTING_PLACEHOLDERS:
         assert placeholder not in text
+
+
+@pytest.mark.parametrize("value", ["true", "1", "yes", "invalid"])
+def test_paused_dispatch_selects_nothing(work_loop, monkeypatch, value):
+    monkeypatch.setitem(work_loop.SETTINGS, "dispatch_paused", value)
+    router = FakeRouter({"start_or_halt": {"start": True, "slots": 6}})
+    monkeypatch.setattr(work_loop, "ask", router)
+    assert work_loop.dispatch_steps(FakeContext(), "paused", {}, {}) == {"dispatched": []}
+    assert router.calls == []
+
+
+def test_dispatch_writes_a_unique_attempt_for_each_task_and_run(work_loop, monkeypatch):
+    monkeypatch.setitem(work_loop.SETTINGS, "dispatch_paused", "false")
+    router = FakeRouter(
+        {"start_or_halt": {"start": True, "slots": 2}, "pick_next": {"task_ids": [1, 2]}},
+        {"labelled openhands:ready or openhands-ready": {"status": "ok", "items": [{"id": "1"}, {"id": "2"}]}},
+    )
+    monkeypatch.setattr(work_loop, "ask", router)
+    for run in ("first", "second"):
+        work_loop.dispatch_steps(FakeContext(), run, {}, {})
+    writes = [text for text in router.requests(work_loop.CLERK) if text.startswith("Update Vikunja task")]
+    attempts = [re.search(r"openhands:dispatch task=\d+ attempt=([^']+)", text).group(1) for text in writes]
+    assert len(attempts) == len(set(attempts)) == 4
+    assert all("add the label openhands," in text for text in writes)
+    assert all("remove the labels openhands:ready, openhands-ready" in text for text in writes)
+
+
+def test_pause_default_reaches_worker_compose_environment():
+    import yaml
+
+    role = Path(__file__).resolve().parent.parent / "roles/hatchet_docker"
+    defaults = yaml.safe_load((role / "defaults/main.yml").read_text())
+    assert defaults["hatchet_docker_work_loop_dispatch_paused"] is True
+    compose = (role / "templates/docker-compose.yml.j2").read_text()
+    worker = compose.split("  hatchet-work-loop:", 1)[1].split("    volumes:", 1)[0]
+    assert re.search(r"WORK_LOOP_DISPATCH_PAUSED:.*hatchet_docker_work_loop_dispatch_paused.*bool", worker)
+
+
+def github_responses(monkeypatch, *, pull=None, checks=None, required=None, protection=None, statuses=None, next_pull=None):
+    audit = sys.modules["github_audit"]
+    current = {"state": "open", "draft": False, "mergeable": True, "head": {"sha": "abc"}, "base": {"ref": "develop"}}
+    current.update(pull or {})
+    checks = checks if checks is not None else [{"id": 1, "name": "ci", "status": "completed", "conclusion": "success", "app": {"id": 5}}]
+    required = required if required is not None else [{"context": "ci", "integration_id": 5}]
+    calls = []
+
+    def reply(path):
+        calls.append(path)
+        if "/pulls/" in path:
+            return next_pull if next_pull and calls.count(path) > 1 else current
+        if "/rules/branches/" in path:
+            return [{"type": "required_status_checks", "parameters": {"required_status_checks": required}}]
+        if "/protection/required_status_checks" in path:
+            return protection or {"contexts": [], "checks": []}
+        page = int(path.rsplit("page=", 1)[1])
+        if "/check-runs?" in path:
+            return {"check_runs": checks[(page - 1) * 100:page * 100]}
+        if "/statuses?" in path:
+            return (statuses or [])[(page - 1) * 100:page * 100]
+        raise AssertionError(path)
+
+    monkeypatch.setattr(audit, "github_json", reply)
+    return audit, calls
+
+
+@pytest.mark.parametrize(("pull", "outcome"), [
+    ({"state": "closed"}, "closed-unmerged"),
+    ({"state": "closed", "merged": True}, "merged"),
+    ({"draft": True}, "pending"),
+    ({"mergeable": False}, "pending"),
+    ({"mergeable": None}, "pending"),
+    ({"head": {"sha": "changed"}}, "head-changed"),
+    ({}, "success"),
+])
+def test_ready_requires_open_non_draft_mergeable_current_head(work_loop, monkeypatch, pull, outcome):
+    audit, _ = github_responses(monkeypatch, pull=pull)
+    assert audit.pull_checks("o", "r", "3", "abc") == outcome
+
+
+@pytest.mark.parametrize(("status", "conclusion", "outcome"), [
+    ("completed", "success", "success"),
+    ("completed", "failure", "failure"),
+    ("in_progress", None, "pending"),
+    ("completed", "skipped", "pending"),
+    ("completed", "neutral", "pending"),
+])
+def test_required_checks_require_completed_success(work_loop, monkeypatch, status, conclusion, outcome):
+    check = {"id": 1, "name": "ci", "status": status, "conclusion": conclusion, "app": {"id": 5}}
+    audit, _ = github_responses(monkeypatch, checks=[check])
+    assert audit.pull_checks("o", "r", "3", "abc") == outcome
+
+
+def test_missing_required_check_and_wrong_app_are_pending(work_loop, monkeypatch):
+    for checks in ([], [{"id": 1, "name": "ci", "status": "completed", "conclusion": "success", "app": {"id": 99}}]):
+        audit, _ = github_responses(monkeypatch, checks=checks)
+        assert audit.pull_checks("o", "r", "3", "abc") == "pending"
+
+
+def test_check_run_pagination_includes_required_check_after_first_hundred(work_loop, monkeypatch):
+    checks = [{"id": i, "name": f"optional-{i}", "status": "completed", "conclusion": "success"} for i in range(100)]
+    checks.append({"id": 101, "name": "ci", "status": "completed", "conclusion": "failure", "app": {"id": 5}})
+    audit, calls = github_responses(monkeypatch, checks=checks)
+    assert audit.pull_checks("o", "r", "3", "abc") == "failure"
+    assert any("check-runs?per_page=100&page=2" in call for call in calls)
+
+
+def test_ready_is_revoked_if_head_changes_during_check_read(work_loop, monkeypatch):
+    audit, _ = github_responses(monkeypatch, next_pull={"state": "open", "draft": False, "mergeable": True, "head": {"sha": "new"}})
+    assert audit.pull_checks("o", "r", "3", "abc") == "head-changed"
+
+
+def test_classic_required_status_is_checked(work_loop, monkeypatch):
+    audit, _ = github_responses(monkeypatch, required=[], checks=[], protection={"contexts": ["legacy"]}, statuses=[{"context": "legacy", "state": "success"}])
+    assert audit.pull_checks("o", "r", "3", "abc") == "success"
+    audit, _ = github_responses(monkeypatch, required=[], checks=[], protection={"contexts": ["legacy"]})
+    assert audit.pull_checks("o", "r", "3", "abc") == "pending"
+
+
+@pytest.mark.parametrize(("conclusion", "outcome"), [("success", "success"), ("failure", "failure")])
+def test_ruleset_required_checks_apply_when_classic_protection_is_absent(work_loop, monkeypatch, conclusion, outcome):
+    from urllib.error import HTTPError
+
+    checks = [{"id": 1, "name": "ci", "status": "completed", "conclusion": conclusion, "app": {"id": 5}}]
+    audit, _ = github_responses(monkeypatch, checks=checks)
+    reply = audit.github_json
+
+    def ruleset_only(path):
+        if path.endswith("/protection/required_status_checks"):
+            raise HTTPError(path, 404, "Not Found", {}, None)
+        if path == "o/r/branches/develop":
+            return {"name": "develop", "protected": True}
+        return reply(path)
+
+    monkeypatch.setattr(audit, "github_json", ruleset_only)
+    assert audit.pull_checks("o", "r", "3", "abc") == outcome
+
+
+@pytest.mark.parametrize("checks", [[], [{"id": 1, "name": "optional", "status": "completed", "conclusion": "failure"}]])
+def test_known_empty_required_checks_are_ready_regardless_of_optional_runs(work_loop, monkeypatch, checks):
+    audit, calls = github_responses(monkeypatch, required=[], protection={"contexts": [], "checks": []}, checks=checks)
+    assert audit.pull_checks("o", "r", "3", "abc") == "success"
+    assert calls.count("o/r/pulls/3") == 2
+
+
+@pytest.mark.parametrize(("state", "outcome"), [(None, "pending"), ("failure", "failure"), ("success", "success")])
+def test_classic_context_from_branch_fallback_is_required_with_ruleset_checks(work_loop, monkeypatch, state, outcome):
+    from urllib.error import HTTPError
+
+    statuses = [{"context": "legacy", "state": state}] if state else []
+    audit, _ = github_responses(monkeypatch, statuses=statuses)
+    reply = audit.github_json
+
+    def branch_fallback(path):
+        if path.endswith("/protection/required_status_checks"):
+            raise HTTPError(path, 404, "Not Found", {}, None)
+        if path == "o/r/branches/develop":
+            return {"protected": True, "protection": {"required_status_checks": {"contexts": ["legacy"]}}}
+        return reply(path)
+
+    monkeypatch.setattr(audit, "github_json", branch_fallback)
+    assert audit.pull_checks("o", "r", "3", "abc") == outcome
