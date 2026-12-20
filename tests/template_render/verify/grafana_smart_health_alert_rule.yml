@@ -51,7 +51,7 @@
           - >-
             'smartmon_offline_uncorrectable' in _smart_exprs[1]
           - >-
-            'max by (instance, disk)' in _smart_exprs[1]
+            'max by (instance, disk, type)' in _smart_exprs[1]
         fail_msg: >-
           SMART alert expressions and thresholds must match the metric contract,
           and each rule must use the role duration, critical severity, and explicit error behavior.
@@ -60,7 +60,7 @@
           {{ _smart_group.rules | map(attribute='data') | map('first')
              | map(attribute='model') | map(attribute='expr') | list }}
         _smart_expected_exprs:
-          - min by (instance, disk) (smartmon_device_smart_healthy)
+          - min by (instance, disk, type) (smartmon_device_smart_healthy)
           - time() - max by (instance) (smartmon_smartctl_run)
           - >-
             count by (instance, device) (node_disk_info{device=~"sd[a-z]+|nvme[0-9]+n[0-9]+"})
@@ -71,9 +71,11 @@
       ansible.builtin.assert:
         that:
           - _smart_group.rules[0].annotations.summary is search('\$labels.disk')
+          - _smart_group.rules[0].annotations.summary is search('\$labels.type')
           - _smart_group.rules[0].annotations.summary is search('\$labels.instance')
           - _smart_group.rules[0].annotations.summary is search('failing SMART health')
           - _smart_group.rules[1].annotations.summary is search('\$labels.disk')
+          - _smart_group.rules[1].annotations.summary is search('\$labels.type')
           - _smart_group.rules[1].annotations.summary is search('\$labels.instance')
           - _smart_group.rules[1].annotations.summary is search('pending, reallocated, or uncorrectable sectors')
           - _smart_group.rules[2].annotations.summary is search('\$labels.instance')

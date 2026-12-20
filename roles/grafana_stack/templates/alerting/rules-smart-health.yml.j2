@@ -11,11 +11,11 @@ groups:
     rules:
 {% for rule in [
      {'uid': 'smart-disk-unhealthy', 'title': 'Disk SMART health failing',
-      'expr': 'min by (instance, disk) (smartmon_device_smart_healthy)',
+      'expr': 'min by (instance, disk, type) (smartmon_device_smart_healthy)',
       'operator': 'lt', 'threshold': 1},
      {'uid': 'smart-disk-sector-errors', 'title': 'Disk has pending, reallocated or uncorrectable sectors',
       'expr': (
-        'max by (instance, disk) ({__name__=~"'
+        'max by (instance, disk, type) ({__name__=~"'
         ~ 'smartmon_current_pending_sector_raw_value|'
         ~ 'smartmon_reallocated_sector_ct_raw_value|'
         ~ 'smartmon_offline_uncorrectable_raw_value"})'
@@ -60,11 +60,11 @@ groups:
         annotations:
 {% if rule.uid == 'smart-disk-unhealthy' %}
           summary: >-
-            Disk {{ '{{' }} $labels.disk {{ '}}' }} on instance
+            Disk {{ '{{' }} $labels.disk {{ '}}' }} ({{ '{{' }} $labels.type {{ '}}' }}) on instance
             {{ '{{' }} $labels.instance {{ '}}' }} reports failing SMART health.
 {% elif rule.uid == 'smart-disk-sector-errors' %}
           summary: >-
-            Disk {{ '{{' }} $labels.disk {{ '}}' }} on instance
+            Disk {{ '{{' }} $labels.disk {{ '}}' }} ({{ '{{' }} $labels.type {{ '}}' }}) on instance
             {{ '{{' }} $labels.instance {{ '}}' }} has pending, reallocated, or uncorrectable sectors.
 {% elif rule.uid == 'smart-data-stale' %}
           summary: >-
