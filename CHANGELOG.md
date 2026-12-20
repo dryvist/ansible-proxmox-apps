@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.162.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.161.0...v5.162.0) (2026-12-20)
+
+
+### Features
+
+* **log-policy:** apply bounded logging to managed Linux guests ([#4746](https://github.com/dryvist/ansible-proxmox-apps/issues/4746)) ([2497510](https://github.com/dryvist/ansible-proxmox-apps/commit/2497510de7d6206d8a7d32172a17d70ec5150936))
+
 ## [5.161.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.160.1...v5.161.0) (2026-12-20)
 
 
