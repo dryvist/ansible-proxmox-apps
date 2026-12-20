@@ -13,6 +13,7 @@ def test_default_and_mount_contract(sources):
     assert DEFAULTS["agent_sandbox_opencode_output_tokens"] == 8192
     assert DEFAULTS["agent_sandbox_job_backstop_seconds"] == 14400
     assert DEFAULTS["agent_sandbox_zcode_first_response_seconds"] == 300
+    assert DEFAULTS["agent_sandbox_zcode_refresh_stall_seconds"] == 2700
 
     # Verify template exports
     profile = (ROLE / "templates/agent-dispatch-profile.sh.j2").read_text()
@@ -31,6 +32,10 @@ def test_default_and_mount_contract(sources):
         "export AGENT_ZCODE_FIRST_RESPONSE_SECONDS={{ agent_sandbox_zcode_first_response_seconds | int }}"
         in profile
     )
+    assert (
+        "export AGENT_ZCODE_REFRESH_STALL_SECONDS={{ agent_sandbox_zcode_refresh_stall_seconds | int }}"
+        in profile
+    )
 
     # Verify container argument ordering in dispatcher patches
     patch = next(c for c in CHANGES["dispatcher"] if c["before"] == '    --name "agent-$1-$2"')
@@ -39,7 +44,8 @@ def test_default_and_mount_contract(sources):
     assert container_args[github_write + 1] == '    -e "AGENT_OPENCODE_CONTEXT_TOKENS=${AGENT_OPENCODE_CONTEXT_TOKENS:-}"'
     assert container_args[github_write + 2] == '    -e "AGENT_OPENCODE_OUTPUT_TOKENS=${AGENT_OPENCODE_OUTPUT_TOKENS:-}"'
     assert container_args[github_write + 3] == '    -e "AGENT_ZCODE_FIRST_RESPONSE_SECONDS=${AGENT_ZCODE_FIRST_RESPONSE_SECONDS:-}"'
-    assert container_args[github_write + 4] == '    -e "AGENT_JOB_RUN=$2"'
+    assert container_args[github_write + 4] == '    -e "AGENT_ZCODE_REFRESH_STALL_SECONDS=${AGENT_ZCODE_REFRESH_STALL_SECONDS:-}"'
+    assert container_args[github_write + 5] == '    -e "AGENT_JOB_RUN=$2"'
     assert 'DISPATCH_BACKSTOP_SECONDS=${AGENT_JOB_BACKSTOP_SECONDS:?' in sources["dispatcher"]
     assert "AGENT_MODEL_CLASS" not in sources["dispatcher"]
 
