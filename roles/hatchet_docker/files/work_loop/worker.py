@@ -135,6 +135,11 @@ def openhands_tasks(ctx: Context, run: str) -> list[dict]:
     return reply.get("items", [])
 
 
+def dispatch_paused() -> bool:
+    value = os.environ.get("WORK_LOOP_DISPATCH_PAUSED", SETTINGS["dispatch_paused"])
+    return value.lower() not in ("false", "0", "no", "off")
+
+
 def is_running(task: dict) -> bool:
     """Running means the work loop dispatched the task and no OpenHands result came after that dispatch."""
     dispatched = task.get("dispatched_at") or ""
@@ -197,7 +202,7 @@ def intake_steps(ctx: Context, run: str, memory: dict, event: dict) -> dict:
 
 
 def dispatch_steps(ctx: Context, run: str, memory: dict, event: dict) -> dict:
-    if SETTINGS["dispatch_paused"].lower() not in ("false", "0", "no", "off"):
+    if dispatch_paused():
         return {"dispatched": []}
     running = [task for task in openhands_tasks(ctx, run) if is_running(task)]
     gate = judge(
@@ -221,8 +226,11 @@ def dispatch_steps(ctx: Context, run: str, memory: dict, event: dict) -> dict:
     picked_ids = [str(task_id) for task_id in picked.get("task_ids", [])]
     chosen = list(dict.fromkeys(task_id for task_id in picked_ids if task_id in known))[:slots]
     stamp = utc_now()
+    dispatched = []
     for task_id in chosen:
         attempt = uuid4().hex
+        if dispatch_paused():
+            break
         clerk(
             f"Update Vikunja task {task_id}: move it to project {SETTINGS['openhands_project']}, add the label "
             "openhands, remove the labels openhands:ready, openhands-ready, review, "
@@ -232,7 +240,8 @@ def dispatch_steps(ctx: Context, run: str, memory: dict, event: dict) -> dict:
             ctx,
             run,
         )
-    return {"dispatched": chosen}
+        dispatched.append(task_id)
+    return {"dispatched": dispatched}
 
 
 def audit_steps(ctx: Context, run: str, memory: dict, event: dict) -> dict:

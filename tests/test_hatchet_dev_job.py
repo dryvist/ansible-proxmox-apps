@@ -61,7 +61,12 @@ def test_dev_job_validates_only_after_every_check_passes(work_loop, monkeypatch,
     }
     router = FakeRouter(
         {"dev_validate": {"verdict": verdict, "reason": "matches the plan"}},
-        {"List open tasks labelled dev-job": {"status": "ok", "items": [job]}},
+        {
+            "List open tasks labelled dev-job": {"status": "ok", "items": [job]},
+            "Return the latest openhands:dispatch comment": {
+                "status": "ok", "items": [{"text": "openhands:dispatch task=7 attempt=a"}],
+            },
+        },
     )
     monkeypatch.setattr(work_loop, "ask", router)
     monkeypatch.setattr(sys.modules["dev_job"], "pull_checks", lambda owner, repo, number, expected_head: checks)
@@ -150,10 +155,42 @@ def test_result_parser_rejects_comments_without_attempt(work_loop, fields):
     assert work_loop.is_running(job) is True
 
 
+@pytest.mark.parametrize("result", [
+    "before openhands:done https://github.com/o/r/pull/3 task=7 attempt=a repo=o/r head=abc reason=ok",
+    "openhands:done https://github.com/o/r/pull/3 task=7 attempt=a repo=o/r head=abc reason=ok\nafter",
+])
+def test_result_parser_rejects_extra_comment_text(work_loop, result):
+    assert sys.modules["dev_job"].task_result(result_job(result=result)) is None
+
+
+def test_result_parser_accepts_trailing_newline(work_loop):
+    job = result_job(result=result_job()["result"] + "\n")
+    assert sys.modules["dev_job"].task_result(job)["attempt"] == "a"
+
+
+def test_reconcile_skips_write_when_a_new_dispatch_supersedes_result(work_loop, monkeypatch):
+    job = result_job(result="openhands:failed none task=7 attempt=a repo=o/r head=none reason=tests failed")
+    router = FakeRouter({}, {
+        "List open tasks labelled dev-job": {"status": "ok", "items": [job]},
+        "Return the latest openhands:dispatch comment": {
+            "status": "ok", "items": [{"text": "openhands:dispatch task=7 attempt=b"}],
+        },
+    })
+    monkeypatch.setattr(work_loop, "ask", router)
+
+    assert work_loop.dev_job_steps(FakeContext(), "stale", {}, {}) == {"jobs": {"7": "implementing"}}
+    assert not any(text.startswith("Update") for text in router.requests(work_loop.CLERK))
+
+
 @pytest.mark.parametrize("labels", [["openhands"], ["dev-job", "dev-job:planned", "dev-job:validated", "review"]])
 def test_ordinary_and_validated_jobs_reconcile_ready_idempotently_then_merge(work_loop, monkeypatch, labels):
     job = result_job(labels)
-    router = FakeRouter({"dev_validate": {"verdict": "pass"}}, {"List open tasks labelled dev-job": {"status": "ok", "items": [job]}})
+    router = FakeRouter({"dev_validate": {"verdict": "pass"}}, {
+        "List open tasks labelled dev-job": {"status": "ok", "items": [job]},
+        "Return the latest openhands:dispatch comment": {
+            "status": "ok", "items": [{"text": "openhands:dispatch task=7 attempt=a"}],
+        },
+    })
     monkeypatch.setattr(work_loop, "ask", router)
     module = sys.modules["dev_job"]
     monkeypatch.setattr(module, "pull_checks", lambda *args: "success")
@@ -174,7 +211,12 @@ def test_ordinary_and_validated_jobs_reconcile_ready_idempotently_then_merge(wor
 @pytest.mark.parametrize("state", ["pending", "failure", "closed-unmerged", "head-changed"])
 def test_reconciliation_revokes_review_and_distinguishes_pr_states(work_loop, monkeypatch, state):
     job = result_job(["openhands", "review"], reconcile="openhands:reconcile task=7 attempt=a head=abc status=ready")
-    router = FakeRouter({}, {"List open tasks labelled dev-job": {"status": "ok", "items": [job]}})
+    router = FakeRouter({}, {
+        "List open tasks labelled dev-job": {"status": "ok", "items": [job]},
+        "Return the latest openhands:dispatch comment": {
+            "status": "ok", "items": [{"text": "openhands:dispatch task=7 attempt=a"}],
+        },
+    })
     monkeypatch.setattr(work_loop, "ask", router)
     monkeypatch.setattr(sys.modules["dev_job"], "pull_checks", lambda *args: state)
     assert work_loop.dev_job_steps(FakeContext(), "check", {}, {}) == {"jobs": {"7": state}}
@@ -187,7 +229,12 @@ def test_reconciliation_revokes_review_and_distinguishes_pr_states(work_loop, mo
 
 def test_failed_result_blocks_with_reason_once(work_loop, monkeypatch):
     job = result_job(result="openhands:failed none task=7 attempt=a repo=o/r head=none reason=test command failed")
-    router = FakeRouter({}, {"List open tasks labelled dev-job": {"status": "ok", "items": [job]}})
+    router = FakeRouter({}, {
+        "List open tasks labelled dev-job": {"status": "ok", "items": [job]},
+        "Return the latest openhands:dispatch comment": {
+            "status": "ok", "items": [{"text": "openhands:dispatch task=7 attempt=a"}],
+        },
+    })
     monkeypatch.setattr(work_loop, "ask", router)
     assert work_loop.dev_job_steps(FakeContext(), "failed", {}, {}) == {"jobs": {"7": "blocked"}}
     writes = [text for text in router.requests(work_loop.CLERK) if text.startswith("Update")]

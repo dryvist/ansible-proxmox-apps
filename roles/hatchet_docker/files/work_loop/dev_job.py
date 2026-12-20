@@ -13,16 +13,15 @@ REPO_LINE = re.compile(r"repo:\s*([\w.-]+/[\w.-]+)")
 PROFILE_LINE = re.compile(r"profile:\s*([a-z0-9-]+)")
 PLAN_MARK = "dev-job plan:"
 RESULT = re.compile(
-    r"^openhands:(done|failed) (\S+) task=(\S+) attempt=(\S+) repo=(\S+) head=(\S+) reason=(.*)$",
-    re.MULTILINE,
+    r"openhands:(done|failed) (\S+) task=(\S+) attempt=(\S+) repo=(\S+) head=(\S+) reason=(.+)",
 )
-DISPATCH = re.compile(r"^openhands:dispatch task=(\S+) attempt=(\S+)", re.MULTILINE)
+DISPATCH = re.compile(r"openhands:dispatch task=(\S+) attempt=(\S+)")
 
 
 def task_result(job: dict) -> dict | None:
     """Accept only a result for this task's latest dispatch attempt."""
-    dispatch = DISPATCH.search(job.get("dispatch") or "")
-    result = RESULT.search(job.get("result") or "")
+    dispatch = DISPATCH.fullmatch((job.get("dispatch") or "").rstrip())
+    result = RESULT.fullmatch((job.get("result") or "").rstrip())
     if not dispatch or not result or dispatch.group(1) != str(job["id"]):
         return None
     fields = dict(zip(("status", "pr", "task", "attempt", "repo", "head", "reason"), result.groups()))
@@ -106,8 +105,18 @@ class DevJobs:
                 reason = reason or (result["reason"] if status == "blocked" else status)
                 comment += f" reason={reason}"
                 action = "remove the labels review and dev-job:validated; " + action
-            if job.get("reconcile") != comment:
-                self.clerk(f"Update Vikunja task {task_id}: {action}; comment exactly '{comment}'.", ctx, run)
+            if job.get("reconcile") == comment:
+                return status
+            latest = self.clerk(
+                f"Return the latest openhands:dispatch comment for Vikunja task {task_id}. "
+                "Return each as an item with exactly this field: text.",
+                ctx,
+                run,
+            ).get("items", [])
+            current = DISPATCH.fullmatch(((latest[0].get("text") or "").rstrip()) if latest else "")
+            if not current or current.group(1) != task_id or current.group(2) != result["attempt"]:
+                return "implementing"
+            self.clerk(f"Update Vikunja task {task_id}: {action}; comment exactly '{comment}'.", ctx, run)
             return status
 
         if result["status"] in ("failed", "failure"):
