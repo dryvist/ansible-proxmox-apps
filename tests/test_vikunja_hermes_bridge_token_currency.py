@@ -88,7 +88,7 @@ class StoredTokenIsCurrent(unittest.TestCase):
 
     def test_action_order_does_not_matter(self):
         shuffled = {
-            "tasks": ["update", "read_one"],
+            "tasks": ["update", "read_one", "read_all", "create"],
             "projects": ["views_buckets_tasks", "read_all"],
         }
         self.assertTrue(self._current(True, titled(shuffled)))
@@ -278,6 +278,21 @@ class HermesIdentityDeclaration(unittest.TestCase):
 
     def test_intake_permissions_include_task_creation(self):
         self.assertIn("create", self._intake()["tasks"])
+
+    def test_all_hermes_identities_get_the_task_list_and_write_routes(self):
+        expected = {"create", "read_all", "read_one", "update"}
+        bridge = defaults()["vikunja_hermes_bridge_permissions"]
+        intake = self._intake()
+        self.assertEqual(
+            self._identity("donna")["token_permissions"],
+            "{{ vikunja_hermes_bridge_permissions }}",
+        )
+        self.assertEqual(
+            self._identity("hermes")["token_permissions"],
+            "{{ vikunja_hermes_intake_permissions }}",
+        )
+        self.assertEqual(set(bridge["tasks"]), expected)
+        self.assertEqual(set(intake["tasks"]), expected)
 
     def test_intake_permissions_extend_the_bridge_table(self):
         bridge = defaults()["vikunja_hermes_bridge_permissions"]

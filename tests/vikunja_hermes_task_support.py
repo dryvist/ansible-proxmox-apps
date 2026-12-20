@@ -14,7 +14,7 @@ DEFAULTS_DIR = ROOT / "roles/vikunja/defaults/main"
 
 BRIDGE = {
     "projects": ["read_all", "views_buckets_tasks"],
-    "tasks": ["read_one", "update"],
+    "tasks": ["create", "read_all", "read_one", "update"],
 }
 TITLED_ID = 7
 
