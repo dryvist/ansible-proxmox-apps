@@ -150,6 +150,22 @@ class GatusCatalogProbe(unittest.TestCase):
             "[CERTIFICATE_EXPIRATION] > 240h",
         ])
 
+    def test_technitium_monitor_target_renders_its_local_web_api_check(self):
+        ep = render(services=[], monitor_targets={
+            "icmp": [],
+            "tcp": [],
+            "http": [{
+                "name": "technitium-dns-node",
+                "fqdn": "dns-node.example.test",
+                "port": 5380,
+                "path": "/",
+                "expect_status": [200, 301, 302],
+                "group": "service",
+            }],
+        })["http-technitium-dns-node"]
+        self.assertEqual(ep["url"], "http://dns-node.example.test:5380/")
+        self.assertEqual(ep["conditions"], ["[STATUS] == any(200, 301, 302)"])
+
     def test_sso_row_without_a_probe_url_uses_the_public_url(self):
         ep = render(services=[{"name": "pool", "sso": True, "url": "https://pool.example.test",
                       "probe_url": ""}])["pool"]

@@ -44,6 +44,7 @@
     monitor_targets_cribl_edge_port: 9420
     monitor_targets_cribl_stream_port: 9000
     monitor_targets_cribl_health_path: "/api/v1/health"
+    monitor_targets_technitium_api_port: 5380
     monitor_targets_hindsight_port: >-
       {{ tofu_data.constants.memory_ports.hindsight_api
          | mandatory('tofu_data.constants.memory_ports.hindsight_api missing — regenerate the published inventory') }}
@@ -210,6 +211,22 @@
   when:
     - "'hindsight' in (item.value.tags | default([]))"
     - (tofu_data.constants.get('service_state', {}).get('hindsight_enabled', true)) is not sameas false
+
+- name: Build HTTP health targets — Technitium DNS API
+  ansible.builtin.set_fact:
+    monitor_targets_http: >-
+      {{ monitor_targets_http | default([]) + [{
+           'name': 'technitium-dns-' ~ item.key,
+           'fqdn': item.value.hostname ~ '.' ~ tofu_data.domain,
+           'port': monitor_targets_technitium_api_port | int,
+           'path': '/',
+           'expect_status': [200, 301, 302],
+           'group': 'service',
+         }] }}
+  loop: "{{ monitor_targets_guests | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  when: "'dns' in (item.value.tags | default([]))"
 
 - name: Assemble the monitor_targets fact
   ansible.builtin.set_fact:
