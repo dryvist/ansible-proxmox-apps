@@ -26,9 +26,10 @@ ntfy_docker_base_url: >-
 # =============================================================================
 # Alert hub: Slack fan-out
 # =============================================================================
-# Every topic the hub carries. Each one is forwarded to the all-alerts Slack
-# channel and is a Zammad candidate. A publisher on a topic missing here
-# reaches neither, so adding a publisher topic is an edit to this list.
+# Every topic the hub carries. Alert topics are forwarded to the all-alerts
+# Slack channel, while informational topics use their own channel. Every topic
+# is a Zammad candidate unless it is informational. A publisher on a topic
+# missing here reaches neither, so adding a publisher topic is an edit to this list.
 ntfy_docker_topics:
   - keystone
   - secrets-security
@@ -42,6 +43,7 @@ ntfy_docker_topics:
   - hardware
   - router-budget
   - status
+  - youtrack
   - critical
 
 # Webhook key (in ntfy_docker_slack_webhooks) of the one high-priority channel
@@ -60,10 +62,16 @@ ntfy_docker_slack_routes:
 # Informational topics: each posts ONLY to its own Slack channel (keyed by the
 # topic name in ntfy_docker_slack_webhooks). They get no all-alerts forwarder
 # and no Zammad ticket, so their routine news never reaches the alert channel.
-# Must be a subset of ntfy_docker_topics; the converge fails while any of them
-# has no seeded webhook.
+# Must be a subset of ntfy_docker_topics. Each topic posts only when its webhook
+# is seeded, and an unseeded required topic fails the converge.
 ntfy_docker_inform_topics:
   - status
+  - youtrack
+
+# Optional informational topics skip their Slack route while its webhook is
+# unseeded. They never fall back to the all-alerts channel.
+ntfy_docker_slack_optional_inform_topics:
+  - youtrack
 
 # Slack incoming-webhook URLs keyed by webhook key, from OpenBao
 # ext-notify/slack/webhooks/rw (openbao_secrets domain "ntfy" --
