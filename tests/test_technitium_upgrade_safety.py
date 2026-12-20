@@ -94,6 +94,7 @@ class TechnitiumUpgradeSafety(unittest.TestCase):
         restart = _task(block, "Enable and restart Technitium DNS for the changed build")
         wait = _task(block, "Wait for Technitium after the build restart")
         backup = _task(block, "Back up Technitium DNS data before switching builds")
+        stop_before_backup = _task(block, "Stop Technitium before backing up DNS data")
         login = _task(block, "Log in to the upgraded server")
         verify = _task(block, "Confirm the upgraded server reports the pinned version")
         marker = _task(block, "Record the healthy Technitium build version")
@@ -106,6 +107,8 @@ class TechnitiumUpgradeSafety(unittest.TestCase):
         self.assertNotEqual(restart["ansible.builtin.systemd_service"]["state"], "started")
         self.assertLess(names.index(switch["name"]), names.index(restart["name"]))
         self.assertLess(names.index(restart["name"]), names.index(wait["name"]))
+        self.assertLess(names.index(stop_before_backup["name"]), names.index(backup["name"]))
+        self.assertEqual(stop_before_backup["ansible.builtin.systemd_service"]["state"], "stopped")
         self.assertLess(names.index(backup["name"]), names.index(switch["name"]))
         self.assertIn(
             "technitium_install_previous_build_path | default('') | length > 0",
@@ -131,6 +134,10 @@ class TechnitiumUpgradeSafety(unittest.TestCase):
         rescue = deployment["rescue"]
         restore = _task(rescue, "Restore the pre-upgrade Technitium data")
         rollback_restart = _task(rescue, "Restart Technitium on the restored build")
+        self.assertIn(
+            "technitium_install_upgrade_service_stopped | default(false) | bool",
+            " ".join(rollback_restart["when"]),
+        )
         rescue_names = [task["name"] for task in rescue]
         self.assertLess(
             rescue_names.index("Atomically restore the previous Technitium build link"),

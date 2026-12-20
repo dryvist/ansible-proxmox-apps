@@ -21,6 +21,22 @@
         - not ansible_check_mode
         - technitium_install_previous_build_path | default('') | length > 0
 
+    - name: Stop Technitium before backing up DNS data
+      ansible.builtin.systemd_service:
+        name: dns.service
+        state: stopped
+      register: technitium_install_upgrade_service_stop
+      when:
+        - not ansible_check_mode
+        - technitium_install_previous_build_path | default('') | length > 0
+
+    - name: Record that Technitium was stopped for the data backup
+      ansible.builtin.set_fact:
+        technitium_install_upgrade_service_stopped: true
+      when:
+        - not ansible_check_mode
+        - technitium_install_previous_build_path | default('') | length > 0
+
     - name: Back up Technitium DNS data before switching builds
       community.general.archive:
         path: "{{ technitium_install_data_dir }}"
@@ -184,7 +200,9 @@
         state: restarted
         daemon_reload: true
       when:
-        - technitium_install_pointer_switched | default(false) | bool
+        - >-
+          (technitium_install_pointer_switched | default(false) | bool) or
+          (technitium_install_upgrade_service_stopped | default(false) | bool)
         - technitium_install_previous_build_path | default('') | length > 0
 
     - name: Stop Technitium when no previous build exists to restore
