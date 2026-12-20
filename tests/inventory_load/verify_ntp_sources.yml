@@ -7,13 +7,13 @@
 
 - name: Load the NTP role defaults for render checks
   ansible.builtin.include_vars:
-    file: ../../roles/ntp/defaults/main.yml
+    file: "{{ _ntp_collection_role_dir }}/defaults/main.yml"
     name: ntp_render_defaults
 
 - name: Verify configured NTP sources suppress public pools
   vars:
     ntp_rendered: >-
-      {{ lookup('ansible.builtin.template', '../../roles/ntp/templates/chrony.conf.j2',
+      {{ lookup('ansible.builtin.template', _ntp_collection_role_dir ~ '/templates/chrony.conf.j2',
          template_vars=ntp_render_defaults | combine({
            'ansible_managed': 'NTP render verification',
            'ntp_servers': ['time.example.test iburst']})) }}
@@ -25,7 +25,7 @@
 - name: Verify standalone NTP clients retain the public pool fallback
   vars:
     ntp_rendered: >-
-      {{ lookup('ansible.builtin.template', '../../roles/ntp/templates/chrony.conf.j2',
+      {{ lookup('ansible.builtin.template', _ntp_collection_role_dir ~ '/templates/chrony.conf.j2',
          template_vars=ntp_render_defaults | combine({
            'ansible_managed': 'NTP render verification'})) }}
   ansible.builtin.assert:

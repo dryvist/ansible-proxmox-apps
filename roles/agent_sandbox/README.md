@@ -153,8 +153,17 @@ model limits.
 The dispatcher checks each run every 300 seconds and ends it after three
 checks with no progress. It ends any run at the 14400-second
 `agent_sandbox_job_backstop_seconds` backstop, exported as
-`AGENT_JOB_BACKSTOP_SECONDS`. ZCode also has a separate 300-second
-first-response limit.
+`AGENT_JOB_BACKSTOP_SECONDS`. The ZCode entrypoint guard ignores its
+refresh-only status lines, checks output and workspace changes, and fails a run
+that makes no first response within 300 seconds or no progress within
+`agent_sandbox_zcode_refresh_stall_seconds` (2700 seconds). This guard
+distinguishes refresh chatter from progress because dispatcher check-ins count
+any new container logs as progress.
+
+The dispatcher selects `sandbox-zcode-read` for read-only effective jobs and
+`sandbox-zcode-write` for writable start jobs. Its OpenBao access pair lets it
+issue each single-use per-job identity. The existing `zai` egress group
+matches the exact-host list in the pinned upstream configuration.
 
 A job authenticates its sandbox AppRole once — the SecretID is single-use — and
 the in-job OpenBao Agent keeps that token renewed up to the `token_max_ttl`
