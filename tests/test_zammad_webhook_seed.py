@@ -74,8 +74,11 @@ def _trigger_validation_task() -> dict:
 
 def test_empty_lists_default_and_change_nothing():
     defaults = _zammad_defaults()
-    assert defaults["zammad_webhooks"] == []
-    assert defaults["zammad_triggers"] == []
+    assert defaults["zammad_activity_feed_enabled"] is False
+    webhooks = _render(defaults["zammad_webhooks"], defaults)
+    triggers = _render(defaults["zammad_triggers"], defaults)
+    assert webhooks == []
+    assert triggers == []
 
     run_env = _run_env()
     assert _render(run_env["ZAMMAD_WEBHOOKS"], {"zammad_webhooks": []}) == "[]"
@@ -85,11 +88,11 @@ def test_empty_lists_default_and_change_nothing():
             assert "zammad_webhook" not in value and "zammad_trigger" not in value, key
 
     webhook_task = _webhook_validation_task()
-    assert _render(webhook_task["vars"]["webhooks_inspectable"], {"zammad_webhooks": []}) == []
-    assert _render(_trigger_validation_task()["vars"]["webhook_names"], {"zammad_webhooks": []}) == []
+    assert _render(webhook_task["vars"]["webhooks_inspectable"], {"zammad_webhooks": webhooks}) == []
+    assert _render(_trigger_validation_task()["vars"]["webhook_names"], {"zammad_webhooks": webhooks}) == []
     unique_task = _task(_bootstrap_tasks(), "Require unique Zammad webhook and trigger names")
     for condition in unique_task["ansible.builtin.assert"]["that"]:
-        assert _render("{{ " + condition + " }}", {"webhook_names": [], "trigger_names": []}) is True
+        assert _render("{{ " + condition + " }}", {"webhook_names": [], "trigger_names": triggers}) is True
 
     # Every model access sits behind the empty-list gate, so an unused feature
     # never even touches the product's model.
@@ -99,6 +102,35 @@ def test_empty_lists_default_and_change_nothing():
     model_lines = [i for i, line in code_lines if re.search(r"\b(Webhook|Trigger)\.", line)]
     assert model_lines and all(i > gate_line for i in model_lines)
     assert "destroy" not in fragment and ".delete(" not in fragment
+
+
+def test_activity_feed_webhook_and_trigger_render_only_when_enabled():
+    defaults = _zammad_defaults()
+    assert _render(defaults["zammad_webhooks"], defaults) == []
+    assert _render(defaults["zammad_triggers"], defaults) == []
+
+    enabled = {
+        **defaults,
+        "zammad_activity_feed_enabled": True,
+        "bao_ntfy_secrets": {"zammad-activity": "https://hooks.example.test/zammad-activity"},
+    }
+    assert _render(defaults["zammad_webhooks"], enabled) == [
+        {
+            "name": "zammad-activity",
+            "endpoint": "https://hooks.example.test/zammad-activity",
+            "custom_payload": (
+                '{"text": "#{ticket.number} #{ticket.title}: #{ticket.state.name} '
+                '(#{ticket.priority.name}), #{ticket.updated_by.fullname}"}'
+            ),
+        }
+    ]
+    assert _render(defaults["zammad_triggers"], enabled) == [
+        {
+            "name": "notify-zammad-activity",
+            "condition": {"ticket.action": {"operator": "is", "value": ["create", "update"]}},
+            "webhook": "zammad-activity",
+        }
+    ]
 
 
 def test_declared_entries_render_and_pass_validation():

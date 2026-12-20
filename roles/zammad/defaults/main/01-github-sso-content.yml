@@ -193,6 +193,8 @@ zammad_slas:
 # webhook), seeded idempotently by name in 55-webhooks-and-triggers.rb. Both
 # lists are empty by default: with nothing declared the role seeds nothing and
 # touches nothing, and objects Zammad already has are never deleted.
+# The optional Slack activity feed posts each create/update to #zammad-activity.
+# Its endpoint is the zammad-activity key in OpenBao ext-notify/slack/webhooks/rw.
 # Webhook entry: name (required), endpoint (required, https://),
 # bearer_token (optional; pass it from a lookup, never inline),
 # ssl_verify / active (default true), custom_payload (optional JSON text with
@@ -202,5 +204,24 @@ zammad_slas:
 # the seed resolves the Zammad id and builds the action, so a trigger can only
 # ever carry the webhook action), activator (default action),
 # execution_condition_mode (default selective), active (default true), note.
-zammad_webhooks: []
-zammad_triggers: []
+zammad_activity_feed_enabled: false
+zammad_webhooks: >-
+  {{ ([{
+    'name': 'zammad-activity',
+    'endpoint': (
+      bao_ntfy_secrets['zammad-activity']
+      | default(undef(), true)
+      | mandatory('zammad-activity Slack webhook is required when enabled')
+    ),
+    'custom_payload': (
+      '{"text": "#{ticket.number} #{ticket.title}: '
+      ~ '#{ticket.state.name} (#{ticket.priority.name}), '
+      ~ '#{ticket.updated_by.fullname}"}'
+    )
+  }] if zammad_activity_feed_enabled | bool else []) }}
+zammad_triggers: >-
+  {{ ([{
+    'name': 'notify-zammad-activity',
+    'condition': {'ticket.action': {'operator': 'is', 'value': ['create', 'update']}},
+    'webhook': 'zammad-activity'
+  }] if zammad_activity_feed_enabled | bool else []) }}
