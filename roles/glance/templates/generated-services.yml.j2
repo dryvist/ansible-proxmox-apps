@@ -73,15 +73,20 @@
 {% endmacro %}
 {% set _ui = dashboard_catalog_ui_services %}
 {% set _api = dashboard_catalog_api_services %}
+{% set _ui_monitored = _ui | rejectattr('health_check', 'equalto', false) | list %}
+{% set _ui_unmonitored = _ui | selectattr('health_check', 'equalto', false) | list %}
 - name: Services
   columns:
     - size: full
       widgets:
         - type: split-column
           widgets:
-{{ audience_widget(_ui, glance_monitor_enabled | bool) }}
+{{ audience_widget(_ui_monitored if glance_monitor_enabled | bool else _ui, glance_monitor_enabled | bool) }}
 {%- if _api | length > 0 %}
 {{ audience_widget(_api, false) }}
+{%- endif %}
+{%- if glance_monitor_enabled | bool and _ui_unmonitored | length > 0 %}
+{{ audience_widget(_ui_unmonitored, false) }}
 {%- endif %}
 {% if glance_llm_profile_enabled | bool %}
         # Glance v0.8.6 custom-api. Named extra requests are `subrequests`,

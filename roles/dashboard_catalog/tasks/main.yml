@@ -41,23 +41,33 @@
       {{
         _dashboard_catalog_all | default([]) + [{
           'name': item.name,
-          'title': item.title | default(item.name, true),
+          'title': _title,
           'group': item.group | default('other', true),
           'sso': item.sso | default(true),
           'ui': item.ui | default(true),
-          'dashboard': item.dashboard | default(true),
+          'dashboard': _dashboard,
           'section': item.section | default(none),
           'desc': item.desc | default('', true),
           'fqdn': _fqdn,
           'url': 'https://' ~ _fqdn ~ (item.url_path | default('', true)),
           'probe_url': _probe_url,
+          'health_check': true,
         } | combine(
           {'probe_path': _probe_path} if _probe_path is not none else {},
           {'expect_status': _probe_expect_status}
-          if _probe_expect_status is not none else {}
+          if _probe_expect_status is not none else {},
+          {'probe_conditions': _probe_conditions}
+          if _probe_conditions | length > 0 else {}
         )]
       }}
   vars:
+    _hermes_agents: "{{ tofu_data.hermes_agents | default({}, true) }}"
+    _is_hermes_root: "{{ (item.name | string) in (_hermes_agents | list) }}"
+    _hermes_machine_route: "{{ item.name is match('^hermes-.+-(api|webhooks)$') }}"
+    _title: >-
+      {{ (item.title | default(item.name, true) | regex_replace(' \\(dashboard\\)$', ''))
+         if _is_hermes_root else item.title | default(item.name, true) }}
+    _dashboard: "{{ item.dashboard | default(not _hermes_machine_route) }}"
     _host: "{{ item.hostname | default(item.name, true) }}"
     _fqdn: >-
       {{ dashboard_catalog_base_domain if (item.apex | default(false))
@@ -77,15 +87,21 @@
     _probe_port: "{{ item.port | default('') | string }}"
     _catalog_probe: >-
       {{ (item.monitoring | default({}, true)).get('probe', {}) | default({}, true) }}
+    _webapp_enabled: "{{ (_hermes_agents.get(item.name, {})).get('webapp_enabled', false) | bool }}"
     _legacy_probe_path: >-
       {{ '/api/v1/status' if item.name == 'homebox' else
          tofu_data.constants.llm_router_probe_paths.readiness if item.name == 'llm' else
          '/console/api/ping' if item.name == 'dify' else none }}
     _probe_path: >-
-      {{ _catalog_probe.get('path') | default(_legacy_probe_path, true) }}
-    _probe_expect_status: "{{ _catalog_probe.get('expect_status', none) }}"
+      {{ '/api/status' if _webapp_enabled else
+         _catalog_probe.get('path') | default(_legacy_probe_path, true) }}
+    _probe_expect_status: "{{ 200 if _webapp_enabled else _catalog_probe.get('expect_status', none) }}"
+    _probe_conditions: >-
+      {{ ['[BODY].auth_required == true'] if _webapp_enabled else
+         _catalog_probe.get('conditions', []) }}
     _probe_url: >-
-      {{ (splunk_mgmt_base_url ~ '/services/server/info')
+      {{ ('https://' ~ _fqdn) if _webapp_enabled else
+         (splunk_mgmt_base_url ~ '/services/server/info')
          if item.name == 'splunk' else
          ((_probe_host | length > 0)
           | ternary(_probe_scheme ~ '://' ~ _probe_host ~ ':' ~ _probe_port, '')) }}
@@ -96,9 +112,34 @@
   # rides along as a field instead of gating the build, because it decides
   # board TILING only — a compat path that reaches a UI another route
   # already tiles (e.g. llm-ui-legacy) still needs its OWN Gatus monitoring,
-  # since a broken compat redirect is still a real outage. Board roles keep
-  # reading `dashboard_catalog_services` (filtered below); Gatus reads
-  # `dashboard_catalog_services_monitor` (unfiltered) instead.
+  # since a broken compat redirect is still a real outage. Machine-only Hermes
+  # API/webhook routes stay monitored but do not become board tiles.
+
+- name: Assert the optional Hermes Cloud URL is HTTPS
+  ansible.builtin.assert:
+    that:
+      - dashboard_catalog_hermes_cloud_url | trim is match('^https://[^/]+(?:/.*)?$')
+    fail_msg: "dashboard_catalog_hermes_cloud_url must be empty or an HTTPS URL."
+    quiet: true
+  when: dashboard_catalog_hermes_cloud_url | trim | length > 0
+
+- name: Add the optional Hermes Cloud tile without a health probe
+  ansible.builtin.set_fact:
+    _dashboard_catalog_all: >-
+      {{ _dashboard_catalog_all + [{
+        'name': 'hermes-cloud',
+        'title': 'Hermes · Nous Cloud',
+        'group': 'ai',
+        'sso': true,
+        'ui': true,
+        'dashboard': true,
+        'section': 'Hermes',
+        'desc': 'Nous Hermes Cloud',
+        'fqdn': '',
+        'url': dashboard_catalog_hermes_cloud_url | trim,
+        'probe_url': '',
+        'health_check': false,
+      }] if dashboard_catalog_hermes_cloud_url | trim | length > 0 else _dashboard_catalog_all }}
 
 - name: Order the full catalog by group, then name
   ansible.builtin.set_fact:
@@ -110,7 +151,8 @@
 - name: Split the catalog into board tiles and the full monitoring set
   ansible.builtin.set_fact:
     dashboard_catalog_services: "{{ _dashboard_catalog_all | selectattr('dashboard') | list }}"
-    dashboard_catalog_services_monitor: "{{ _dashboard_catalog_all }}"
+    dashboard_catalog_services_monitor: >-
+      {{ _dashboard_catalog_all | rejectattr('health_check', 'equalto', false) | list }}
 
 # The audience split every board reads: a `ui` row is human-facing and sits on
 # the UI side, everything else on the machine (API) side. Defined here once so
