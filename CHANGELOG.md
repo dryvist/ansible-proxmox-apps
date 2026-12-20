@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.165.4](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.165.3...v5.165.4) (2026-12-20)
+
+
+### Bug Fixes
+
+* **authelia:** read the household user through the shared secrets role ([#4769](https://github.com/dryvist/ansible-proxmox-apps/issues/4769)) ([bc12b44](https://github.com/dryvist/ansible-proxmox-apps/commit/bc12b448f521e5ae29cf42580a0a1d27d366e5ee))
+
 ## [5.165.3](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.165.2...v5.165.3) (2026-12-20)
 
 
