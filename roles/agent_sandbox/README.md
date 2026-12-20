@@ -151,7 +151,7 @@ into every job container; the pinned image renders them into the opencode-local
 model limits.
 
 The dispatcher checks each run every 300 seconds and ends it after three
-checks with no progress. It ends any run at the 5400-second
+checks with no progress. It ends any run at the 14400-second
 `agent_sandbox_job_backstop_seconds` backstop, exported as
 `AGENT_JOB_BACKSTOP_SECONDS`. ZCode also has a separate 300-second
 first-response limit.

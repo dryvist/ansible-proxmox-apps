@@ -178,7 +178,7 @@ class AgentSandboxOpenBaoClient(unittest.TestCase):
             r"(?m)^agent_sandbox_job_backstop_seconds: ([0-9]+)$", self.defaults
         )
         self.assertIsNotNone(declared)
-        self.assertEqual(int(declared.group(1)), 5400)
+        self.assertEqual(int(declared.group(1)), 14400)
         self.assertGreater(
             int(declared.group(1)),
             0,
