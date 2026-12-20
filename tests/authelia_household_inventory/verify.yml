@@ -72,6 +72,10 @@
           {{ authelia_source_task.vars.openbao_secrets_domains
              | selectattr('name', 'equalto', 'authelia-household') | first }}
 
+    - name: Build the household read path the play renders from the group variable
+      ansible.builtin.set_fact:
+        authelia_source_path: "{{ authelia_household_user_secret | combine({'optional': true}) }}"
+
     - name: Assert the household read uses the role's optional named-path contract
       ansible.builtin.assert:
         quiet: true
@@ -84,12 +88,15 @@
           - authelia_source_domain.credential_domain == 'semaphore'
           - authelia_source_domain.required | bool
           - authelia_source_domain.paths | length == 1
-          - authelia_source_domain.paths[0].service == 'authelia'
-          - authelia_source_domain.paths[0].instance == 'household'
-          - authelia_source_domain.paths[0].access == 'rw'
-          - authelia_source_domain.paths[0].optional | bool
-          - "'path' not in authelia_source_domain.paths[0]"
-          - "'zone' not in authelia_source_domain.paths[0]"
+          - >-
+            authelia_source_domain.paths[0] ==
+            "{{ '{{' }} authelia_household_user_secret | combine({'optional': true}) {{ '}}' }}"
+          - authelia_source_path.service == 'authelia'
+          - authelia_source_path.instance == 'household'
+          - authelia_source_path.access == 'rw'
+          - authelia_source_path.optional | bool
+          - "'path' not in authelia_source_path"
+          - "'zone' not in authelia_source_path"
           - "'authelia-household' not in (authelia_source_role_vars.openbao_secrets_optional_domains | default([]))"
 
     - name: Assert login, unavailable endpoint, and non-404 read failures remain fatal
