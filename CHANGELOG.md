@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.161.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.160.1...v5.161.0) (2026-12-20)
+
+
+### Features
+
+* **agent_sandbox:** raise the job backstop to four hours ([#4741](https://github.com/dryvist/ansible-proxmox-apps/issues/4741)) ([a27b9b7](https://github.com/dryvist/ansible-proxmox-apps/commit/a27b9b7e3cf47538690d2c336ad42d02e182b10c))
+
 ## [5.160.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.160.0...v5.160.1) (2026-12-20)
 
 
