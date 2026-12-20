@@ -1,0 +1,216 @@
+---
+# Pull-request counts are gathered from GitHub; all other report entries
+# use the Prometheus-compatible metrics endpoint.
+- name: Read pull-request census inputs
+  ansible.builtin.set_fact:
+    pr_status_owners: >-
+      {{ lookup('env', 'PR_CENSUS_OWNERS') | split(',') | map('trim')
+         | reject('equalto', '') | list }}
+    pr_status_excludes: >-
+      {{ lookup('env', 'PR_CENSUS_EXCLUDE_REPOS') | split(',') | map('trim')
+         | reject('equalto', '') | map('regex_replace', '^', '-repo:') | list }}
+    pr_status_open_terms: >-
+      {{ (status_post_rows | selectattr('id', 'equalto', 'open') | first).terms }}
+    pr_status_merged_terms: >-
+      {{ (status_post_rows | selectattr('id', 'equalto', 'merged') | first).terms }}
+    pr_status_jobs_terms: >-
+      {{ lookup('env', (status_post_rows | selectattr('id', 'equalto', 'jobs') | first).query_env) }}
+    pr_status_merged_since: >-
+      {{ '%Y-%m-%dT%H:%M:%S+00:00' | strftime((now(utc=True).timestamp() - 86400) | int, utc=True) }}
+  changed_when: false
+  no_log: true
+  when: status_post_report.source | default('prometheus') == 'github'
+
+- name: Determine available GitHub token sources
+  ansible.builtin.set_fact:
+    pr_status_github_bao_enabled: >-
+      {{ pr_status_bao_addr | length > 0 and pr_status_bao_token | length > 0 }}
+    pr_status_github_env_enabled: "{{ pr_status_env_token | length > 0 }}"
+  changed_when: false
+  no_log: true
+  when: status_post_report.source | default('prometheus') == 'github'
+
+- name: Select the GitHub token source
+  ansible.builtin.set_fact:
+    pr_status_github_token_source: >-
+      {{ 'openbao' if pr_status_github_bao_enabled
+         else 'env' if pr_status_github_env_enabled else 'missing' }}
+  changed_when: false
+  no_log: true
+  when: status_post_report.source | default('prometheus') == 'github'
+
+- name: Require an available GitHub token source
+  ansible.builtin.assert:
+    that:
+      - pr_status_github_token_source != 'missing'
+    fail_msg: >-
+      Provide BAO_ADDR plus BAO_TOKEN/VAULT_TOKEN through the run wrapper,
+      or PR_CENSUS_GITHUB_TOKEN for a workstation run.
+    quiet: true
+  when: status_post_report.source | default('prometheus') == 'github'
+
+- name: Mint a GitHub read token for each census owner
+  community.hashi_vault.vault_write:
+    url: "{{ pr_status_bao_addr }}"
+    auth_method: token
+    token: "{{ pr_status_bao_token }}"
+    path: "{{ pr_status_github_mint_mount }}/token"
+    data:
+      org_name: "{{ pr_status_census_org }}"
+      permissions:
+        contents: read
+        metadata: read
+        pull_requests: read
+  register: pr_status_github_mint_results
+  loop: "{{ pr_status_owners | default([]) }}"
+  loop_control:
+    loop_var: pr_status_census_org
+    label: "{{ pr_status_census_org }}"
+  changed_when: false
+  failed_when: false
+  no_log: true
+  when:
+    - status_post_report.source | default('prometheus') == 'github'
+    - pr_status_github_token_source == 'openbao'
+
+- name: Initialize the minted owner token map
+  ansible.builtin.set_fact:
+    pr_status_github_minted_tokens: {}
+  changed_when: false
+  no_log: true
+  when:
+    - status_post_report.source | default('prometheus') == 'github'
+    - pr_status_github_token_source == 'openbao'
+
+- name: Read each minted owner token
+  ansible.builtin.set_fact:
+    pr_status_github_minted_tokens: >-
+      {{ pr_status_github_minted_tokens | combine({
+           item.pr_status_census_org:
+           ((item.data.data | default(item.data, true)).token | default('', true)) }) }}
+  loop: "{{ pr_status_github_mint_results.results | default([]) }}"
+  loop_control:
+    label: "{{ item.pr_status_census_org }}"
+  changed_when: false
+  no_log: true
+  when:
+    - status_post_report.source | default('prometheus') == 'github'
+    - pr_status_github_token_source == 'openbao'
+
+- name: Require every census owner's minted token
+  ansible.builtin.assert:
+    that:
+      - >-
+        pr_status_github_minted_tokens | dict2items
+        | selectattr('value', 'equalto', '') | list | length == 0
+    fail_msg: >-
+      The GitHub token mint returned no token for one or more census
+      owners. Grant create/update on {{ pr_status_github_mint_mount }}/token
+      for the calling identity.
+    quiet: true
+  no_log: true
+  when:
+    - status_post_report.source | default('prometheus') == 'github'
+    - pr_status_github_token_source == 'openbao'
+
+- name: Select the token used for each census owner
+  ansible.builtin.set_fact:
+    pr_status_github_tokens: >-
+      {{ pr_status_github_tokens | default({}) | combine({
+           item: pr_status_github_minted_tokens[item]
+           if pr_status_github_token_source == 'openbao'
+           else pr_status_env_token }) }}
+  loop: "{{ pr_status_owners | default([]) }}"
+  changed_when: false
+  no_log: true
+  when: status_post_report.source | default('prometheus') == 'github'
+
+- name: Search each owner for open pull requests
+  vars:
+    pr_status_search_terms: >-
+      {{ (pr_status_open_terms ~ ' org:' ~ item
+         ~ ' ' ~ (pr_status_excludes | join(' '))) | trim }}
+  ansible.builtin.uri:
+    url: "{{ pr_status_github_api }}/search/issues?q={{ pr_status_search_terms | urlencode }}"
+    headers:
+      Accept: application/vnd.github+json
+      X-GitHub-Api-Version: "2022-11-28"
+      Authorization: "Bearer {{ pr_status_github_tokens[item] }}"
+    follow_redirects: none
+    unredirected_headers: [Authorization]
+  register: pr_status_open_searches
+  loop: "{{ pr_status_owners | default([]) }}"
+  loop_control:
+    label: "{{ item }}"
+  changed_when: false
+  no_log: true
+  when: status_post_report.source | default('prometheus') == 'github'
+
+- name: Search each owner for pull requests merged in the last 24 h
+  vars:
+    pr_status_search_terms: >-
+      {{ (pr_status_merged_terms ~ ' merged:>=' ~ pr_status_merged_since
+         ~ ' org:' ~ item ~ ' ' ~ (pr_status_excludes | join(' '))) | trim }}
+  ansible.builtin.uri:
+    url: "{{ pr_status_github_api }}/search/issues?q={{ pr_status_search_terms | urlencode }}"
+    headers:
+      Accept: application/vnd.github+json
+      X-GitHub-Api-Version: "2022-11-28"
+      Authorization: "Bearer {{ pr_status_github_tokens[item] }}"
+    follow_redirects: none
+    unredirected_headers: [Authorization]
+  register: pr_status_merged_searches
+  loop: "{{ pr_status_owners | default([]) }}"
+  loop_control:
+    label: "{{ item }}"
+  changed_when: false
+  no_log: true
+  when: status_post_report.source | default('prometheus') == 'github'
+
+- name: Sum the pull-request counts
+  ansible.builtin.set_fact:
+    pr_status_open_total: >-
+      {{ pr_status_open_searches.results
+         | map(attribute='json.total_count') | map('int') | sum }}
+    pr_status_merged_total: >-
+      {{ pr_status_merged_searches.results
+         | map(attribute='json.total_count') | map('int') | sum }}
+  changed_when: false
+  when: status_post_report.source | default('prometheus') == 'github'
+
+- name: Read the configured pull-request jobs query
+  ansible.builtin.uri:
+    url: "{{ status_post_metrics_url }}/api/v1/query?query={{ pr_status_jobs_terms | urlencode }}"
+    method: GET
+  register: pr_status_jobs_read
+  changed_when: false
+  failed_when: false
+  no_log: true
+  when:
+    - status_post_report.source | default('prometheus') == 'github'
+    - pr_status_jobs_terms | length > 0
+
+- name: Build pull-request reads in report-list order
+  ansible.builtin.set_fact:
+    status_post_instant_reads:
+      results:
+        - status: 200
+          json:
+            data:
+              result:
+                - metric: {}
+                  value: [0, "{{ pr_status_open_total | string }}"]
+        - status: 200
+          json:
+            data:
+              result:
+                - metric: {}
+                  value: [0, "{{ pr_status_merged_total | string }}"]
+        - status: "{{ pr_status_jobs_read.status | default(-1) }}"
+          json: "{{ pr_status_jobs_read.json | default({}) }}"
+    status_post_previous_reads:
+      results: []
+    status_post_history_reads:
+      results: []
+  changed_when: false
+  when: status_post_report.source | default('prometheus') == 'github'
