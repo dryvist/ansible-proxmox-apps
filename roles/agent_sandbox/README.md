@@ -150,19 +150,19 @@ path; the role derives its read-only container mount target from the pinned imag
 into every job container; the pinned image renders them into the opencode-local
 model limits.
 
-Each run uses a timeout based on its model ID: IDs containing `flash` use
-`agent_sandbox_job_timeout_flash` (3600 seconds), exported as
-`AGENT_TIMEOUT_FLASH`; all other IDs use `agent_sandbox_job_timeout` (5400
-seconds), exported as `AGENT_TIMEOUT_DEFAULT`. ZCode also has a separate
-300-second first-response limit.
+The dispatcher checks each run every 300 seconds and ends it after three
+checks with no progress. It ends any run at the 5400-second
+`agent_sandbox_job_backstop_seconds` backstop, exported as
+`AGENT_JOB_BACKSTOP_SECONDS`. ZCode also has a separate 300-second
+first-response limit.
 
 A job authenticates its sandbox AppRole once — the SecretID is single-use — and
 the in-job OpenBao Agent keeps that token renewed up to the `token_max_ttl`
 declared for the per-job identities in `dryvist.secrets_management`
 (`roles/openbao/defaults/main/07h-sandbox-agent-approles.yml`). That bound must
-stay above the longest timeout plus a margin, so raise it there before raising
-these limits; the contract in `tests/test_agent_sandbox_openbao_client.py`
-checks the largest model-class timeout against every token bound.
+stay above the dispatcher backstop plus a margin, so raise it there before
+raising the backstop; the contract in `tests/test_agent_sandbox_openbao_client.py`
+checks the backstop against every token bound.
 
 ## Session-log shipping
 
