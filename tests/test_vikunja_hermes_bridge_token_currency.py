@@ -276,23 +276,38 @@ class HermesIdentityDeclaration(unittest.TestCase):
             "{{ vikunja_hermes_intake_permissions }}",
         )
 
-    def test_intake_permissions_include_task_creation(self):
-        self.assertIn("create", self._intake()["tasks"])
+    def test_intake_permissions_include_task_list_and_creation(self):
+        self.assertEqual(
+            set(self._intake()["tasks"]),
+            {"create", "read_all", "read_one", "update"},
+        )
 
-    def test_all_hermes_identities_get_the_task_list_and_write_routes(self):
-        expected = {"create", "read_all", "read_one", "update"}
+    def test_donna_bridge_token_does_not_get_task_list_or_creation_routes(self):
         bridge = defaults()["vikunja_hermes_bridge_permissions"]
-        intake = self._intake()
         self.assertEqual(
             self._identity("donna")["token_permissions"],
             "{{ vikunja_hermes_bridge_permissions }}",
         )
+        self.assertEqual(set(bridge["tasks"]), {"read_one", "update"})
+
+    def test_hermes_intake_gets_task_list_and_creation_routes(self):
         self.assertEqual(
             self._identity("hermes")["token_permissions"],
             "{{ vikunja_hermes_intake_permissions }}",
         )
-        self.assertEqual(set(bridge["tasks"]), expected)
-        self.assertEqual(set(intake["tasks"]), expected)
+        self.assertIn("read_all", self._intake()["tasks"])
+        self.assertIn("create", self._intake()["tasks"])
+
+    def test_ai_jobs_gets_task_list_and_creation_routes(self):
+        values = defaults()
+        identity = values["vikunja_ai_jobs_identities"][0]
+        self.assertEqual(
+            identity["token_permissions"], "{{ vikunja_ai_jobs_permissions }}"
+        )
+        self.assertEqual(
+            set(values["vikunja_ai_jobs_permissions"]["tasks"]),
+            {"create", "read_all"},
+        )
 
     def test_intake_permissions_extend_the_bridge_table(self):
         bridge = defaults()["vikunja_hermes_bridge_permissions"]

@@ -230,20 +230,20 @@ vikunja_hermes_bridge_publish_openbao: false
 # every declared identity.
 vikunja_hermes_bridge_usernames: []
 
-# The permission table roles/hermes_agent/docs/vikunja-and-api.md documents
-# for the bridge's own HERMES_VIKUNJA_API_TOKEN — donna's token below is
-# scoped identically. Route groups/actions are validated against the live
-# GET /api/v1/routes response at mint time (hermes_bridge_identities.yml),
-# same as vikunja_rw_permissions/vikunja_ro_permissions above.
+# Baseline permission table for bridge-only identities. Hermes intake and
+# AI Jobs add task-list/create actions through their own permission tables.
+# Route groups/actions are validated against the live GET /api/v1/routes
+# response at mint time (hermes_bridge_identities.yml), same as the
+# vikunja_rw_permissions/vikunja_ro_permissions tables above.
 vikunja_hermes_bridge_permissions:
   projects: [read_all, views_buckets_tasks]
   projects_views: [read_all]
   projects_views_tasks: [read_all]
-  tasks: [create, read_all, read_one, update]
+  tasks: [read_one, update]
   tasks_comments: [create]
 
-# Explicit task intake scope for Hermes, matching the bridge identities' task
-# list, read, create, and update routes.
+# Hermes intake needs to list tasks and create intake tasks; keep these actions
+# scoped to its own token rather than the shared bridge table.
 vikunja_hermes_intake_permissions: >-
   {{ vikunja_hermes_bridge_permissions | combine({'tasks': ['create', 'read_all', 'read_one', 'update']}) }}
 
@@ -279,12 +279,13 @@ vikunja_hermes_bridge_identities:
     openbao_path: ai/hermes
     kv_field: HERMES_VIKUNJA_API_TOKEN
 
-# AI Jobs dispatcher identity -> secret/apps/open-llm: same tasks as the bridge
-# identities, own list and own gate. Its token holds the create-task route only.
+# AI Jobs dispatcher identity -> secret/apps/open-llm: its own list and gate.
+# Its scheduled app-agent role lists and creates tasks, so keep both actions
+# scoped to this token.
 vikunja_ai_jobs_publish_openbao: false
 vikunja_ai_jobs_project_id: 55
 vikunja_ai_jobs_permissions:
-  tasks: [create]
+  tasks: [create, read_all]
 vikunja_ai_jobs_identities:
   - username: ai_jobs
     project_shares:
