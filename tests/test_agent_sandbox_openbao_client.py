@@ -173,36 +173,29 @@ class AgentSandboxOpenBaoClient(unittest.TestCase):
             r"(?m)^export BAO_BIN=.*agent_sandbox_dispatch_bao_bin.*$",
         )
 
-    def test_model_class_job_timeouts_are_declared_and_rendered_from_defaults(self):
+    def test_job_backstop_is_declared_and_rendered_from_defaults(self):
         declared = re.search(
-            r"(?m)^agent_sandbox_job_timeout: ([0-9]+)$", self.defaults
+            r"(?m)^agent_sandbox_job_backstop_seconds: ([0-9]+)$", self.defaults
         )
         self.assertIsNotNone(declared)
-        self.assertEqual(int(declared.group(1)), 5400)
+        self.assertEqual(int(declared.group(1)), 14400)
         self.assertGreater(
             int(declared.group(1)),
             0,
-            "the job guard must be a plain positive integer so the AppRole "
+            "the job backstop must be a plain positive integer so the AppRole "
             "token contract can compare it against the declared token_max_ttl",
         )
         self.assertRegex(
             self.profile,
-            r"(?m)^export AGENT_TIMEOUT_DEFAULT=\{\{ agent_sandbox_job_timeout \| int \}\}$",
+            r"(?m)^export AGENT_JOB_BACKSTOP_SECONDS=\{\{ agent_sandbox_job_backstop_seconds \| int \}\}$",
         )
-        self.assertRegex(
-            self.defaults,
-            r"(?m)^agent_sandbox_job_timeout_flash: 3600$",
-        )
-        self.assertRegex(
-            self.profile,
-            r"(?m)^export AGENT_TIMEOUT_FLASH=\{\{ agent_sandbox_job_timeout_flash \| int \}\}$",
-        )
-        self.assertNotRegex(self.profile, r"AGENT_TIMEOUT_DEFAULT=[0-9]")
+        self.assertNotRegex(self.profile, r"AGENT_JOB_BACKSTOP_SECONDS=[0-9]")
 
-    def test_every_sandbox_job_approle_token_outlives_the_job_guard(self):
-        timeout = max(
-            int(re.search(rf"(?m)^{name}: ([0-9]+)$", self.defaults).group(1))
-            for name in ("agent_sandbox_job_timeout", "agent_sandbox_job_timeout_flash")
+    def test_every_sandbox_job_approle_token_outlives_the_job_backstop(self):
+        backstop = int(
+            re.search(
+                r"(?m)^agent_sandbox_job_backstop_seconds: ([0-9]+)$", self.defaults
+            ).group(1)
         )
         approles = yaml.safe_load(read_secrets_role(SANDBOX_APPROLE_DEFAULTS))[
             "openbao_sandbox_agent_approles"
@@ -212,11 +205,11 @@ class AgentSandboxOpenBaoClient(unittest.TestCase):
             max_ttl = approle.get("token_max_ttl")
             self.assertGreaterEqual(
                 duration_seconds(max_ttl),
-                timeout + TOKEN_LIFETIME_MARGIN_SECONDS,
+                backstop + TOKEN_LIFETIME_MARGIN_SECONDS,
                 f"{approle.get('name')}: token_max_ttl {max_ttl!r} does not cover the "
-                f"{timeout}s job guard plus a {TOKEN_LIFETIME_MARGIN_SECONDS}s margin. "
+                f"{backstop}s job backstop plus a {TOKEN_LIFETIME_MARGIN_SECONDS}s margin. "
                 f"Raise it in dryvist.secrets_management ({SANDBOX_APPROLE_DEFAULTS}) "
-                "before raising the longest model-class job timeout: the agent renews this one "
+                "before raising the job backstop: the agent renews this one "
                 "token up to that bound and cannot log in again.",
             )
             # The agent authenticates once per job; keep the SecretID single-use.
