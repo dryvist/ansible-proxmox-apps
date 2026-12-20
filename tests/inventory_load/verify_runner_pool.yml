@@ -22,3 +22,12 @@
 
 - name: Verify managed NTP client source selection
   ansible.builtin.import_tasks: verify_ntp_sources.yml
+  vars:
+    # Match the collection lookup used by the template-render contract tests.
+    _ntp_collection_role_dir: >-
+      {{ lookup('ansible.builtin.first_found',
+                files=['defaults/main.yml'],
+                paths=(lookup('ansible.builtin.config', 'COLLECTIONS_PATHS')
+                       | map('regex_replace', '$',
+                             '/ansible_collections/jacobpevans/platform/roles/ntp')
+                       | list)) | dirname | dirname }}
