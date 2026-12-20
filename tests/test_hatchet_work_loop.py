@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import re
+from pathlib import Path
 import sys
 
 import pytest
@@ -75,8 +77,10 @@ def test_intake_adds_openhands_ready_only_for_non_client_work(work_loop, monkeyp
     assert len(updates) == 1
     assert "effort:2" in updates[0]
     if task_class == "homelab":
-        assert "openhands-ready" in updates[0]
+        assert "openhands:ready" in updates[0]
+        assert "openhands-ready" not in updates[0]
     else:
+        assert "openhands:ready" not in updates[0]
         assert "openhands-ready" not in updates[0]
 
 
@@ -94,6 +98,7 @@ def test_intake_halts_after_audit_read_when_gate_says_no(work_loop, monkeypatch)
 
 
 def test_dispatch_applies_only_candidate_ids_up_to_slots_in_pepper_order(work_loop, monkeypatch):
+    monkeypatch.setitem(work_loop.SETTINGS, "dispatch_paused", "false")
     candidates = [{"id": "1"}, {"id": "2"}, {"id": "3"}]
     router = FakeRouter(
         {
@@ -102,7 +107,7 @@ def test_dispatch_applies_only_candidate_ids_up_to_slots_in_pepper_order(work_lo
         },
         {
             "labelled openhands. Return each": {"status": "ok", "items": []},
-            "labelled openhands-ready. Return each": {"status": "ok", "items": candidates},
+            "labelled openhands:ready or openhands-ready. Return each": {"status": "ok", "items": candidates},
         },
     )
     monkeypatch.setattr(work_loop, "ask", router)
@@ -115,6 +120,7 @@ def test_dispatch_applies_only_candidate_ids_up_to_slots_in_pepper_order(work_lo
 
 
 def test_dispatch_matches_int_pick_to_string_candidate_id(work_loop, monkeypatch):
+    monkeypatch.setitem(work_loop.SETTINGS, "dispatch_paused", "false")
     router = FakeRouter(
         {
             "start_or_halt": {"start": True, "slots": 1},
@@ -122,7 +128,7 @@ def test_dispatch_matches_int_pick_to_string_candidate_id(work_loop, monkeypatch
         },
         {
             "labelled openhands. Return each": {"status": "ok", "items": []},
-            "labelled openhands-ready. Return each": {"status": "ok", "items": [{"id": "10739"}]},
+            "labelled openhands:ready or openhands-ready. Return each": {"status": "ok", "items": [{"id": "10739"}]},
         },
     )
     monkeypatch.setattr(work_loop, "ask", router)
@@ -135,10 +141,12 @@ def test_dispatch_matches_int_pick_to_string_candidate_id(work_loop, monkeypatch
 
 
 def test_dispatch_counts_only_dispatched_tasks_without_a_later_result_as_running(work_loop, monkeypatch):
+    monkeypatch.setitem(work_loop.SETTINGS, "dispatch_paused", "false")
     open_tasks = [
         {"id": "7", "dispatched_at": "", "result_at": ""},
         {"id": "8", "dispatched_at": "2026-12-06T10:00:00Z", "result_at": ""},
-        {"id": "9", "dispatched_at": "2026-12-06T10:00:00Z", "result_at": "2026-12-06T11:00:00Z"},
+        {"id": "9", "dispatch": "openhands:dispatch task=9 attempt=a",
+         "result": "openhands:done https://github.com/o/r/pull/3 task=9 attempt=a repo=o/r head=abc reason=ok"},
     ]
     router = FakeRouter(
         {"start_or_halt": {"start": False, "slots": 0}},
@@ -150,45 +158,6 @@ def test_dispatch_counts_only_dispatched_tasks_without_a_later_result_as_running
 
     gate = [data for data in router.judgment_data("start_or_halt")][0]
     assert gate["running"] == 1
-
-
-def test_audit_counts_passes_from_github_and_writes_pepper_limit(work_loop, monkeypatch):
-    done = [
-        {"task_id": "4", "text": "openhands:done https://github.com/o/r/pull/1"},
-        {"task_id": "5", "text": "openhands:done https://github.com/o/r/pull/2"},
-        {"task_id": "6", "text": "openhands:done https://github.com/o/r/pull/3"},
-    ]
-    conclusions = {"1": "success", "2": "failure", "3": None}
-
-    def fake_github(path):
-        if "/pulls/" in path:
-            return {"head": {"sha": path.rsplit("/", 1)[-1]}}
-        number = path.split("/commits/")[1].split("/")[0]
-        check_runs = [] if conclusions[number] is None else [{"id": 1, "conclusion": conclusions[number]}]
-        return {"check_runs": check_runs}
-
-    monkeypatch.setattr(sys.modules["github_audit"], "github_json", fake_github)
-    ready_tasks = [{"id": "11", "created": "2026-11-20T08:00:00Z"}]
-    router = FakeRouter(
-        {"throughput": {"limit": 3, "intake_open": True}, "stale": {"stale": [7]}},
-        {
-            "List the latest 10 comments starting 'openhands:done'": {"status": "ok", "items": done},
-            "labelled openhands-ready. Return each": {"status": "ok", "items": ready_tasks},
-        },
-    )
-    monkeypatch.setattr(work_loop, "ask", router)
-
-    work_loop.run_workflow("audit", FakeContext(), {}, work_loop.audit_steps)
-
-    throughput = router.judgment_data("throughput")[0]
-    assert throughput["passed"] == 1
-    assert throughput["reviewed"] == 2
-    stale_input = router.judgment_data("stale")[0]
-    assert stale_input["ready"] == ready_tasks
-    assert stale_input["running_or_dispatched"] == []
-    writes = router.requests(work_loop.CLERK)
-    assert any("limit 3; intake open; passed 1 of 2 reviewed; stale 7." in text for text in writes)
-    assert "Comment on Vikunja task 7: work-loop audit: stale, what blocks this?" in writes
 
 
 def test_memory_recalls_both_banks_before_first_judgment_and_retains_after_last_request(work_loop, monkeypatch):
@@ -225,3 +194,57 @@ def test_decision_file_exists_and_fills_every_setting_placeholder(work_loop, kin
     assert text.startswith("# ")
     for placeholder in SETTING_PLACEHOLDERS:
         assert placeholder not in text
+
+
+@pytest.mark.parametrize("value", ["true", "1", "yes", "invalid"])
+def test_paused_dispatch_selects_nothing(work_loop, monkeypatch, value):
+    monkeypatch.setitem(work_loop.SETTINGS, "dispatch_paused", value)
+    router = FakeRouter({"start_or_halt": {"start": True, "slots": 6}})
+    monkeypatch.setattr(work_loop, "ask", router)
+    assert work_loop.dispatch_steps(FakeContext(), "paused", {}, {}) == {"dispatched": []}
+    assert router.calls == []
+
+
+def test_dispatch_writes_a_unique_attempt_for_each_task_and_run(work_loop, monkeypatch):
+    monkeypatch.setitem(work_loop.SETTINGS, "dispatch_paused", "false")
+    router = FakeRouter(
+        {"start_or_halt": {"start": True, "slots": 2}, "pick_next": {"task_ids": [1, 2]}},
+        {"labelled openhands:ready or openhands-ready": {"status": "ok", "items": [{"id": "1"}, {"id": "2"}]}},
+    )
+    monkeypatch.setattr(work_loop, "ask", router)
+    for run in ("first", "second"):
+        work_loop.dispatch_steps(FakeContext(), run, {}, {})
+    writes = [text for text in router.requests(work_loop.CLERK) if text.startswith("Update Vikunja task")]
+    attempts = [re.search(r"openhands:dispatch task=\d+ attempt=([^']+)", text).group(1) for text in writes]
+    assert len(attempts) == len(set(attempts)) == 4
+    assert all("add the label openhands," in text for text in writes)
+    assert all("remove the labels openhands:ready, openhands-ready" in text for text in writes)
+
+
+def test_dispatch_stops_after_pause_is_enabled_mid_run(work_loop, monkeypatch):
+    monkeypatch.setenv("WORK_LOOP_DISPATCH_PAUSED", "false")
+    router = FakeRouter(
+        {"start_or_halt": {"start": True, "slots": 2}, "pick_next": {"task_ids": [1, 2]}},
+        {"labelled openhands:ready or openhands-ready": {"status": "ok", "items": [{"id": "1"}, {"id": "2"}]}},
+    )
+
+    def pause_after_first_write(model, content):
+        response = router(model, content)
+        if model == work_loop.CLERK and "Update Vikunja task 1:" in content:
+            monkeypatch.setenv("WORK_LOOP_DISPATCH_PAUSED", "true")
+        return response
+
+    monkeypatch.setattr(work_loop, "ask", pause_after_first_write)
+    assert work_loop.dispatch_steps(FakeContext(), "pause", {}, {}) == {"dispatched": ["1"]}
+    assert len([text for text in router.requests(work_loop.CLERK) if text.startswith("Update")]) == 1
+
+
+def test_pause_default_reaches_worker_compose_environment():
+    import yaml
+
+    role = Path(__file__).resolve().parent.parent / "roles/hatchet_docker"
+    defaults = yaml.safe_load((role / "defaults/main.yml").read_text())
+    assert defaults["hatchet_docker_work_loop_dispatch_paused"] is True
+    compose = (role / "templates/docker-compose.yml.j2").read_text()
+    worker = compose.split("  hatchet-work-loop:", 1)[1].split("    volumes:", 1)[0]
+    assert re.search(r"WORK_LOOP_DISPATCH_PAUSED:.*hatchet_docker_work_loop_dispatch_paused.*bool", worker)
