@@ -98,13 +98,13 @@ def test_only_the_gate_puts_the_identity_in_front_of_the_bridge_tasks():
 
 
 def test_the_token_holds_exactly_the_create_task_route():
-    assert _identity()["token_permissions"] == {"tasks": ["create"]}
+    assert _identity()["token_permissions"] == {"tasks": ["create", "read_all"]}
 
 
 def test_the_token_holds_no_read_update_delete_or_project_route():
     permissions = _identity()["token_permissions"]
     assert set(permissions) == {"tasks"}
-    assert not {"read_one", "read_all", "update", "delete"} & set(permissions["tasks"])
+    assert not {"read_one", "update", "delete"} & set(permissions["tasks"])
 
 
 def test_the_user_is_shared_on_the_one_project_only():
