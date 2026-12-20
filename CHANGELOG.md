@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.165.3](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.165.2...v5.165.3) (2026-12-20)
+
+
+### Bug Fixes
+
+* **apt_cacher_ng:** pass through the Adoptium apt repository ([#4768](https://github.com/dryvist/ansible-proxmox-apps/issues/4768)) ([132cb3a](https://github.com/dryvist/ansible-proxmox-apps/commit/132cb3a5fbac1c0873918c5c7a4ac2161696f2f7))
+
 ## [5.165.2](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.165.1...v5.165.2) (2026-12-20)
 
 
