@@ -1,4 +1,4 @@
-"""The ZCode quota exporter uses declared modules and a private credential file."""
+"""The ZCode quota exporter uses the router pass-through and bearer credential."""
 
 import json
 from pathlib import Path
@@ -79,10 +79,10 @@ def test_role_declares_the_executor_url_module_and_window_mapping_once():
         {
             "name": "zcode",
             "module": "zcode_quota",
-            "url": "https://api.z.ai/api/monitor/usage/quota/limit",
+            "url": "http://{{ prometheus_stack_llm_router_targets | first }}/v1/usage/zcode/quota-limit",
             "credential_name": "zcode",
-            "credential_path_suffix": "zai_api_key",
-            "credentials_file": "/run/secrets/zai_api_key",
+            "credential_path_suffix": "llm_router_bearer",
+            "credentials_file": "/run/secrets/llm_router_bearer",
             "response_paths": {
                 "used_percent": "{.data.limits[?(@.unit == {unit} && @.number == {number})].percentage}",
                 "window_seconds": "{.data.limits[?(@.unit == {unit} && @.number == {number})].windowSeconds}",
@@ -100,6 +100,18 @@ def test_role_declares_the_executor_url_module_and_window_mapping_once():
     assert set(executors[0]["response_paths"]) == {field for _, field in CONTRACT_METRICS}
     assert len({executor["credentials_file"] for executor in executors}) == len(executors)
     assert len({executor["credential_path_suffix"] for executor in executors}) == len(executors)
+
+
+def test_executor_url_resolves_from_the_existing_router_target():
+    defaults = _defaults()
+    executor = defaults["prometheus_stack_json_exporter_executors"][0]
+    environment = jinja2.Environment(undefined=jinja2.StrictUndefined)
+
+    rendered_url = environment.from_string(executor["url"]).render(
+        prometheus_stack_llm_router_targets=["router.example.test:4000"]
+    )
+
+    assert rendered_url == "http://router.example.test:4000/v1/usage/zcode/quota-limit"
 
 
 def test_module_renders_bearer_auth_and_the_contract_series_for_both_windows():
@@ -208,7 +220,7 @@ def test_enabled_flag_never_exposes_the_key_value_and_mounts_paths_only():
     assert host_credential_path not in module_render
 
 
-def test_apps_domain_field_reaches_prometheus_and_is_written_for_the_exporter_only():
+def test_router_bearer_reaches_prometheus_and_is_written_for_the_exporter_only():
     group_vars = yaml.safe_load(
         (ROOT / "inventory/group_vars/prometheus_group/60-scrape-configs.yml").read_text(
             encoding="utf-8"
@@ -219,10 +231,10 @@ def test_apps_domain_field_reaches_prometheus_and_is_written_for_the_exporter_on
             encoding="utf-8"
         )
     )
-    assert (
-        "bao_apps_secrets.zai_api_key"
-        in group_vars["prometheus_stack_json_exporter_credentials"]["zcode"]
+    assert group_vars["prometheus_stack_json_exporter_credentials"]["zcode"] == (
+        "{{ prometheus_stack_llm_router_bearer }}"
     )
+    assert "zai_api_key" not in group_vars["prometheus_stack_json_exporter_credentials"]["zcode"]
     assert "prometheus_group" in secret_domains["openbao_secrets_domain_groups"]["apps"]
 
     tasks = yaml.safe_load((ROLE / "tasks/main.yml").read_text(encoding="utf-8"))
@@ -261,7 +273,7 @@ def test_apps_domain_field_reaches_prometheus_and_is_written_for_the_exporter_on
 def test_exporter_runs_as_the_credential_owner_and_mounts_both_files_read_only():
     defaults = _defaults()
     executor = defaults["prometheus_stack_json_exporter_executors"][0]
-    assert executor["credentials_file"] == "/run/secrets/zai_api_key"
+    assert executor["credentials_file"] == "/run/secrets/llm_router_bearer"
     assert "v0.7.0" in defaults["prometheus_stack_json_exporter_image"]
 
     service = _render_compose(defaults)["services"]["json-exporter"]
