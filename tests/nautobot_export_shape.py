@@ -138,14 +138,14 @@ def main() -> None:
     bmc_interface = Object(
         device=device,
         name="BMC",
-        mac_address="02:00:00:00:00:60",
+        mac_address="aa:bb:cc:dd:ee:60",
         type="other",
         mgmt_only=True,
     )
     primary_interface = Object(
         device=device,
         name="eth0",
-        mac_address="02:00:00:00:00:10",
+        mac_address="aa:bb:cc:dd:ee:10",
         type="1000base-t",
         mgmt_only=False,
     )
@@ -168,7 +168,7 @@ def main() -> None:
         interfaces=Related([]),
         type="dhcp",
     )
-    guest_interface = Object(name="eth0", mac_address="02:00:00:00:00:11")
+    guest_interface = Object(name="eth0", mac_address="aa:bb:cc:dd:ee:11")
     guest = Object(
         name="example-guest-1",
         cluster=Object(name="proxmox1"),
@@ -213,7 +213,7 @@ def main() -> None:
     assert exported_guest["role"] == "container", exported_guest
     assert exported_guest["tags"] == ["container", "testing"], exported_guest
     assert exported_guest["primary_address"] == "192.0.2.11/24", exported_guest
-    assert exported_guest["mac"] == "02:00:00:00:00:11", exported_guest
+    assert exported_guest["mac"] == "aa:bb:cc:dd:ee:11", exported_guest
 
     # Static and reserved addresses must be distinguishable in the artifact.
     types_by_address = {ip["address"]: ip["type"] for ip in document["ip_addresses"]}
