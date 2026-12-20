@@ -14,8 +14,11 @@ DEFAULTS_DIR = ROOT / "roles/vikunja/defaults/main"
 
 BRIDGE = {
     "projects": ["read_all", "views_buckets_tasks"],
-    "tasks": ["create", "read_all", "read_one", "update"],
+    "tasks": ["read_one", "update"],
 }
+# The Hermes intake identity widens the bridge tasks table with the task-list
+# and create routes (vikunja_hermes_intake_permissions in the role defaults).
+INTAKE = {**BRIDGE, "tasks": ["create", "read_all", "read_one", "update"]}
 TITLED_ID = 7
 
 _USER = "{{ vikunja_hermes_identity.username }}"

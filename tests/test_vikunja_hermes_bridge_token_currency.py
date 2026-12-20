@@ -14,6 +14,7 @@ from vikunja_hermes_task_support import (
     CURRENT_TASK,
     FIND_TASK,
     IDENTITIES_REL,
+    INTAKE,
     MINT_TASK,
     PUBLISH_TASK,
     RESOLVE_TASK,
@@ -87,11 +88,8 @@ class StoredTokenIsCurrent(unittest.TestCase):
         self.assertTrue(self._current(True, titled(BRIDGE)))
 
     def test_action_order_does_not_matter(self):
-        shuffled = {
-            "tasks": ["update", "read_one", "read_all", "create"],
-            "projects": ["views_buckets_tasks", "read_all"],
-        }
-        self.assertTrue(self._current(True, titled(shuffled)))
+        shuffled = {**INTAKE, "tasks": ["update", "read_one", "read_all", "create"]}
+        self.assertTrue(self._current(True, titled(shuffled), INTAKE))
 
     def test_permission_drift_is_not_current(self):
         # The declaration gained tasks.create; the minted token lacks it.
@@ -298,7 +296,7 @@ class HermesIdentityDeclaration(unittest.TestCase):
         self.assertIn("read_all", self._intake()["tasks"])
         self.assertIn("create", self._intake()["tasks"])
 
-    def test_ai_jobs_gets_task_list_and_creation_routes(self):
+    def test_ai_jobs_token_holds_the_create_route_only(self):
         values = defaults()
         identity = values["vikunja_ai_jobs_identities"][0]
         self.assertEqual(
@@ -306,7 +304,7 @@ class HermesIdentityDeclaration(unittest.TestCase):
         )
         self.assertEqual(
             set(values["vikunja_ai_jobs_permissions"]["tasks"]),
-            {"create", "read_all"},
+            {"create"},
         )
 
     def test_intake_permissions_extend_the_bridge_table(self):

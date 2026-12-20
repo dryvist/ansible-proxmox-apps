@@ -230,11 +230,12 @@ vikunja_hermes_bridge_publish_openbao: false
 # every declared identity.
 vikunja_hermes_bridge_usernames: []
 
-# Baseline permission table for bridge-only identities. Hermes intake and
-# AI Jobs add task-list/create actions through their own permission tables.
-# Route groups/actions are validated against the live GET /api/v1/routes
-# response at mint time (hermes_bridge_identities.yml), same as the
-# vikunja_rw_permissions/vikunja_ro_permissions tables above.
+# Baseline permission table for bridge-only identities. Hermes intake adds
+# task-list/create actions through its own permission table; the AI Jobs
+# identity keeps its own create-only table below. Route groups/actions are
+# validated against the live GET /api/v1/routes response at mint time
+# (hermes_bridge_identities.yml), same as the vikunja_rw_permissions/
+# vikunja_ro_permissions tables above.
 vikunja_hermes_bridge_permissions:
   projects: [read_all, views_buckets_tasks]
   projects_views: [read_all]
@@ -280,12 +281,13 @@ vikunja_hermes_bridge_identities:
     kv_field: HERMES_VIKUNJA_API_TOKEN
 
 # AI Jobs dispatcher identity -> secret/apps/open-llm: its own list and gate.
-# Its scheduled app-agent role lists and creates tasks, so keep both actions
-# scoped to this token.
+# Its token holds the create-task route only: no consumer in this repo lists
+# tasks with it — the work loop lists through the clerk's own token
+# (defaults/main/16-clerk.yml), and the probe below verifies create alone.
 vikunja_ai_jobs_publish_openbao: false
 vikunja_ai_jobs_project_id: 55
 vikunja_ai_jobs_permissions:
-  tasks: [create, read_all]
+  tasks: [create]
 vikunja_ai_jobs_identities:
   - username: ai_jobs
     project_shares:
