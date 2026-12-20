@@ -1,5 +1,5 @@
 ---
-# Asserts the Slack instance map for two topics.
+# Asserts the Slack instance map for alert and routed topics.
 - name: Plan the Slack fan-out with every needed webhook seeded
   ansible.builtin.include_tasks: ../../../../roles/ntfy_docker/tasks/slack_fanout_plan.yml
   vars:
@@ -19,23 +19,46 @@
         {'all-keystone': 'keystone', 'proxmox': 'proxmox'}
     fail_msg: "unexpected instances: {{ ntfy_docker_slack_instances }}"
 
-# Asserts an informational topic yields only its own instance.
-- name: Plan the Slack fan-out with an informational topic
+# Asserts informational topics yield only their own instances.
+- name: Plan the Slack fan-out with informational topics
   ansible.builtin.include_tasks: ../../../../roles/ntfy_docker/tasks/slack_fanout_plan.yml
   vars:
-    ntfy_docker_topics: [keystone, status]
-    ntfy_docker_inform_topics: [status]
+    ntfy_docker_topics: [keystone, status, youtrack]
+    ntfy_docker_inform_topics: [status, youtrack]
+    ntfy_docker_slack_optional_inform_topics: [youtrack]
     ntfy_docker_slack_alerts_key: keystone
     ntfy_docker_slack_routes: []
     ntfy_docker_slack_webhooks:
       keystone: https://hooks.example.test/all
       status: https://hooks.example.test/status
+      youtrack: https://hooks.example.test/youtrack
 
-- name: Assert the informational topic gets only its own instance
+- name: Assert informational topics get only their own instances
   ansible.builtin.assert:
     that:
-      - "ntfy_docker_slack_instances == {'all-keystone': 'keystone', 'status': 'status'}"
+      - >-
+        ntfy_docker_slack_instances ==
+        {'all-keystone': 'keystone', 'status': 'status', 'youtrack': 'youtrack'}
     fail_msg: "informational topic leaked into all-alerts: {{ ntfy_docker_slack_instances }}"
+
+- name: Plan the Slack fan-out with an optional YouTrack webhook unseeded
+  ansible.builtin.include_tasks: ../../../../roles/ntfy_docker/tasks/slack_fanout_plan.yml
+  vars:
+    ntfy_docker_topics: [keystone, youtrack]
+    ntfy_docker_inform_topics: [youtrack]
+    ntfy_docker_slack_optional_inform_topics: [youtrack]
+    ntfy_docker_slack_alerts_key: keystone
+    ntfy_docker_slack_routes: []
+    ntfy_docker_slack_webhooks:
+      keystone: https://hooks.example.test/all
+
+- name: Assert an unseeded optional topic skips Slack without all-alerts fallback
+  ansible.builtin.assert:
+    that:
+      - "ntfy_docker_slack_instances == {'all-keystone': 'keystone'}"
+      - "'youtrack' not in ntfy_docker_slack_instances"
+      - "'all-youtrack' not in ntfy_docker_slack_instances"
+    fail_msg: "unseeded optional topic was routed: {{ ntfy_docker_slack_instances }}"
 
 # Loads the role defaults under one name and asserts the webhook seeding and topic lists.
 - name: Load the ntfy_docker role defaults without applying them
@@ -51,7 +74,9 @@
   ansible.builtin.assert:
     that:
       - "_seeded_webhooks == {'status': 'https://hooks.example.test/status'}"
-      - "_ntfy_role_defaults.ntfy_docker_inform_topics == ['status']"
+      - "_ntfy_role_defaults.ntfy_docker_inform_topics == ['status', 'youtrack']"
+      - "_ntfy_role_defaults.ntfy_docker_slack_optional_inform_topics == ['youtrack']"
+      - "'youtrack' in _ntfy_role_defaults.ntfy_docker_topics"
       - "_ntfy_role_defaults.ntfy_docker_topics | select('match', 'hermes-') | list == []"
     fail_msg: "webhook map or Hermes topics are wrong: {{ _seeded_webhooks | list }}"
 
@@ -66,6 +91,7 @@
       critical: https://hooks.example.test/critical
     ntfy_docker_topics: "{{ _ntfy_role_defaults.ntfy_docker_topics }}"
     ntfy_docker_inform_topics: "{{ _ntfy_role_defaults.ntfy_docker_inform_topics }}"
+    ntfy_docker_slack_optional_inform_topics: "{{ _ntfy_role_defaults.ntfy_docker_slack_optional_inform_topics }}"
     ntfy_docker_slack_alerts_key: "{{ _ntfy_role_defaults.ntfy_docker_slack_alerts_key }}"
     ntfy_docker_slack_routes: "{{ _ntfy_role_defaults.ntfy_docker_slack_routes }}"
     ntfy_docker_slack_webhooks: "{{ _ntfy_role_defaults.ntfy_docker_slack_webhooks }}"
@@ -75,6 +101,7 @@
     that:
       - "'all-router-budget' in ntfy_docker_slack_instances"
       - "ntfy_docker_slack_instances['status'] == 'status'"
+      - "'youtrack' not in ntfy_docker_slack_instances"
       - "'all-status' not in ntfy_docker_slack_instances"
       - "ntfy_docker_slack_instances['critical'] == 'critical'"
       - "'all-critical' not in ntfy_docker_slack_instances"

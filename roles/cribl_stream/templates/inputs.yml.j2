@@ -19,6 +19,13 @@ inputs:
       - token: "{{ cribl_stream_nautobot_drift_hec_token }}"
         description: Nautobot drift
 {% endif %}
+{% if cribl_stream_agent_evals_hec_token | default('') | trim | length > 0 %}
+      - token: "{{ cribl_stream_agent_evals_hec_token }}"
+        description: Agent evals
+        metadata:
+          - name: index
+            value: "'agent_evals'"
+{% endif %}
     pipeline: ansi_csi_strip
     sendToRoutes: false
     connections:
@@ -288,7 +295,6 @@ inputs:
 {% endif %}
       - output: victoriametrics_rw
 {{ pq.source() }}
-{# Jinja strips the included file's final newline; +%} keeps this tag's own. #}
 {% include "inputs/open_telemetry.yml.j2" +%}
   # Cribl's own built-in internal source (fixed ids CriblLogs/CriblMetrics —
   # cannot be renamed or duplicated). The internal telemetry pack routes logs
