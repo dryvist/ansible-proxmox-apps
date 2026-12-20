@@ -32,7 +32,7 @@ CASES = [
     {
         "role": "technitium_install",
         "probes": [("tasks/main.yml", "Check for the Technitium DNS systemd unit", "technitium_install_dns_unit_file", "/etc/systemd/system/dns.service")],
-        "tasks": [("tasks/main.yml", "Enable and start Technitium DNS", "not ansible_check_mode or technitium_install_dns_unit_file.stat.exists")],
+        "tasks": [("tasks/upgrade.yml", "Enable and restart Technitium DNS for the changed build", "not ansible_check_mode or technitium_install_dns_unit_file.stat.exists")],
     },
     {
         "role": "ntfy_docker",

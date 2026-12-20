@@ -148,8 +148,8 @@ PROBES = (
         "Read the frameworks the active muxer can resolve",
     ),
     (
-        "roles/technitium_install/tasks/main.yml",
-        "Wait for Technitium to start",
+        "roles/technitium_install/tasks/upgrade.yml",
+        "Wait for Technitium after the build restart",
     ),
     ("roles/cadvisor/tasks/main.yml", "Verify cAdvisor metrics endpoint"),
     ("roles/haproxy/tasks/main.yml", "Verify Nginx is listening on UDP ports"),
@@ -234,10 +234,6 @@ PROBES = (
     (
         "roles/zot_registry/tasks/main.yml",
         "Wait for zot registry API to be ready",
-    ),
-    (
-        "roles/technitium_install/tasks/upgrade.yml",
-        "Wait for Technitium to come back after the upgrade",
     ),
     (
         "roles/cribl_stream/tasks/upgrade.yml",
