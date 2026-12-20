@@ -1,42 +1,7 @@
 ---
-# Daily status post from a spec file, posted to the chat channel through the
-# alert hub. The post is chosen by the extra var status_post (or STATUS_POST
-# when it is unset) and read from playbooks/vars/status-posts/<post>.yml: a
-# title plus rows of {component, label, query, unit, green, higher_is_better,
-# bands, decimals, sparkline, dashboard}. Each row is one instant
-# query against a Prometheus-compatible endpoint; a sparkline row adds one 24 h
-# range read at a 2 h step, 13 points from end to end. Every line renders
-# through the status_line macro in templates/status-lines.j2 and carries no
-# link of its own. The message template holds every post to the house rules:
-# the title prints once in the first line with the post time in US Eastern
-# (HH:MM), the post is at most 8 lines and never over 800 characters (under
-# 400 where the rows allow), a post whose rows exceed the cap shows the worst
-# rows first behind one "+N more" line, and each distinct dashboard link under
-# https://grafana.{{ status_post_ingress_domain }} appears once, at the end.
-# The marks come from the metric-scale block loaded by the shared task.
-#
-# The header clock is read on the controller with python3 zoneinfo; a
-# controller without US Eastern tz data fails the run rather than post a
-# wrong time.
-#
-# All on localhost, no privilege escalation. The metrics reads are masked,
-# because a metrics endpoint can carry a token in its URL; a failed or empty
-# read renders as "unmeasured" instead of failing the run. The publish is the
-# same ntfy shape as playbooks/pr-status-post.yml.
-#
-# Fails before any request unless the post name, STATUS_METRICS_URL,
-# STATUS_CHANNEL and PROXMOX_SUBDOMAIN are set.
-#
-# Inputs:
-#   status_post         extra var naming the spec file (or env STATUS_POST)
-#   STATUS_METRICS_URL  base URL of the Prometheus-compatible read API (required)
-#   STATUS_CHANNEL      chat channel topic to post to (required)
-#   PROXMOX_SUBDOMAIN   estate subdomain that fronts the alert hub (required)
-#
-# Run directly:
-#   ansible-playbook -i localhost, playbooks/status-post.yml -e status_post=tracker
-
-- name: Read the status post spec and post its status
+# One status-post engine. Report data lives in vars/status-posts.yml; the
+# selected entry supplies the title, metrics, period and render mode.
+- name: Render one status report and publish it through the alert hub
   hosts: localhost
   connection: local
   gather_facts: false
@@ -49,99 +14,21 @@
     status_post_channel: "{{ lookup('env', 'STATUS_CHANNEL') }}"
     status_post_ingress_domain: "{{ lookup('env', 'PROXMOX_SUBDOMAIN') }}"
     status_post_dashboard_base: "https://grafana.{{ status_post_ingress_domain }}"
+    pr_status_github_api: https://api.github.com
+    pr_status_github_mint_mount: github
+    pr_status_bao_addr: "{{ lookup('env', 'BAO_ADDR') }}"
+    pr_status_bao_token: >-
+      {{ lookup('env', 'BAO_TOKEN') | default(lookup('env', 'VAULT_TOKEN'), true) }}
+    pr_status_env_token: "{{ lookup('env', 'PR_CENSUS_GITHUB_TOKEN') }}"
   tasks:
-    - name: Require the post name, the metrics endpoint and the chat channel
-      ansible.builtin.assert:
-        that:
-          - status_post_name is match('^[a-z0-9-]+$')
-          - status_post_metrics_url | length > 0
-          - status_post_channel is match('^[A-Za-z0-9_-]+$')
-          - status_post_ingress_domain | length > 0
-        fail_msg: >-
-          Pass -e status_post=<name> (or STATUS_POST) of lowercase letters,
-          digits and dashes, and set STATUS_METRICS_URL, STATUS_CHANNEL as a
-          bare topic name, and PROXMOX_SUBDOMAIN for the alert-hub host.
-        quiet: true
+    - name: Select and validate the status report
+      ansible.builtin.import_tasks: tasks/status-post-select-report.yml
 
-    - name: Load the status post spec
-      ansible.builtin.include_vars:
-        file: "vars/status-posts/{{ status_post_name }}.yml"
+    - name: Query GitHub status sources
+      ansible.builtin.import_tasks: tasks/status-post-query-github.yml
 
-    - name: Require a title and at least one row with a query
-      ansible.builtin.assert:
-        that:
-          - status_post_title | default('') | length > 0
-          - status_post_rows | default([]) | length > 0
-          - status_post_rows | rejectattr('query', 'defined') | list | length == 0
-        fail_msg: The spec needs status_post_title and status_post_rows, each row with a query.
-        quiet: true
+    - name: Query Prometheus metrics
+      ansible.builtin.import_tasks: tasks/status-post-query-metrics.yml
 
-    - name: Record the 24 h range
-      ansible.builtin.set_fact:
-        status_post_range_end: "{{ now(utc=True).timestamp() | int }}"
-        status_post_range_start: "{{ (now(utc=True).timestamp() - 86400) | int }}"
-      changed_when: false
-
-    # The header prints the post time in US Eastern. Read it from the tz
-    # database on the controller; a missing zone fails the run instead of
-    # posting a wrong time.
-    - name: Read the header clock in US Eastern time
-      ansible.builtin.command:
-        argv:
-          - python3
-          - -c
-          - >-
-            from datetime import datetime, timezone;
-            from zoneinfo import ZoneInfo;
-            print(datetime.now(timezone.utc).astimezone(ZoneInfo("America/New_York")).strftime("%H:%M"))
-      register: status_post_eastern_clock
-      changed_when: false
-
-    - name: Read each row's instant query
-      ansible.builtin.uri:
-        url: "{{ status_post_metrics_url }}/api/v1/query?query={{ status_post_row.query | urlencode }}"
-        method: GET
-      register: status_post_instant_reads
-      loop: "{{ status_post_rows }}"
-      loop_control:
-        loop_var: status_post_row
-        label: "{{ status_post_row.component }} {{ status_post_row.label | default('') }}"
-      changed_when: false
-      failed_when: false
-      no_log: true
-
-    - name: Read 24 h of history for each sparkline row
-      ansible.builtin.uri:
-        url: >-
-          {{ status_post_metrics_url }}/api/v1/query_range?query={{ status_post_row.query | urlencode
-          }}&start={{ status_post_range_start }}&end={{ status_post_range_end }}&step=7200
-        method: GET
-      register: status_post_history_reads
-      loop: "{{ status_post_rows | selectattr('sparkline', 'defined') | selectattr('sparkline') | list }}"
-      loop_control:
-        loop_var: status_post_row
-        label: "{{ status_post_row.component }} {{ status_post_row.label | default('') }}"
-      changed_when: false
-      failed_when: false
-      no_log: true
-
-    - name: Load the metric scale for the status marks
-      ansible.builtin.include_tasks: tasks/load-metric-scale.yml
-
-    - name: Build the status message from the rendered template
-      ansible.builtin.set_fact:
-        status_post_message: "{{ lookup('ansible.builtin.template', 'templates/status-post-message.j2') }}"
-      vars:
-        status_post_generated_et: "{{ status_post_eastern_clock.stdout | trim }}"
-      changed_when: false
-
-    - name: Post the status to the chat channel
-      ansible.builtin.uri:
-        url: "https://ntfy.{{ status_post_ingress_domain }}/{{ status_post_channel }}"
-        method: POST
-        headers:
-          Title: "{{ status_post_title }}"
-          Priority: low
-          Tags: bar_chart
-        body: "{{ status_post_message }}"
-        timeout: 10
+    - name: Render and post the status report
+      ansible.builtin.import_tasks: tasks/status-post-render-post.yml

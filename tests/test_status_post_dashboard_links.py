@@ -3,9 +3,9 @@
 from pathlib import Path
 
 import jinja2
-import yaml
 
 from metric_scale_support import metric_scale, no_value_mark
+from status_post_tasks import load_status_post_plays
 
 ROOT = Path(__file__).resolve().parents[1]
 TEMPLATES = ROOT / "playbooks/templates"
@@ -13,7 +13,7 @@ ENV = jinja2.Environment(loader=jinja2.FileSystemLoader(str(TEMPLATES)), extensi
 
 
 def _play():
-    plays = yaml.safe_load((ROOT / "playbooks/status-post.yml").read_text(encoding="utf-8"))
+    plays = load_status_post_plays()
     assert len(plays) == 1
     return plays[0]
 
@@ -40,13 +40,14 @@ def test_no_link_without_a_dashboard_uid_or_a_base(metric_scale):
 
 def test_the_message_carries_each_dashboard_link_once_at_the_end(metric_scale):
     text = ENV.get_template("status-post-message.j2").render(
+        status_post_report={"id": "sample", "title": "t", "mode": "daily"},
         status_post_rows=[
             {"component": "lane", "label": "busy:", "dashboard": "abc"},
             {"component": "lane", "label": "tokens:", "dashboard": "abc"},
         ],
-        status_post_title="t",
         status_post_generated_et="04:35",
         status_post_instant_reads={"results": [_ok(5), _ok(6)]},
+        status_post_previous_reads={"results": []},
         status_post_history_reads={"results": []},
         status_post_dashboard_base="https://grafana.example.test",
         status_metric_scale=metric_scale,
@@ -60,13 +61,14 @@ def test_the_message_carries_each_dashboard_link_once_at_the_end(metric_scale):
 
 def test_distinct_dashboard_uids_each_link_once_on_the_final_line(metric_scale):
     text = ENV.get_template("status-post-message.j2").render(
+        status_post_report={"id": "sample", "title": "t", "mode": "daily"},
         status_post_rows=[
             {"component": "lane", "label": "busy:", "dashboard": "abc"},
             {"component": "board", "label": "errors:", "dashboard": "def"},
         ],
-        status_post_title="t",
         status_post_generated_et="04:35",
         status_post_instant_reads={"results": [_ok(5), _ok(6)]},
+        status_post_previous_reads={"results": []},
         status_post_history_reads={"results": []},
         status_post_dashboard_base="https://grafana.example.test",
         status_metric_scale=metric_scale,

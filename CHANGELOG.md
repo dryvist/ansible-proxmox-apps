@@ -1,5 +1,82 @@
 # Changelog
 
+## [5.159.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.158.1...v5.159.0) (2026-12-20)
+
+
+### Features
+
+* **grafana_stack:** alert on failing, stale or missing disk SMART data ([#4721](https://github.com/dryvist/ansible-proxmox-apps/issues/4721)) ([1a719a7](https://github.com/dryvist/ansible-proxmox-apps/commit/1a719a7deff538244295b12ae5603723c7e2f16a))
+
+## [5.158.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.158.0...v5.158.1) (2026-12-20)
+
+
+### Bug Fixes
+
+* **grafana_stack:** pin dashboards v1.60.1 ([#4726](https://github.com/dryvist/ansible-proxmox-apps/issues/4726)) ([5583b69](https://github.com/dryvist/ansible-proxmox-apps/commit/5583b69def8583732eb7674c9411335d29452242))
+
+## [5.158.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.157.4...v5.158.0) (2026-12-20)
+
+
+### Features
+
+* **youtrack:** pin ansible-youtrack v0.13.0 for the two-line closure posts ([#4722](https://github.com/dryvist/ansible-proxmox-apps/issues/4722)) ([c264a35](https://github.com/dryvist/ansible-proxmox-apps/commit/c264a357dd1cdd657c2305ff2b901983d27b2d74))
+
+## [5.157.4](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.157.3...v5.157.4) (2026-12-19)
+
+
+### Bug Fixes
+
+* **youtrack:** pin ansible-youtrack v0.12.2 for the closure-log fix ([#4718](https://github.com/dryvist/ansible-proxmox-apps/issues/4718)) ([f42cd30](https://github.com/dryvist/ansible-proxmox-apps/commit/f42cd307b4b42933b8f10223f358562af01e4a48))
+
+## [5.157.3](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.157.2...v5.157.3) (2026-12-19)
+
+
+### Bug Fixes
+
+* **youtrack:** assign agent accounts Agent Writer instead of Contributor ([#4715](https://github.com/dryvist/ansible-proxmox-apps/issues/4715)) ([40d4a1e](https://github.com/dryvist/ansible-proxmox-apps/commit/40d4a1e7ce4425d431f7e5a04ed8531f4a3962e0))
+
+## [5.157.2](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.157.1...v5.157.2) (2026-12-19)
+
+
+### Bug Fixes
+
+* **nautobot:** read the sync-in tokens from grammar leaves through the resolver ([#4712](https://github.com/dryvist/ansible-proxmox-apps/issues/4712)) ([63ea85f](https://github.com/dryvist/ansible-proxmox-apps/commit/63ea85f0daa88fdc203f9741af4049f619fe1857))
+
+## [5.157.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.157.0...v5.157.1) (2026-12-19)
+
+
+### Bug Fixes
+
+* **youtrack:** run hub_roles with the YouTrack-scoped token on collection v0.12.1 ([#4709](https://github.com/dryvist/ansible-proxmox-apps/issues/4709)) ([196f760](https://github.com/dryvist/ansible-proxmox-apps/commit/196f7606593f7fbfcb8e71e0265b793d66c5886b))
+
+## [5.157.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.156.0...v5.157.0) (2026-12-19)
+
+
+### Features
+
+* **status-post:** fold the pull-request report into the shared status path ([#4704](https://github.com/dryvist/ansible-proxmox-apps/issues/4704)) ([9cd11b2](https://github.com/dryvist/ansible-proxmox-apps/commit/9cd11b24541ad413b60457e84049dd783c774cad))
+
+## [5.156.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.155.5...v5.156.0) (2026-12-19)
+
+
+### Features
+
+* **status-post:** post hourly reports on change with one daily GPU summary ([#4703](https://github.com/dryvist/ansible-proxmox-apps/issues/4703)) ([30f81a3](https://github.com/dryvist/ansible-proxmox-apps/commit/30f81a30e1b0125543712ab0f87dde74c2cf2c80))
+
+## [5.155.5](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.155.4...v5.155.5) (2026-12-19)
+
+
+### Bug Fixes
+
+* **youtrack:** pin the jpe_ansible.youtrack collection to v0.12.0 ([#4699](https://github.com/dryvist/ansible-proxmox-apps/issues/4699)) ([d1badfc](https://github.com/dryvist/ansible-proxmox-apps/commit/d1badfc0528864d3cbf8b276589140225057fba2))
+
+## [5.155.4](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.155.3...v5.155.4) (2026-12-19)
+
+
+### Bug Fixes
+
+* **youtrack:** assign agent accounts Contributor while Agent Writer lacks YouTrack permissions ([#4696](https://github.com/dryvist/ansible-proxmox-apps/issues/4696)) ([7c39fb1](https://github.com/dryvist/ansible-proxmox-apps/commit/7c39fb1053ed6a9667cce93f70eb03d0ee058f45))
+
 ## [5.155.3](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.155.2...v5.155.3) (2026-12-19)
 
 
