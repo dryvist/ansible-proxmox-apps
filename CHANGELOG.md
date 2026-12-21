@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.174.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.174.0...v5.174.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* **deps:** pin secrets management collection v0.210.1 ([#4827](https://github.com/dryvist/ansible-proxmox-apps/issues/4827)) ([e01d5a9](https://github.com/dryvist/ansible-proxmox-apps/commit/e01d5a9eb4c0526f3e37982e13b4d7d04bc58081))
+
 ## [5.174.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.173.1...v5.174.0) (2026-12-21)
 
 
