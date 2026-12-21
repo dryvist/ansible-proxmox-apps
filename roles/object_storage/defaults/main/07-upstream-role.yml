@@ -20,14 +20,17 @@ object_storage_upstream_rustfs_secret_key: "{{ object_storage_root_password }}"
 # These are the RUSTFS_* settings not managed directly by the upstream role.
 # Keep their values single-sourced in 06-drive-timeout.yml and the region
 # default above; an empty profile remains absent as it was in the old env file.
-# RUSTFS_UNSUPPORTED_FS_POLICY=allow permits container filesystems (overlayfs,
-# tmpfs, etc.) that the upstream role would otherwise reject. Production uses
-# a real ZFS mount where this is unnecessary; only Molecule containers need it.
+# RUSTFS_UNSUPPORTED_FS_POLICY is deliberately not among them: the upstream
+# role's "Validate the extra environment keys" task refuses keys it does not
+# recognise, and this one is among them. The flag still needs to reach the
+# service for container filesystems (overlayfs, tmpfs, etc.) that the upstream
+# role would otherwise reject -- production uses a real ZFS mount where it is
+# unnecessary; only Molecule containers need it -- so tasks/main.yml passes it
+# through the upstream role's own rustfs_config_file instead.
 object_storage_upstream_rustfs_extra_env: >-
   {{
     {
       'RUSTFS_REGION': object_storage_region,
-      'RUSTFS_UNSUPPORTED_FS_POLICY': 'allow',
       'RUSTFS_DRIVE_TIMEOUT_HEALTH_ACTION': object_storage_rustfs_drive_timeout_health_action,
       'RUSTFS_DRIVE_SUSPECT_FAILURE_THRESHOLD': object_storage_rustfs_drive_suspect_failure_threshold | string,
       'RUSTFS_DRIVE_MAX_TIMEOUT_DURATION': object_storage_rustfs_drive_max_timeout_duration | string,
