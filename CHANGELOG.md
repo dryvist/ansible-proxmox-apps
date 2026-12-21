@@ -1,5 +1,33 @@
 # Changelog
 
+## [5.170.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.170.0...v5.170.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* **hatchet_docker:** use the per-agent clerk model name in the work loop ([#4801](https://github.com/dryvist/ansible-proxmox-apps/issues/4801)) ([6fda4be](https://github.com/dryvist/ansible-proxmox-apps/commit/6fda4be22f5478d4e94eb658fce39c0141ee73c2))
+
+## [5.170.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.169.0...v5.170.0) (2026-12-20)
+
+
+### Features
+
+* **hatchet-docker:** unpause work-loop dispatch ([#4797](https://github.com/dryvist/ansible-proxmox-apps/issues/4797)) ([360e159](https://github.com/dryvist/ansible-proxmox-apps/commit/360e1594f85d50e82bb35d5549d5465aacedd45e))
+
+## [5.169.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.168.1...v5.169.0) (2026-12-20)
+
+
+### Features
+
+* **work-loop:** add attempt-aware dispatch reconciliation ([#4787](https://github.com/dryvist/ansible-proxmox-apps/issues/4787)) ([e17c184](https://github.com/dryvist/ansible-proxmox-apps/commit/e17c184b4ae853eb47362c151dffa31ec404aa8b))
+
+## [5.168.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.168.0...v5.168.1) (2026-12-20)
+
+
+### Bug Fixes
+
+* **molecule:** poll elected patroni leader once ([#4783](https://github.com/dryvist/ansible-proxmox-apps/issues/4783)) ([dd38d76](https://github.com/dryvist/ansible-proxmox-apps/commit/dd38d761085e7b1edb9b24ba6b2271cd676f625b))
+
 ## [5.168.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.167.0...v5.168.0) (2026-12-20)
 
 
