@@ -1,5 +1,13 @@
 # Changelog
 
+## [5.171.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.171.0...v5.171.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* **hatchet_docker:** call Pepper's clerk alias from the work loop ([#4800](https://github.com/dryvist/ansible-proxmox-apps/issues/4800)) ([606f6d7](https://github.com/dryvist/ansible-proxmox-apps/commit/606f6d7c90c5f23bf4bb154544a59e27d8810666))
+* **vikunja:** use colons in pipeline labels ([#4790](https://github.com/dryvist/ansible-proxmox-apps/issues/4790)) ([a91da34](https://github.com/dryvist/ansible-proxmox-apps/commit/a91da34a447fa329d2f02450053daa503b73603d))
+
 ## [5.171.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.170.1...v5.171.0) (2026-12-21)
 
 
