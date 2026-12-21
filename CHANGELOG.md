@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.173.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.173.0...v5.173.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* **vikunja:** reconcile tracker labels as their owner ([#4818](https://github.com/dryvist/ansible-proxmox-apps/issues/4818)) ([bc02582](https://github.com/dryvist/ansible-proxmox-apps/commit/bc0258215e112a1538bb1c10f2aa41638ec0b210))
+
 ## [5.173.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.172.0...v5.173.0) (2026-12-21)
 
 
