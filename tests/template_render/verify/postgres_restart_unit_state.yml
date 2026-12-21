@@ -23,14 +23,21 @@
     _restart_policy_tasks: "{{ _restart_policy_role_dir }}/tasks/main.yml"
     _restart_policy_template: >-
       {{ _restart_policy_role_dir }}/templates/restart-override.conf.j2
-    _node_exporter_template: "{{ playbook_dir }}/../../../roles/node_exporter/templates/node_exporter.service.j2"
+    _node_exporter_role_dir: >-
+      {{ lookup('ansible.builtin.first_found',
+                files=['defaults/main.yml'],
+                paths=(lookup('ansible.builtin.config', 'COLLECTIONS_PATHS')
+                       | map('regex_replace', '$',
+                             '/ansible_collections/jacobpevans/observability/roles/node_exporter')
+                       | list)) | dirname | dirname }}
+    _node_exporter_template: "{{ _node_exporter_role_dir }}/templates/node_exporter.service.j2"
     _guest_keep_metrics_re: "^(?:{{ guest_node_exporter_keep_metrics | join('|') }})$"
     _node_exporter_virt_container:
       rc: 1
 
   vars_files:
     - "{{ _restart_policy_role_dir }}/defaults/main.yml"
-    - "../../../roles/node_exporter/defaults/main.yml"
+    - "{{ _node_exporter_role_dir }}/defaults/main.yml"
     - "../../../inventory/group_vars/all/main.yml"
     - "../../../inventory/group_vars/postgres_group.yml"
     - "../../../inventory/group_vars/prometheus_group/20-guest-exporters.yml"
