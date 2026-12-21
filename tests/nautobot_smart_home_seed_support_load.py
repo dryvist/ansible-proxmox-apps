@@ -343,8 +343,8 @@ def _install_websocket_stub(script: list[dict], connections: list[dict]) -> None
     """Install a websocket module whose create_connection replays ``script``."""
     connection = FakeWebSocketConnection(script)
 
-    def create_connection(url, timeout=None, sslopt=None):
-        connections.append({"url": url, "timeout": timeout, "sslopt": sslopt})
+    def create_connection(url, timeout=None):
+        connections.append({"url": url, "timeout": timeout})
         return connection
 
     module = types.ModuleType("websocket")

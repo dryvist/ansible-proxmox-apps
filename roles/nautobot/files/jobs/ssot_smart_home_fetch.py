@@ -11,7 +11,7 @@ ObjectVar selecting that ExternalIntegration, and no URL or token appears
 anywhere in this file.
 
 Live-validation notes: the ExternalIntegration field names (``remote_url``,
-``secrets_group``, ``verify_ssl``, ``timeout``) and the WebSocket command types
+``secrets_group``, ``timeout``) and the WebSocket command types
 (``config/{device,entity,area}_registry/list``, ``get_states``, the ``auth``
 handshake and the ``result`` envelope) are read from Home Assistant's
 ``websocket_api`` and ``config`` components and Nautobot 3.x;
@@ -20,7 +20,6 @@ handshake and the ``result`` envelope) are read from Home Assistant's
 from __future__ import annotations
 
 import json
-import ssl
 from time import monotonic
 
 # The WebSocket API endpoint on every Home Assistant instance.
@@ -75,7 +74,7 @@ def _ha_command(connection, msg_id: int, command: str, timeout):
         return message.get("result")
 
 
-def fetch_ha_payloads(remote_url, token, timeout=30, verify_ssl=True):
+def fetch_ha_payloads(remote_url, token, timeout=30):
     """Connect to Home Assistant and return the registry and state payloads.
 
     Authenticates with the long-lived access token per the WebSocket API
@@ -94,7 +93,6 @@ def fetch_ha_payloads(remote_url, token, timeout=30, verify_ssl=True):
     connection = websocket.create_connection(
         _ha_websocket_url(remote_url),
         timeout=timeout,
-        sslopt={"cert_reqs": ssl.CERT_NONE} if not verify_ssl else None,
     )
     try:
         hello = json.loads(connection.recv())
