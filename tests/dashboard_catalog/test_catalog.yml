@@ -21,6 +21,11 @@
         llm_router_probe_paths:
           liveliness: "/health/liveliness"
           readiness: "/health/readiness"
+      hermes_agents:
+        hermes-agent:
+          webapp_enabled: true
+        hermes-donna:
+          webapp_enabled: false
       ingress:
         # A normal container-backed browser service.
         - name: vikunja
@@ -37,6 +42,25 @@
           port: 8080
           sso: true
           title: "Hermes · Agent (dashboard)"
+        - name: hermes-donna
+          group: ai
+          ip: "192.0.2.71"
+          port: 8080
+          sso: true
+          title: "Hermes · Donna (dashboard)"
+        # Machine routes remain monitored but do not become board tiles.
+        - name: hermes-agent-api
+          group: ai
+          ip: "192.0.2.72"
+          port: 8081
+          sso: false
+          ui: false
+        - name: hermes-agent-webhooks
+          group: ai
+          ip: "192.0.2.73"
+          port: 8082
+          sso: false
+          ui: false
         # Pool-backed: no `ip`, several `backends`.
         - name: openbao
           group: mgmt
@@ -93,7 +117,7 @@
         quiet: true
         that:
           - "'homarr' in (dashboard_catalog_services | map(attribute='name') | list)"
-          - dashboard_catalog_services | length == 7
+          - dashboard_catalog_services | length == 8
         fail_msg: >-
           A fronted service is missing from the catalog — the board would
           silently omit it in the browser while the converge stays green.
@@ -107,7 +131,7 @@
         that:
           - >-
             (dashboard_catalog_ui_services | map(attribute='name') | reject('equalto', 'splunk') | sort | list)
-            == ['hermes-agent', 'homarr', 'llm', 'proxmox', 'vikunja']
+            == ['hermes-agent', 'hermes-donna', 'homarr', 'llm', 'proxmox', 'vikunja']
           - "'splunk' in (dashboard_catalog_ui_services | map(attribute='name') | list)"
           - dashboard_catalog_api_services | map(attribute='name') | list == ['openbao']
         fail_msg: >-
@@ -122,7 +146,8 @@
         quiet: true
         that:
           - _by_name.vikunja.title == 'vikunja'
-          - _by_name['hermes-agent'].title == 'Hermes · Agent (dashboard)'
+          - _by_name['hermes-agent'].title == 'Hermes · Agent'
+          - _by_name['hermes-donna'].title == 'Hermes · Donna'
         fail_msg: >-
           A board tile's title is either not defaulting to the route name or
           not honouring tofu's own override — vikunja title:
@@ -131,6 +156,31 @@
         success_msg: "title defaults to name and an explicit override wins."
       vars:
         _by_name: "{{ dict(dashboard_catalog_services | map(attribute='name') | zip(dashboard_catalog_services)) }}"
+
+    - name: Hermes webapp health uses the public status API only when enabled
+      ansible.builtin.assert:
+        quiet: true
+        that:
+          - _monitor_by_name['hermes-agent'].probe_url == 'https://hermes.pve.example.test'
+          - _monitor_by_name['hermes-agent'].probe_path == '/api/status'
+          - _monitor_by_name['hermes-agent'].expect_status == 200
+          - _monitor_by_name['hermes-agent'].probe_conditions == ['[BODY].auth_required == true']
+          - _monitor_by_name['hermes-donna'].probe_url == 'http://192.0.2.71:8080'
+          - "'probe_path' not in _monitor_by_name['hermes-donna']"
+          - _monitor_by_name['hermes-agent-api'].dashboard == false
+          - _monitor_by_name['hermes-agent-webhooks'].dashboard == false
+          - "'hermes-agent-api' not in (dashboard_catalog_services | map(attribute='name') | list)"
+          - "'hermes-agent-webhooks' not in (dashboard_catalog_services | map(attribute='name') | list)"
+          - "'hermes-cloud' not in (dashboard_catalog_services | map(attribute='name') | list)"
+        fail_msg: >-
+          Hermes dashboard entries must use the webapp status probe only when
+          enabled, omit machine endpoints from tiles, and leave Cloud absent
+          when its private URL variable is empty.
+        success_msg: "Hermes webapp, machine-route, and Cloud catalog behavior is correct."
+      vars:
+        _monitor_by_name: >-
+          {{ dict(dashboard_catalog_services_monitor | map(attribute='name')
+             | zip(dashboard_catalog_services_monitor)) }}
 
     - name: Every link is a clean HTTPS URL with no port
       ansible.builtin.assert:
@@ -222,7 +272,7 @@
         quiet: true
         that:
           - "'llm-ui-legacy' in (dashboard_catalog_services_monitor | map(attribute='name') | list)"
-          - dashboard_catalog_services_monitor | length == 8
+          - dashboard_catalog_services_monitor | length == 11
         fail_msg: >-
           dashboard=false dropped a route from monitoring, not just board
           tiling — a broken compat redirect would silently go unmonitored

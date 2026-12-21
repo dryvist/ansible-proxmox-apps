@@ -1,0 +1,88 @@
+---
+# Fixture vars for test_board_render.yml: the catalog inputs and the board
+# roles' settings, kept apart so the test file stays under the size gate.
+dashboard_catalog_base_domain: "pve.example.test"
+dashboard_catalog_hermes_cloud_url: "https://cloud.example.test"
+ingress_domain: "pve.example.test"
+splunk_mgmt_base_url: "https://splunk-mgmt.example.test"
+homepage_site_monitor_enabled: true
+glance_monitor_enabled: true
+glance_llm_profile_enabled: false
+glance_mac_memory_active: false
+glance_host: "0.0.0.0"
+glance_port: 8080
+homepage_title: "Homelab"
+ansible_managed: "test fixture"
+status_stack_gatus_storage_path: /data/gatus.db
+status_stack_interval: "60s"
+status_stack_ui_dashboard_heading: "Homelab Status"
+status_stack_ntfy_url: "https://ntfy.example.test/observability"
+status_stack_ntfy_topic_degraded: "observability"
+status_stack_ntfy_topic_urgent: "keystone"
+status_stack_ntfy_priority_degraded: 3
+status_stack_ntfy_priority_urgent: 5
+status_stack_failure_threshold: 3
+status_stack_authelia_error_patterns: ["invalid_client"]
+status_stack_authelia_public_url: "https://authelia.example.test"
+status_stack_catalog_status_overrides: {}
+status_stack_authenticated_endpoints: []
+status_stack_oidc_probe_state: "fixture-probe-state"
+status_stack_oidc_clients: []
+status_stack_kuma_keystones: []
+status_stack_deadman_endpoints: []
+status_stack_deadman_token: "fixture-deadman-token"
+status_stack_monitor_targets:
+  icmp: []
+  tcp: []
+  http: []
+status_stack_eval_health_probes: {}
+status_stack_guest_health_probes: {}
+tofu_data:
+  # The board roles read their listen ports from the published constants
+  # via `mandatory`, so the fixture must carry them or a unit template
+  # fails here for a reason unrelated to what this suite tests.
+  containers:
+    metrics-store:
+      hostname: metrics-store
+      tags: [grafana]
+  constants:
+    service_ports:
+      homepage_web: 3000
+      glance_web: 8080
+      victoriametrics: 8428
+    llm_router_probe_paths:
+      liveliness: "/health/liveliness"
+      readiness: "/health/readiness"
+  hermes_agents:
+    hermes-agent:
+      webapp_enabled: true
+    hermes-donna:
+      webapp_enabled: false
+  # Probe addresses are RFC 5737 documentation addresses, never estate ones.
+  #
+  # `ui`, `section` and `desc` come from tofu's ingress audience tagging.
+  # vikunja is deliberately sso:false AND ui:true — audience is not the auth
+  # gate, and a fixture where the two always agreed could not tell them
+  # apart, so a board that keyed the column off `sso` would still pass.
+  ingress:
+    - {name: vikunja, group: apps, ip: "192.0.2.10", port: 3456, sso: false,
+       ui: true, desc: "Task and Kanban tracking"}
+    - {name: hermes-agent, hostname: hermes, group: ai, ip: "192.0.2.20", port: 8080,
+       sso: true, ui: true, section: Hermes, title: "Hermes · Agent (dashboard)", desc: "Agent — agent dashboard"}
+    - {name: hermes-donna, group: ai, ip: "192.0.2.22", port: 8080,
+       sso: true, ui: true, section: Hermes, title: "Hermes · Donna (dashboard)", desc: "Donna — agent dashboard"}
+    - {name: hermes-agent-api, group: ai, ip: "192.0.2.21", port: 8081,
+       sso: true, ui: false, section: Hermes, desc: "hermes-agent — job submission API"}
+    - {name: hermes-agent-webhooks, group: ai, ip: "192.0.2.23", port: 8082,
+       sso: false, ui: false, section: Hermes, desc: "Agent — webhook receiver"}
+    - {name: openbao, group: mgmt, ip: "192.0.2.30", port: 8200,
+       sso: false, ui: false, desc: "Secrets management"}
+    # The only fixture row with a real ingress url_path. Its link must carry
+    # /ui while its probe must not — so a template that appended the path to
+    # every URL, or a role that appended it to the probe, both fail here.
+    - {name: llm, group: ai, ip: "192.0.2.60", port: 4000, sso: false, ui: true,
+       url_path: "/ui", desc: "OpenAI-compatible model router"}
+    - {name: plex, group: media_svc, ip: "192.0.2.50", port: 32400, sso: false,
+       ui: true, desc: "Media library"}
+    - {name: splunk, group: siem, ip: "192.0.2.70", port: 8000, sso: true,
+       ui: true, desc: "Search and analytics"}
