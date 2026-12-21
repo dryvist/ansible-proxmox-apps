@@ -1,14 +1,13 @@
 ---
 # Reconcile the declared tracker labels
 # (defaults/main/17-tracker-conventions.yml) as the role's managing user:
-# list the tracker's labels, create every declared title that does not exist,
-# and leave every existing label exactly as it is — an existing label keeps
-# its colour and description even when the declaration differs. Strictly
-# additive: nothing here ever deletes a label.
+# list the tracker's labels, rename declared old titles in place, then create
+# every declared title that does not exist. Existing labels keep their IDs,
+# colours and descriptions. Nothing here ever deletes or merges a label.
 #
 # The login and the reads carry check_mode: false so a --check run still
 # reads the tracker and the note at the bottom can report what a real run
-# would create; the create itself never runs there.
+# would rename or create; neither write runs there.
 
 - name: Log in to Vikunja as the managing user
   ansible.builtin.uri:
@@ -68,6 +67,70 @@
          + (vikunja_tracker_labels_rest.results | default([], true)
             | map(attribute='json') | select('iterable') | list | flatten) }}
 
+- name: Classify the declared label renames
+  ansible.builtin.set_fact:
+    vikunja_tracker_labels_rename_collisions: >-
+      {{ vikunja_tracker_label_renames | dict2items
+         | selectattr('key', 'in', (vikunja_tracker_labels_live | map(attribute='title') | list))
+         | selectattr('value', 'in', (vikunja_tracker_labels_live | map(attribute='title') | list))
+         | list }}
+    vikunja_tracker_labels_to_rename: >-
+      {{ vikunja_tracker_label_renames | dict2items
+         | selectattr('key', 'in', (vikunja_tracker_labels_live | map(attribute='title') | list))
+         | rejectattr('value', 'in', (vikunja_tracker_labels_live | map(attribute='title') | list))
+         | list }}
+
+- name: Refuse colliding label renames before changing labels
+  ansible.builtin.fail:
+    msg: >-
+      Label rename collision: both {{ item.key }} and {{ item.value }} exist.
+      Resolve the collision before retrying; neither label has been merged or deleted.
+  loop: "{{ vikunja_tracker_labels_rename_collisions }}"
+  loop_control:
+    label: "{{ item.key }} -> {{ item.value }}"
+
+- name: Rename each existing old label in place
+  ansible.builtin.uri:
+    url: "http://localhost:{{ vikunja_port }}/api/v1/labels/{{ vikunja_tracker_label_old.id }}"
+    method: POST
+    headers:
+      Authorization: "Bearer {{ vikunja_tracker_labels_login.json.token }}"
+    body_format: json
+    body:
+      id: "{{ vikunja_tracker_label_old.id }}"
+      title: "{{ item.value }}"
+      hex_color: "{{ vikunja_tracker_label_old.hex_color }}"
+      description: "{{ vikunja_tracker_label_old.description }}"
+    status_code: [200]
+    timeout: "{{ vikunja_api_timeout }}"
+  vars:
+    vikunja_tracker_label_old: >-
+      {{ vikunja_tracker_labels_live | selectattr('title', 'equalto', item.key) | first }}
+  loop: "{{ vikunja_tracker_labels_to_rename }}"
+  loop_control:
+    label: "{{ item.key }} -> {{ item.value }}"
+  when: not ansible_check_mode
+  changed_when: true
+  no_log: true
+
+- name: Track renamed titles with their existing label ids
+  ansible.builtin.set_fact:
+    vikunja_tracker_labels_live: >-
+      {{ (vikunja_tracker_labels_live | rejectattr('title', 'equalto', item.key) | list)
+         + [(vikunja_tracker_labels_live | selectattr('title', 'equalto', item.key) | first)
+            | combine({'title': item.value})] }}
+  loop: "{{ vikunja_tracker_labels_to_rename }}"
+  loop_control:
+    label: "{{ item.key }} -> {{ item.value }}"
+
+- name: Note the labels check mode would rename
+  ansible.builtin.debug:
+    msg: "Check mode: would rename {{ item.key }} to {{ item.value }}, preserving its label ID."
+  loop: "{{ vikunja_tracker_labels_to_rename }}"
+  loop_control:
+    label: "{{ item.key }} -> {{ item.value }}"
+  when: ansible_check_mode
+
 - name: List the declared labels the tracker does not have yet
   ansible.builtin.set_fact:
     vikunja_tracker_labels_missing: >-
@@ -116,8 +179,7 @@
     msg: >-
       Check mode: would create the missing declared label(s)
       {{ vikunja_tracker_labels_missing | map(attribute='title') | join(', ') }}.
-      Run without --check to create them; existing labels are never changed or
-      deleted.
+      Run without --check to create them; existing labels are never deleted.
   when:
     - ansible_check_mode
     - vikunja_tracker_labels_missing | length > 0
