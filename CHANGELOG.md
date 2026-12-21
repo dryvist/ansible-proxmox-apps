@@ -1,5 +1,26 @@
 # Changelog
 
+## [5.171.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.170.1...v5.171.0) (2026-12-21)
+
+
+### Features
+
+* **dashboard_catalog:** Hermes Webapp health checks and Cloud tile ([#4774](https://github.com/dryvist/ansible-proxmox-apps/issues/4774)) ([ad7dda4](https://github.com/dryvist/ansible-proxmox-apps/commit/ad7dda4c825587626b0a3b68aa61001be2406061))
+
+## [5.170.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.170.0...v5.170.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* **hatchet_docker:** use the per-agent clerk model name in the work loop ([#4801](https://github.com/dryvist/ansible-proxmox-apps/issues/4801)) ([6fda4be](https://github.com/dryvist/ansible-proxmox-apps/commit/6fda4be22f5478d4e94eb658fce39c0141ee73c2))
+
+## [5.170.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.169.0...v5.170.0) (2026-12-20)
+
+
+### Features
+
+* **hatchet-docker:** unpause work-loop dispatch ([#4797](https://github.com/dryvist/ansible-proxmox-apps/issues/4797)) ([360e159](https://github.com/dryvist/ansible-proxmox-apps/commit/360e1594f85d50e82bb35d5549d5465aacedd45e))
+
 ## [5.169.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.168.1...v5.169.0) (2026-12-20)
 
 
