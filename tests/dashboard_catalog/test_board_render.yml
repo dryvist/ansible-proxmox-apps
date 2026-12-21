@@ -12,55 +12,8 @@
 - name: Verify the rendered board configs
   hosts: localhost
   gather_facts: false
-  vars:
-    dashboard_catalog_base_domain: "pve.example.test"
-    ingress_domain: "pve.example.test"
-    splunk_mgmt_base_url: "https://splunk-mgmt.example.test"
-    homepage_site_monitor_enabled: true
-    glance_monitor_enabled: false
-    glance_llm_profile_enabled: false
-    glance_mac_memory_active: false
-    glance_host: "0.0.0.0"
-    glance_port: 8080
-    homepage_title: "Homelab"
-    tofu_data:
-      # The board roles read their listen ports from the published constants
-      # via `mandatory`, so the fixture must carry them or a unit template
-      # fails here for a reason unrelated to what this suite tests.
-      containers:
-        metrics-store:
-          hostname: metrics-store
-          tags: [grafana]
-      constants:
-        service_ports:
-          homepage_web: 3000
-          glance_web: 8080
-          victoriametrics: 8428
-        llm_router_probe_paths:
-          liveliness: "/health/liveliness"
-          readiness: "/health/readiness"
-      # Probe addresses are RFC 5737 documentation addresses, never estate ones.
-      #
-      # `ui`, `section` and `desc` come from tofu's ingress audience tagging.
-      # vikunja is deliberately sso:false AND ui:true — audience is not the auth
-      # gate, and a fixture where the two always agreed could not tell them
-      # apart, so a board that keyed the column off `sso` would still pass.
-      ingress:
-        - {name: vikunja, group: apps, ip: "192.0.2.10", port: 3456, sso: false,
-           ui: true, desc: "Task and Kanban tracking"}
-        - {name: hermes-agent, hostname: hermes, group: ai, ip: "192.0.2.20", port: 8080,
-           sso: true, ui: true, section: Hermes, desc: "hermes-agent — agent dashboard"}
-        - {name: hermes-agent-api, group: ai, ip: "192.0.2.21", port: 8081,
-           sso: true, ui: false, section: Hermes, desc: "hermes-agent — job submission API"}
-        # The only fixture row with a real ingress url_path. Its link must carry
-        # /ui while its probe must not — so a template that appended the path to
-        # every URL, or a role that appended it to the probe, both fail here.
-        - {name: llm, group: ai, ip: "192.0.2.60", port: 4000, sso: false, ui: true,
-           url_path: "/ui", desc: "OpenAI-compatible model router"}
-        - {name: plex, group: media_svc, ip: "192.0.2.50", port: 32400, sso: false,
-           ui: true, desc: "Media library"}
-        - {name: splunk, group: siem, ip: "192.0.2.70", port: 8000, sso: true,
-           ui: true, desc: "Search and analytics"}
+  vars_files:
+    - fixtures/board_render_vars.yml
   tasks:
     # In a converge `tofu_data` is a host FACT (load_tofu propagates it), not a
     # play var. Promote it so the second play sees it the same way a board role
@@ -89,6 +42,12 @@
         _glance_page: >-
           {{ lookup('template', playbook_dir ~ '/../../roles/glance/templates/generated-services.yml.j2') | from_yaml }}
 
+    - name: Render and parse Gatus from the same catalog
+      ansible.builtin.set_fact:
+        _gatus: >-
+          {{ lookup('template', playbook_dir ~ '/../../roles/status_stack/templates/gatus-config.yaml.j2')
+             | from_yaml }}
+
     # Glance now renders ONE page column holding a single split-column widget
     # — side by side on desktop, a single stacked column in declared order on
     # mobile, unlike Glance's own multi-column pages (which become swipeable
@@ -102,16 +61,14 @@
 
     - name: Flatten each side's links
       ansible.builtin.set_fact:
-        _glance_ui_links: >-
-          {{ _glance_split.widgets[0].groups
-             | map(attribute='links') | flatten | list }}
+        _glance_ui_sites: "{{ _glance_split.widgets[0].sites }}"
         _glance_api_links: >-
           {{ _glance_split.widgets[1].groups
              | map(attribute='links') | flatten | list }}
 
     - name: Combine both sides
       ansible.builtin.set_fact:
-        _glance_all_links: "{{ _glance_ui_links + _glance_api_links }}"
+        _glance_all_links: "{{ _glance_ui_sites + _glance_api_links }}"
 
     - name: Every board parses and lists every catalogued service
       ansible.builtin.assert:
@@ -120,7 +77,7 @@
           - _homepage_services | length == 5
           - _homepage_settings.layout.keys() | list | length == 5
           - _glance_page | length == 1
-          - _glance_all_links | length == 6
+          - _glance_all_links | length == 8
         fail_msg: >-
           A board rendered but does not carry every service. An incomplete board
           converges green and simply omits things in the browser — which is
@@ -133,21 +90,32 @@
     # UI side, machine endpoints sit out of the way on the other. Assert BOTH
     # sides — a template that dropped the machine side entirely would still
     # satisfy "the UI side has the UIs".
-    - name: Glance splits the catalogue by audience, not by auth gate
+    - name: Glance splits the catalogue by audience and leaves Cloud unprobed
       ansible.builtin.assert:
         quiet: true
         that:
           - _glance_split.widgets | length == 2
-          - _ui_names == ['vikunja', 'hermes-agent', 'llm', 'plex', 'splunk']
-          - _api_names == ['hermes-agent-api']
+          - >-
+            _ui_names == ['apps · vikunja', 'ai · Hermes · Agent', 'ai · Hermes · Donna',
+            'ai · llm', 'media_svc · plex', 'siem · splunk']
+          - _api_names == ['Hermes · Nous Cloud', 'openbao']
+          - _hermes_agent_site['check-url'] == 'https://hermes.pve.example.test/api/status'
+          - _hermes_donna_site['check-url'] == 'http://192.0.2.22:8080'
+          - _cloud_links[0].url == 'https://cloud.example.test'
+          - _cloud_links | length == 1
+          - "'check-url' not in _cloud_links[0]"
         fail_msg: >-
           Glance did not split by `ui`. Got UI side {{ _ui_names }} and
           machine side {{ _api_names }}. Note vikunja is sso:false and MUST
           still be on the UI side — keying off `sso` is the wrong tag.
-        success_msg: "Glance renders the UI side and the machine side from `ui`."
+        success_msg: "Glance checks both on-prem agents and renders Cloud as an unprobed bookmark."
       vars:
-        _ui_names: "{{ _glance_ui_links | map(attribute='title') | list }}"
+        _ui_names: "{{ _glance_ui_sites | map(attribute='title') | list }}"
         _api_names: "{{ _glance_api_links | map(attribute='title') | list }}"
+        _hermes_agent_site: "{{ _glance_ui_sites | selectattr('title', 'equalto', 'ai · Hermes · Agent') | first }}"
+        _hermes_donna_site: "{{ _glance_ui_sites | selectattr('title', 'equalto', 'ai · Hermes · Donna') | first }}"
+        _cloud_links: >-
+          {{ _glance_api_links | selectattr('title', 'equalto', 'Hermes · Nous Cloud') | list }}
 
     - name: Homepage probes Splunk through the management proxy
       ansible.builtin.assert:
@@ -166,6 +134,46 @@
              | selectattr('key', 'equalto', 'splunk')
              | map(attribute='value') | first }}
 
+    - name: Homepage renders both Hermes health checks and the unmonitored Cloud tile
+      ansible.builtin.assert:
+        quiet: true
+        that:
+          - _homepage_agent.href == 'https://hermes.pve.example.test'
+          - _homepage_agent.siteMonitor == 'https://hermes.pve.example.test/api/status'
+          - _homepage_donna.siteMonitor == 'http://192.0.2.22:8080'
+          - _homepage_cloud.href == 'https://cloud.example.test'
+          - "'siteMonitor' not in _homepage_cloud"
+        fail_msg: >-
+          Homepage must link each agent root, monitor the enabled webapp's
+          HTTPS status API, preserve the disabled agent's direct probe, and
+          leave Cloud without a probe.
+        success_msg: "Homepage shows two health checks and an unprobed Cloud tile."
+      vars:
+        _homepage_by_title: >-
+          {{ _homepage_services | map('dict2items') | flatten
+             | map(attribute='value') | flatten
+             | map('dict2items') | flatten
+             | items2dict(key_name='key', value_name='value') }}
+        _homepage_agent: "{{ _homepage_by_title['Hermes · Agent'] }}"
+        _homepage_donna: "{{ _homepage_by_title['Hermes · Donna'] }}"
+        _homepage_cloud: "{{ _homepage_by_title['Hermes · Nous Cloud'] }}"
+
+    - name: Gatus checks Hermes webapp status and does not probe Cloud
+      ansible.builtin.assert:
+        quiet: true
+        that:
+          - _gatus_by_name['hermes-agent'].url == 'https://hermes.pve.example.test/api/status'
+          - _gatus_by_name['hermes-agent'].conditions[:2] == ['[STATUS] == 200', '[BODY].auth_required == true']
+          - _gatus_by_name['hermes-donna'].url == 'https://hermes-donna.pve.example.test'
+          - _gatus_by_name['hermes-donna'].conditions[0] == '[STATUS] < 500'
+          - "'hermes-cloud' not in (_gatus.endpoints | map(attribute='name') | list)"
+        fail_msg: >-
+          Gatus must require HTTP 200 and JSON auth_required=true for enabled
+          webapps, retain the ordinary check for disabled agents, and omit Cloud.
+        success_msg: "Gatus Hermes webapp checks match the catalog flags."
+      vars:
+        _gatus_by_name: "{{ dict(_gatus.endpoints | map(attribute='name') | zip(_gatus.endpoints)) }}"
+
     # A per-agent `section` no longer renders as its own nested heading — with
     # exactly one combined widget per audience side, split-column can only
     # place two widgets deterministically (see generated-services.yml.j2), so
@@ -176,7 +184,7 @@
       ansible.builtin.assert:
         quiet: true
         that:
-          - _glance_all_links | rejectattr('description', 'defined') | list | length == 0
+          - _glance_api_links | rejectattr('description', 'defined') | list | length == 0
         fail_msg: "A link rendered without its one-line description: {{ _glance_all_links }}"
         success_msg: "Every link carries a description."
 
@@ -229,7 +237,7 @@
              | selectattr('key', 'equalto', 'llm')
              | map(attribute='value') | map(attribute='href') | first) }}
         _glance_ui_llm_url: >-
-          {{ (_glance_ui_links | selectattr('title', 'equalto', 'llm')
+          {{ (_glance_ui_sites | selectattr('title', 'equalto', 'ai · llm')
              | map(attribute='url') | first) }}
         _llm: "{{ dashboard_catalog_services | selectattr('name', 'equalto', 'llm') | first }}"
 
