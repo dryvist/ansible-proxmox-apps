@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.171.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.170.1...v5.171.0) (2026-12-21)
+
+
+### Features
+
+* **dashboard_catalog:** Hermes Webapp health checks and Cloud tile ([#4774](https://github.com/dryvist/ansible-proxmox-apps/issues/4774)) ([ad7dda4](https://github.com/dryvist/ansible-proxmox-apps/commit/ad7dda4c825587626b0a3b68aa61001be2406061))
+
 ## [5.170.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.170.0...v5.170.1) (2026-12-21)
 
 
