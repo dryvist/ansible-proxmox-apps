@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.171.3](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.171.2...v5.171.3) (2026-12-21)
+
+
+### Bug Fixes
+
+* **vikunja:** grant agent identities task list and create routes ([#4781](https://github.com/dryvist/ansible-proxmox-apps/issues/4781)) ([208b03a](https://github.com/dryvist/ansible-proxmox-apps/commit/208b03ac3285b01f91147d2444635ca9876b1426))
+
 ## [5.171.2](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.171.1...v5.171.2) (2026-12-21)
 
 
