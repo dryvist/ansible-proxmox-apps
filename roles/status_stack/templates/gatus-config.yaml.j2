@@ -45,7 +45,7 @@ alerting:
 # compat redirect is still a real outage even though it earns no tile.
 endpoints:
 {# Build combined endpoint list: services_monitor plus wall-only apps, deduped by name and url. #}
-{% set _wall_apps = dashboard_catalog_services | default([]) | selectattr('ui') | list %}
+{% set _wall_apps = dashboard_catalog_services | default([]) | selectattr('ui') | rejectattr('health_check', 'equalto', false) | list %}
 {% set _monitor_names = dashboard_catalog_services_monitor | default([]) | map(attribute='name') | list %}
 {% set _monitor_urls = dashboard_catalog_services_monitor | default([]) | map(attribute='url') | list %}
 {% set _wall_only = _wall_apps | rejectattr('name', 'in', _monitor_names) | rejectattr('url', 'in', _monitor_urls) | list %}
@@ -67,6 +67,9 @@ endpoints:
     conditions:
 {% if svc.probe_path | default('', true) | length > 0 %}
       - "[STATUS] == {{ svc.expect_status | default(200, true) }}"
+{% for condition in svc.probe_conditions | default([]) %}
+      - "{{ condition }}"
+{% endfor %}
 {% elif svc.name in status_stack_catalog_status_overrides %}
       - "[STATUS] == any({{ status_stack_catalog_status_overrides[svc.name] | join(', ') }})"
 {% else %}

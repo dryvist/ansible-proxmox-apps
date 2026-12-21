@@ -20,7 +20,7 @@ from hatchet_sdk import ConcurrencyStrategy, Context, Hatchet
 from hindsight import recall, retain
 from router_io import answer_json, ask, caller, emit
 
-CLERK = "agent-vikunja-clerk"
+CLERK = "agent-vikunja-clerk-pepper"
 HERE = Path(__file__).resolve().parent
 SETTINGS = {
     "dispatch_paused": os.environ.get("WORK_LOOP_DISPATCH_PAUSED", "true"),
