@@ -260,14 +260,3 @@ def test_no_url_or_token_literal_in_job_file() -> None:
     assert not re.search(r"\b[A-Za-z0-9_\-]{48,}\b", text), (
         "a token-shaped literal leaked"
     )
-
-
-if __name__ == "__main__":
-    ran = 0
-    for name, fn in sorted(globals().items()):
-        if name.startswith("test_") and callable(fn):
-            fn()
-            ran += 1
-            print(f"PASS {name}")
-    print(f"\n{ran} assertions groups passed")
-    assert ran == 11, f"expected 11 tests, ran {ran}"
