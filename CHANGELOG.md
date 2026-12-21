@@ -1,5 +1,17 @@
 # Changelog
 
+## [5.173.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.172.0...v5.173.0) (2026-12-21)
+
+
+### Features
+
+* **nautobot:** add smart home source sync ([#4817](https://github.com/dryvist/ansible-proxmox-apps/issues/4817)) ([59afb7e](https://github.com/dryvist/ansible-proxmox-apps/commit/59afb7e9b3b1ad38f4bb751308bdfb1622acb407))
+
+
+### Bug Fixes
+
+* **deps:** pin the nautobot collection to its release ([#4816](https://github.com/dryvist/ansible-proxmox-apps/issues/4816)) ([c0271d9](https://github.com/dryvist/ansible-proxmox-apps/commit/c0271d9d88fa139d0f5520a2954ff885286f175e))
+
 ## [5.172.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.171.3...v5.172.0) (2026-12-21)
 
 
