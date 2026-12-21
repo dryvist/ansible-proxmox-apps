@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.170.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.170.0...v5.170.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* **hatchet_docker:** use the per-agent clerk model name in the work loop ([#4801](https://github.com/dryvist/ansible-proxmox-apps/issues/4801)) ([6fda4be](https://github.com/dryvist/ansible-proxmox-apps/commit/6fda4be22f5478d4e94eb658fce39c0141ee73c2))
+
 ## [5.170.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.169.0...v5.170.0) (2026-12-20)
 
 
