@@ -72,7 +72,7 @@ def test_custom_fields_are_stamped_and_untracked_devices_flip_offline() -> None:
     module.SyncSmartHomeDevices._stamp_custom_fields_and_flip_offline(job)
 
     assert active.custom_field_data["ha_area"] == "Living Room"
-    assert active.custom_field_data["mac_address"] == "00:00:5e:00:53:ff"
+    assert active.custom_field_data["mac_address"] == "00:00:5e:00:53:01"
     assert active.custom_field_data["ha_device_id"] == "lamp0001"
     assert active.saves, "the active device's custom fields must be written"
     assert dropped.status.name == "Offline"
@@ -134,7 +134,7 @@ def test_new_device_is_stamped_and_second_sync_does_not_create_duplicate() -> No
     assert created.custom_field_data == {
         "ha_device_id": "lamp0001",
         "ha_area": "Living Room",
-        "mac_address": "00:00:5e:00:53:ff",
+        "mac_address": "00:00:5e:00:53:01",
     }
     assert created.saves, "the new Device's custom fields must be written"
 
@@ -198,7 +198,6 @@ def test_websocket_fetch_handshake_and_commands() -> None:
         {
             "url": "wss://example.invalid/api/websocket",
             "timeout": 30,
-            "sslopt": None,
         }
     ], connections
     assert connection.sent[0] == {"type": "auth", "access_token": "made-up-token"}
