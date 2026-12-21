@@ -96,8 +96,8 @@ account is not provisioned.
 Agents and people follow one set of tracker conventions, and the role keeps
 the tracker matching it on every run. Two lists live in
 `defaults/main/17-tracker-conventions.yml`: `vikunja_tracker_labels` declares
-the labels `epic`, `needs-split`, `needs-info`, `from-untrusted` and
-`operator-step`, each with a colour and a description, and
+the labels `epic`, `needs:split`, `needs:info`, `from:untrusted`,
+`operator:step` and `openhands:ready`, each with a colour and a description, and
 `vikunja_tracker_buckets` declares the kanban buckets `Backlog`, `Ready`,
 `In progress`, `Blocked` and `Done` — only `Ready` carries a work-in-progress
 limit (10; 0 means no limit). The declared default bucket is `Backlog` and the

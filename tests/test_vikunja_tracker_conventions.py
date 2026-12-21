@@ -12,7 +12,14 @@ from app_agent_helpers import (
     _yaml,
 )
 
-LABEL_TITLES = ["epic", "needs-split", "needs-info", "from-untrusted", "operator-step"]
+LABEL_TITLES = ["epic", "needs:split", "needs:info", "from:untrusted", "operator:step", "openhands:ready"]
+LABEL_RENAMES = {
+    "needs-split": "needs:split",
+    "needs-info": "needs:info",
+    "from-untrusted": "from:untrusted",
+    "operator-step": "operator:step",
+    "openhands-ready": "openhands:ready",
+}
 BUCKET_TITLES = ["Backlog", "Ready", "In progress", "Blocked", "Done"]
 TASK_FILES = [
     ROOT / "roles/vikunja/tasks/tracker_labels.yml",
@@ -25,15 +32,97 @@ PROJECT_VIEWS_TASK = ROOT / "roles/vikunja/tasks/read_project_views.yml"
 # --- 1: the declared labels ---------------------------------------------------
 
 
-def test_the_five_label_titles_are_declared_in_order():
-    labels = _vikunja_defaults()["vikunja_tracker_labels"]
+def test_the_label_titles_are_declared_in_order():
+    defaults = _vikunja_defaults()
+    labels = defaults["vikunja_tracker_labels"]
     assert [row["title"] for row in labels] == LABEL_TITLES
+    assert defaults["vikunja_tracker_label_renames"] == LABEL_RENAMES
 
 
 def test_every_declared_label_has_a_hex_color_and_a_description():
     for row in _vikunja_defaults()["vikunja_tracker_labels"]:
         assert re.fullmatch(r"[0-9a-fA-F]{6}", row["hex_color"]), row
         assert len(row["description"]) > 0, row
+
+
+def _label_fact(name, variables):
+    # The last definition of labels_live predicts the rename after the API call.
+    tasks = _yaml(str(TASK_FILES[0]))
+    facts = [
+        task["ansible.builtin.set_fact"][name]
+        for task in tasks
+        if name in task.get("ansible.builtin.set_fact", {})
+    ]
+    return _render(facts[-1], variables)
+
+
+def _label_state(live, declared):
+    variables = _vikunja_defaults() | {
+        "vikunja_tracker_labels_live": live,
+        "vikunja_tracker_labels": declared,
+    }
+    for name in ("vikunja_tracker_labels_rename_collisions", "vikunja_tracker_labels_to_rename"):
+        variables[name] = _label_fact(name, variables)
+    return variables
+
+
+def test_old_label_is_renamed_in_place_and_check_mode_only_predicts_it():
+    old = {"id": 180, "title": "openhands-ready", "hex_color": "abcdef", "description": "Keep this description."}
+    target = {"title": "openhands:ready", "hex_color": "000000", "description": "Declared description."}
+    tasks = _yaml(str(TASK_FILES[0]))
+    rename = next(
+        task for task in tasks
+        if task.get("ansible.builtin.uri", {}).get("url", "").endswith("labels/{{ vikunja_tracker_label_old.id }}")
+    )
+    for check_mode in (False, True):
+        variables = _label_state([old], [target]) | {"ansible_check_mode": check_mode, "vikunja_port": 3456}
+        assert variables["vikunja_tracker_labels_rename_collisions"] == []
+        assert variables["vikunja_tracker_labels_to_rename"] == [
+            {"key": "openhands-ready", "value": "openhands:ready"}
+        ]
+        variables["item"] = variables["vikunja_tracker_labels_to_rename"][0]
+        variables["vikunja_tracker_label_old"] = _render(rename["vars"]["vikunja_tracker_label_old"], variables)
+        uri = rename["ansible.builtin.uri"]
+        assert uri["method"] == "POST"
+        assert _render(uri["url"], variables).endswith("/labels/180")
+        assert {name: _render(value, variables) for name, value in uri["body"].items()} == {
+            "id": 180,
+            "title": "openhands:ready",
+            "hex_color": "abcdef",
+            "description": old["description"],
+        }
+        assert _render("{{ " + rename["when"] + " }}", variables) is (not check_mode)
+        variables["vikunja_tracker_labels_live"] = _label_fact("vikunja_tracker_labels_live", variables)
+        assert variables["vikunja_tracker_labels_live"] == [old | {"title": "openhands:ready"}]
+        assert _label_fact("vikunja_tracker_labels_missing", variables) == []
+        assert _label_fact("vikunja_tracker_label_ids", variables) == {"openhands:ready": 180}
+
+
+def test_colliding_label_titles_fail_before_any_label_write():
+    old, new = {"id": 180, "title": "openhands-ready"}, {"id": 181, "title": "openhands:ready"}
+    variables = _label_state([old, new], [new])
+    tasks = _yaml(str(TASK_FILES[0]))
+    stop = next(task for task in tasks if "ansible.builtin.fail" in task)
+    collisions = _render(stop["loop"], variables)
+    assert collisions == [{"key": "openhands-ready", "value": "openhands:ready"}]
+    assert variables["vikunja_tracker_labels_to_rename"] == []
+    message = _render(stop["ansible.builtin.fail"]["msg"], variables | {"item": collisions[0]})
+    assert "collision" in message and "openhands-ready" in message and "openhands:ready" in message
+    assert stop.get("ignore_errors", False) is False
+    for task in tasks:
+        uri = task.get("ansible.builtin.uri", {})
+        if uri.get("method") in ("POST", "PUT") and "/labels" in uri.get("url", ""):
+            assert tasks.index(stop) < tasks.index(task)
+    assert variables["vikunja_tracker_labels_live"] == [old, new]
+
+
+def test_already_renamed_label_needs_no_rename_or_create():
+    new = {"id": 180, "title": "openhands:ready", "hex_color": "abcdef", "description": "Existing label."}
+    variables = _label_state([new], [new])
+    assert variables["vikunja_tracker_labels_rename_collisions"] == []
+    assert variables["vikunja_tracker_labels_to_rename"] == []
+    assert _label_fact("vikunja_tracker_labels_missing", variables) == []
+    assert _label_fact("vikunja_tracker_label_ids", variables) == {"openhands:ready": 180}
 
 
 # --- 2: the declared buckets --------------------------------------------------
