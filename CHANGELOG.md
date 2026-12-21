@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.174.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.173.1...v5.174.0) (2026-12-21)
+
+
+### Features
+
+* **playbooks:** consume eleven released collection roles ([#4824](https://github.com/dryvist/ansible-proxmox-apps/issues/4824)) ([0ea1a92](https://github.com/dryvist/ansible-proxmox-apps/commit/0ea1a9284e65081c2ee411a27bb45aaa938a7f29))
+
 ## [5.173.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.173.0...v5.173.1) (2026-12-21)
 
 
