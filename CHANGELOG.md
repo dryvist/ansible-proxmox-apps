@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.172.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.171.3...v5.172.0) (2026-12-21)
+
+
+### Features
+
+* **nautobot:** add the Home Assistant fetch helper ([#4811](https://github.com/dryvist/ansible-proxmox-apps/issues/4811)) ([9c5c427](https://github.com/dryvist/ansible-proxmox-apps/commit/9c5c427d68bc678daccbff21ecca4b0d21e59bd2))
+
 ## [5.171.3](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.171.2...v5.171.3) (2026-12-21)
 
 
