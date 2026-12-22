@@ -53,7 +53,7 @@ def test_audit_counts_passes_from_github_and_writes_pepper_limit(work_loop, monk
         {"throughput": {"limit": 3, "intake_open": True}, "stale": {"stale": [7]}},
         {
             "List the latest 10 comments starting 'openhands:done'": {"status": "ok", "items": done},
-            "labelled openhands:ready or openhands-ready. Return each": {"status": "ok", "items": ready},
+            "labelled openhands:ready. Return each": {"status": "ok", "items": ready},
         },
     )
     monkeypatch.setattr(work_loop, "ask", router)
