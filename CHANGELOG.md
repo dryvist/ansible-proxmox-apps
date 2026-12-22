@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.174.2](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.174.1...v5.174.2) (2026-12-22)
+
+
+### Bug Fixes
+
+* **deps:** use collection-apps v0.1.3 ([#4830](https://github.com/dryvist/ansible-proxmox-apps/issues/4830)) ([5bb0b05](https://github.com/dryvist/ansible-proxmox-apps/commit/5bb0b05eabfe12500f9b5729898662015afe06a3))
+
 ## [5.174.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.174.0...v5.174.1) (2026-12-21)
 
 
