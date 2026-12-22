@@ -9,7 +9,7 @@ journald through the local syslog socket.
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `raw_cache_nginx_version` | `1.30.8` | Exact Nginx stable release. |
+| `raw_cache_nginx_version` | `1.30.9` | Exact Nginx stable release. |
 | `raw_cache_port` | `8080` | Listening TCP port. |
 | `raw_cache_cache_max_size` | `20g` | Nginx cache size ceiling. |
 | `raw_cache_cache_dir` | `/var/cache/raw-cache` | Bounded Nginx cache directory. |
@@ -19,7 +19,7 @@ journald through the local syslog socket.
 A Nix client can use the `nixos_cache` upstream as a substituter by adding
 `http://<cache host>:8080/nixos_cache` to `substituters`.
 
-Nginx 1.30.8 was released on 2026-11-23, more than three days before this
+Nginx 1.30.9 was released on 2026-12-09, more than three days before this
 pin was set: [official stable release](https://nginx.org/en/CHANGES-1.30).
 The role installs the matching exact `nginx.org` Debian package for bookworm
 or trixie and checks the repository signing key fingerprint.
