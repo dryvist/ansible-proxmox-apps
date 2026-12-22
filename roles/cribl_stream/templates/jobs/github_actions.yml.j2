@@ -39,19 +39,22 @@ github_actions_{{ owner | lower | regex_replace('[^a-z0-9_]', '_') }}:
         name owner{login}
         defaultBranchRef{name target{... on Commit{
         history(first:{{ cribl_stream_github_actions_commit_page_size }}){nodes{oid
-        checkSuites(first:{{ cribl_stream_github_actions_suite_page_size }}){nodes{...SuiteData}}}}}}}
-        developRef:ref(qualifiedName:\"refs/heads/develop\"){name target{... on Commit{
+        checkSuites(last:{{ cribl_stream_github_actions_suite_page_size }}){nodes{...SuiteData}}}}}}}
+        developRef:ref(qualifiedName:\\"refs/heads/develop\\"){name target{... on Commit{
         history(first:{{ cribl_stream_github_actions_commit_page_size }}){nodes{oid
-        checkSuites(first:{{ cribl_stream_github_actions_suite_page_size }}){nodes{...SuiteData}}}}}}}
+        checkSuites(last:{{ cribl_stream_github_actions_suite_page_size }}){nodes{...SuiteData}}}}}}}
         pullRequests(first:{{ cribl_stream_github_actions_open_pr_page_size }},states:OPEN,
         orderBy:{field:CREATED_AT,direction:ASC}){nodes{number createdAt baseRefName headRefName
         headRefOid author{login} autoMergeRequest{enabledAt} mergeable commits(last:1){nodes{commit{
-        oid statusCheckRollup{state} checkSuites(first:{{ cribl_stream_github_actions_suite_page_size }}){
+        statusCheckRollup{state}}}}}}
+        activePullRequests:pullRequests(first:{{ cribl_stream_github_actions_active_pr_page_size }},states:OPEN,
+        orderBy:{field:UPDATED_AT,direction:DESC}){nodes{baseRefName headRefName headRefOid
+        commits(last:1){nodes{commit{checkSuites(last:{{ cribl_stream_github_actions_suite_page_size }}){
         nodes{...SuiteData}}}}}}}
         }} fragment SuiteData on CheckSuite{databaseId createdAt status conclusion commit{oid}
         workflowRun{databaseId id runAttempt event createdAt updatedAt workflow{name}}
         checkRuns(first:{{ cribl_stream_github_actions_check_run_page_size }}){nodes{
-        databaseId id name status conclusion createdAt startedAt completedAt}}}",
+        databaseId id name status conclusion startedAt completedAt}}}",
         "variables":{"owner":"{{ owner }}","name":"${name}"}}`
       collectRequestHeaders:
         - name: Accept
@@ -137,7 +140,7 @@ github_actions_runners:
         pipeline: github_actions_metrics
   schedule:
     enabled: {{ cribl_stream_github_actions_enabled | lower }}
-    cronSchedule: "{{ cribl_stream_github_actions_schedule }}"
+    cronSchedule: "{{ cribl_stream_github_actions_runner_schedule }}"
     timezone: UTC
     run:
       mode: run

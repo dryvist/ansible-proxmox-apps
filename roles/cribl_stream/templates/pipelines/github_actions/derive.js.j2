@@ -42,7 +42,7 @@
           const suiteStatus = lower(suite.status);
           const suiteConclusion = lower(suite.conclusion) || 'unknown';
 
-          if (workflowRun && recent(workflowRun.createdAt)) {
+          if (workflowRun && recent(workflowRun.updatedAt)) {
             const runId = valueOr(workflowRun.databaseId, valueOr(workflowRun.id, ''));
             const runAttempt = valueOr(workflowRun.runAttempt, 1);
             const runKey = `${runId}:${runAttempt}`;
@@ -83,7 +83,8 @@
           }
 
           for (const checkRun of checkRuns) {
-            if (!workflowRun || !recent(checkRun.createdAt)) continue;
+            // A job that is queued or running is sent on every poll, however old it is.
+            if (!workflowRun || (checkRun.completedAt && !recent(checkRun.completedAt))) continue;
             const jobId = valueOr(checkRun.databaseId, valueOr(checkRun.id, ''));
             const jobKey = String(jobId);
             if (jobId === '' || seenJobs.has(jobKey)) continue;
@@ -195,8 +196,13 @@
                 base_ref: valueOr(pullRequest.baseRefName, ''),
               });
             }
-            if (commit) {
-              for (const suite of suitesFor(commit)) {
+          }
+
+          const activePullRequests = repository.activePullRequests && Array.isArray(repository.activePullRequests.nodes)
+            ? repository.activePullRequests.nodes : [];
+          for (const pullRequest of activePullRequests) {
+            for (const node of (pullRequest.commits && pullRequest.commits.nodes) || []) {
+              for (const suite of suitesFor(node.commit)) {
                 addSuite(suite, {
                   headSha: pullRequest.headRefOid,
                   headBranch: pullRequest.headRefName,
