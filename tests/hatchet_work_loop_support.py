@@ -144,6 +144,7 @@ def work_loop(monkeypatch):
     monkeypatch.setenv("WORK_LOOP_REPO_ALLOWLIST", "o/r, o/other")
     monkeypatch.setenv("WORK_LOOP_OPENHANDS_PROJECT", "90")
     monkeypatch.setenv("WORK_LOOP_AUDIT_TASK", "1")
+    monkeypatch.setenv("WORK_LOOP_SKIP_TOPICS", "private[- ]?thing")
     monkeypatch.syspath_prepend(str(WORK_LOOP))
     for name in ("github_audit", "router_io", "hindsight", "dev_job", "task_item"):
         monkeypatch.delitem(sys.modules, name, raising=False)

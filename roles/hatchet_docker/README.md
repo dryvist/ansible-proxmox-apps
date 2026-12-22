@@ -97,8 +97,12 @@ Hatchet never points at one by accident.
 The optional `work-loop-worker` runs three loop workflows (dispatch, audit and dev-job) and one workflow per fan-out
 catalog entry. The worker package lives in `files/work_loop/`. It is off by default
 (`hatchet_docker_work_loop_enabled: false`). When enabled, the role requires a judgment model, the audit task id, the
-OpenHands project id, a repository allowlist, the three keys in `hatchet_docker_work_loop_secrets` (worker token,
-router key, Hindsight API key), and the Vikunja token it reads from OpenBao.
+OpenHands project id, a repository allowlist, the topics the loop leaves out, the keys in
+`hatchet_docker_work_loop_secrets` (worker token, router key, Hindsight API key, OpenBao login), and the Vikunja token
+it reads from OpenBao.
+
+The worker reads GitHub with a token it mints from the set `work-loop-read`, which only reads. No workflow picks up a
+task whose title or description matches `hatchet_docker_work_loop_skip_topics`.
 
 Every judgment is one request to `hatchet_docker_work_loop_model`, bound to a JSON schema. Each file in `decisions/`
 holds one judgment's `prompt` and `[schema]`. The worker reads and writes Vikunja through its REST API.

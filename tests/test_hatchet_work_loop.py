@@ -197,6 +197,13 @@ def test_a_filter_names_labels_by_title_and_lists_empty_fields_only_when_asked(w
     assert "filter_include_nulls=true" in triage
 
 
+def test_no_search_returns_a_task_on_a_topic_that_belongs_to_a_person(loop):
+    vikunja = LoopVikunja(
+        ready(2), {**ready(3), "title": "Fix the Private-Thing"}, {**ready(4), "description": "for private thing"}
+    )
+    assert loop("dispatch", vikunja)["dispatched"] == [2]
+
+
 def test_pause_default_reaches_worker_compose_environment():
     role = Path(__file__).resolve().parent.parent / "roles/hatchet_docker"
     defaults = yaml.safe_load((role / "defaults/main.yml").read_text())
