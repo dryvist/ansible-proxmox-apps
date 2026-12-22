@@ -55,15 +55,21 @@ vikunja_task_webhook_secret: >-
 vikunja_openhands_events_org_id: "{{ lookup('ansible.builtin.env', 'OPENHANDS_AUTOMATION_ORG_ID') }}"
 # Targets the ingress events route over HTTPS: no SSO on that one path, reachable only
 # from Vikunja's network, and the events endpoint verifies the HMAC signature.
+# The Inbox row (project 40) sends each new assignee to the agent gateway, signed with
+# the route-only secret. The OpenHands row stays first: its probe posts to row 0.
 vikunja_task_webhooks: >-
-  {{ [] if vikunja_openhands_events_org_id | length == 0
+  {{ ([] if vikunja_openhands_events_org_id | length == 0
      or (groups['openhands_host'] | default([]) | length) == 0 else
      [{'project_id': vikunja_openhands_project_id,
        'owner': 'svc-mcp-rw',
        'target_url': 'https://' ~ groups['openhands_host'][0] ~ '.' ~ ingress_domain
                      ~ '/api/automation/v1/events/' ~ vikunja_openhands_events_org_id ~ '/vikunja',
        'events': ['task.created', 'task.updated'],
-       'secret': (bao_apps_secrets | default({})).get('openhands_webhook_secret', '')}] }}
+       'secret': (bao_apps_secrets | default({})).get('openhands_webhook_secret', '')}])
+     + [{'project_id': 40,
+         'owner': 'svc-mcp-rw',
+         'target_url': 'https://mcp.' ~ ingress_domain ~ '/hooks/vikunja-task',
+         'events': ['task.assignee.created']}] }}
 
 # Postgres has no ingress; reach it by the shared apps cluster's declared
 # primary FQDN. A guest hostname is a stable service identifier here, not a

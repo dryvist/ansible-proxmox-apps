@@ -1,4 +1,4 @@
-"""The OpenHands webhook row targets the ingress events route over HTTPS, never the guest directly."""
+"""The declared task webhooks: OpenHands first, over the ingress route, then the Inbox row."""
 
 from pathlib import Path
 
@@ -25,11 +25,18 @@ def _rows(**extra):
 
 
 def test_the_target_is_the_ingress_events_route_over_https():
-    (row,) = _rows()
+    row = _rows()[0]
     assert row["target_url"] == "https://openhands.proxy.example.invalid/api/automation/v1/events/org-1/vikunja"
     assert "guest.example.invalid" not in row["target_url"]
 
 
-def test_no_row_without_an_org_id_or_a_host():
-    assert _rows(vikunja_openhands_events_org_id="") == []
-    assert _rows(groups={"openhands_host": []}) == []
+def test_only_the_inbox_row_without_an_org_id_or_a_host():
+    inbox = {
+        "project_id": 40,
+        "owner": "svc-mcp-rw",
+        "target_url": "https://mcp.proxy.example.invalid/hooks/vikunja-task",
+        "events": ["task.assignee.created"],
+    }
+    assert _rows()[1:] == [inbox]
+    assert _rows(vikunja_openhands_events_org_id="") == [inbox]
+    assert _rows(groups={"openhands_host": []}) == [inbox]
