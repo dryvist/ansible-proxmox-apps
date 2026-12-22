@@ -144,7 +144,6 @@ def work_loop(monkeypatch):
     monkeypatch.setenv("WORK_LOOP_REPO_ALLOWLIST", "o/r, o/other")
     monkeypatch.setenv("WORK_LOOP_OPENHANDS_PROJECT", "90")
     monkeypatch.setenv("WORK_LOOP_AUDIT_TASK", "1")
-    monkeypatch.setenv("WORK_LOOP_DISPATCH_PAUSED", "false")
     monkeypatch.syspath_prepend(str(WORK_LOOP))
     for name in ("github_audit", "router_io", "hindsight", "dev_job", "task_item"):
         monkeypatch.delitem(sys.modules, name, raising=False)
@@ -157,6 +156,7 @@ def work_loop(monkeypatch):
 @pytest.fixture
 def loop(work_loop, monkeypatch):
     """Run one loop workflow against a fake Vikunja and a fake model."""
+    monkeypatch.setenv("WORK_LOOP_DISPATCH_PAUSED", "false")
 
     def run(name, vikunja, **judgments):
         module = sys.modules["task_item"]

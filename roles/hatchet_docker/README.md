@@ -107,7 +107,8 @@ Everything that follows a rule is code. `dispatch` hands the ready tasks with th
 OpenHands while fewer runs than the limit are open; a run without a result counts as open for two hours. `audit` sets
 the limit: it starts at 2, rises by one while 7 of the last 10 reviewed pull requests passed, falls to 1 below 5 of 10,
 and never exceeds `hatchet_docker_work_loop_max_runs`. It also asks once on every stale task: a run without a result
-after two hours, or a ready task without a change for seven days.
+after two hours, or a ready task without a change for seven days. Nothing is dispatched while five open tasks carry
+the label `review`, so finished pull requests are read before new ones start.
 
 `hatchet_docker_work_loop_dispatch_paused` pauses all three loop workflows. Fan-outs run on.
 
@@ -152,12 +153,12 @@ Each loop run writes its outcome to two Hindsight memory banks, its own and a sh
 ### Development jobs
 
 The fan-out `coding` reads the important open tasks and labels each one `dev-job` or `coding:no`. The `dev-job`
-workflow runs every ten minutes on open tasks labelled `dev-job`. A task may name its repository on a `repo:
-<owner>/<name>` line and a job profile on a `profile: <name>` line (`files/work_loop/profiles/`). Each stage is its
-own session. The `dev_plan` judgment plans the job and names a repository from the allowlist when the task names none;
-the workflow writes both into a comment and adds `dev-job:planned` and `openhands:ready`. The dispatch comment repeats
-them for OpenHands, which implements the plan and opens a pull request. The loop never changes a task's description.
-The workflow then waits for every check on that pull request to pass, and the `dev_validate` judgment compares the
-diff with the plan. It ends the job with `dev-job:validated` or with `dev-job:blocked` and a comment that names the
-reason. After the merge the task stays open with the label `check:stale`, because a rollout or its proof can still be
-missing.
+workflow runs every ten minutes on open tasks labelled `dev-job`. A task may name its repository on a
+`repo: <owner>/<name>` line and a job profile on a `profile: <name>` line (`files/work_loop/profiles/`). Each stage is
+its own session. The `dev_plan` judgment plans the job and names a repository from the allowlist when the task names
+none; the workflow writes both into a comment and adds `dev-job:planned` and `openhands:ready`. The dispatch comment
+repeats them for OpenHands, which implements the plan and opens a pull request. The loop never changes a task's
+description. The workflow then waits for every check on that pull request to pass, and the `dev_validate` judgment
+compares the diff with the plan. It ends the job with `dev-job:validated` or with `dev-job:blocked` and a comment that
+names the reason. After the merge the task stays open with the label `check:stale`, because a rollout or its proof can
+still be missing.
