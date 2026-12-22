@@ -5,7 +5,7 @@ from urllib.error import HTTPError
 
 import pytest
 
-from hatchet_work_loop_support import FakeContext, FakeRouter, work_loop  # noqa: F401
+from hatchet_work_loop_support import FakeContext, work_loop  # noqa: F401
 
 
 def github_responses(monkeypatch, *, pull=None, checks=None, required=None, protection=None, statuses=None, next_pull=None):
@@ -35,37 +35,23 @@ def github_responses(monkeypatch, *, pull=None, checks=None, required=None, prot
     return audit, calls
 
 
-def test_audit_counts_passes_from_github_and_writes_the_limit(work_loop, monkeypatch):
-    done = [{"task_id": str(task), "text": f"openhands:done https://github.com/o/r/pull/{number}"}
-            for task, number in zip((4, 5, 6), (1, 2, 3))]
+def test_outcomes_count_only_pull_requests_that_have_a_review(work_loop, monkeypatch):
     conclusions = {"1": "success", "2": "failure", "3": None}
 
     def fake_github(path):
         if "/pulls/" in path:
             return {"head": {"sha": path.rsplit("/", 1)[-1]}}
-        number = path.split("/commits/")[1].split("/")[0]
-        conclusion = conclusions[number]
+        conclusion = conclusions[path.split("/commits/")[1].split("/")[0]]
         return {"check_runs": [] if conclusion is None else [{"id": 1, "conclusion": conclusion}]}
 
-    monkeypatch.setattr(sys.modules["github_audit"], "github_json", fake_github)
-    ready = [{"id": "11", "created": "2026-11-20T08:00:00Z"}]
-    router = FakeRouter(
-        {"throughput": {"limit": 3}, "stale": {"stale": [7]}},
-        {
-            "List the latest 10 comments starting 'openhands:done'": {"status": "ok", "items": done},
-            "labelled openhands:ready. Return each": {"status": "ok", "items": ready},
-        },
-    )
-    router.install(monkeypatch, work_loop)
-    work_loop.run_workflow("audit", FakeContext(), {}, work_loop.audit_steps)
+    audit = sys.modules["github_audit"]
+    monkeypatch.setattr(audit, "github_json", fake_github)
+    assert audit.count_outcomes([("o", "r", number) for number in conclusions], FakeContext()) == (1, 2)
 
-    throughput = router.judgment_data("throughput")[0]
-    stale = router.judgment_data("stale")[0]
-    writes = router.requests(work_loop.CLERK)
-    assert (throughput["passed"], throughput["reviewed"]) == (1, 2)
-    assert stale["ready"] == ready and stale["running_or_dispatched"] == []
-    assert any("limit 3; passed 1 of 2 reviewed; stale 7." in text for text in writes)
-    assert any("task 7: work-loop audit: stale" in text for text in writes)
+
+def test_a_head_known_to_be_ready_needs_one_request(work_loop, monkeypatch):
+    audit, calls = github_responses(monkeypatch)
+    assert audit.pull_checks("o", "r", "3", "abc", known=True) == "success" and len(calls) == 1
 
 
 @pytest.mark.parametrize(("pull", "outcome"), [

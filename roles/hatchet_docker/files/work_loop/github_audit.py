@@ -55,15 +55,15 @@ def count_outcomes(pulls: list[tuple[str, str, str]], ctx: Context) -> tuple[int
     return passed, reviewed
 
 
-def pull_checks(owner: str, repo: str, number: str, expected_head: str = "") -> str:
-    """Read readiness on one head; a changed head invalidates the result."""
+def pull_checks(owner: str, repo: str, number: str, expected_head: str = "", known: bool = False) -> str:
+    """Read readiness on one head; a changed head invalidates the result. A head known to be ready needs one request."""
     try:
-        return _pull_checks(owner, repo, number, expected_head)
+        return _pull_checks(owner, repo, number, expected_head, known)
     except (OSError, ValueError, KeyError):
         return "pending"
 
 
-def _pull_checks(owner: str, repo: str, number: str, expected_head: str) -> str:
+def _pull_checks(owner: str, repo: str, number: str, expected_head: str, known: bool) -> str:
     pull = github_json(f"{owner}/{repo}/pulls/{number}")
     if pull.get("merged"):
         return "merged"
@@ -79,6 +79,8 @@ def _pull_checks(owner: str, repo: str, number: str, expected_head: str) -> str:
         or pull.get("mergeable_state") != "clean"
     ):
         return "pending"
+    if known:
+        return "success"
     rules = github_json(f"{owner}/{repo}/rules/branches/{quote(pull['base']['ref'], safe='')}")
     required = {
         (check["context"], check.get("integration_id"))

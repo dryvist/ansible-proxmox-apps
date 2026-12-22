@@ -1,8 +1,11 @@
-"""One fan-out item: ask the model about one Vikunja task and write only its empty fields."""
+"""Vikunja reads and writes of the work loop, and one fan-out item: ask the model about one task, fill its empty fields."""
 
 import os
+import re
 from datetime import UTC, datetime
 from functools import lru_cache
+from html import unescape
+from itertools import count
 from typing import Any
 from urllib.error import HTTPError
 from urllib.parse import quote, urlencode
@@ -19,18 +22,21 @@ def api(path: str, body: dict | None = None, method: str | None = None) -> Any:
     return http_json(base + path, os.environ["WORK_LOOP_VIKUNJA_TOKEN"], body, method)
 
 
-def list_ids(entry: dict, limit: int) -> list[int]:
-    """Return the ids of up to `limit` tasks that match the entry's filter, newest first."""
-    ids: list[int] = []
-    page = 1
-    while len(ids) < limit:
-        query = {"filter": entry["filter"], "filter_include_nulls": "true", "sort_by": "id", "order_by": "desc"}
+def find(text: str, limit: int = 500, nulls: bool = False) -> list[dict]:
+    """Return up to `limit` tasks that match a Vikunja filter, newest first. `{title}` in it stands for that label's id."""
+    wanted = re.sub(r"\{([^}]+)\}", lambda match: str(label_id(match[1])), text)
+    query = {"filter": wanted, "filter_include_nulls": str(nulls).lower(), "sort_by": "id", "order_by": "desc"}
+    tasks: list[dict] = []
+    for page in count(1):
         batch = api(f"v1/tasks?{urlencode({**query, 'page': page, 'per_page': PAGE})}") or []
-        ids += [task["id"] for task in batch]
-        if len(batch) < PAGE:
-            break
-        page += 1
-    return ids[:limit]
+        tasks += batch
+        if len(batch) < PAGE or len(tasks) >= limit:
+            return tasks[:limit]
+
+
+def list_ids(entry: dict, limit: int) -> list[int]:
+    """Return the ids of up to `limit` tasks that match the entry's filter."""
+    return [task["id"] for task in find(entry["filter"], limit, entry.get("include_nulls", False))]
 
 
 def read_tasks(ids: list[int]) -> list[dict]:
@@ -54,6 +60,38 @@ def project_title(project_id: int) -> str:
 
 def label_titles(task: dict) -> list[str]:
     return sorted(label["title"] for label in task.get("labels") or [])
+
+
+def plain(text: str) -> str:
+    return unescape(re.sub(r"<[^>]+>", "", text or "")).strip()
+
+
+def notes(task_id: int) -> list[dict]:
+    """Return a task's latest comments, newest first, each as its plain text and time."""
+    found = api(f"v1/tasks/{task_id}/comments?order_by=desc&per_page={PAGE}") or []
+    return [{"text": plain(note["comment"]), "created": note["created"]} for note in found]
+
+
+def patch(task_id: int, values: dict) -> None:
+    """Merge the values into the stored task; every other update blanks the fields it is not sent."""
+    try:
+        api(f"v2/tasks/{task_id}", values, "PATCH")
+    except HTTPError as error:
+        if error.code != 304:  # 304: the task already holds these values.
+            raise
+
+
+def change(task_id: int, add=(), remove=(), values: dict | None = None, comment: str = "") -> None:
+    """Write labels, then fields, then the comment, so a comment that triggers something finds the finished task."""
+    present = label_titles(api(f"v1/tasks/{task_id}"))
+    for title in set(add) - set(present):
+        api(f"v1/tasks/{task_id}/labels", {"label_id": label_id(title)}, "PUT")
+    for title in set(remove) & set(present):
+        api(f"v1/tasks/{task_id}/labels/{label_id(title)}", method="DELETE")
+    if values:
+        patch(task_id, values)
+    if comment:
+        api(f"v1/tasks/{task_id}/comments", {"comment": comment}, "PUT")
 
 
 def view(entry: dict, task: dict) -> dict:
@@ -93,12 +131,7 @@ def run_item(entry: dict, task_id: int, dry_run: bool = False) -> dict:
         # A retry reports the labels its first attempt added, so the run can account for them.
         wrote["labels"] = sorted(present | answered)
     if values:
-        try:
-            # PATCH merges into the stored task; every other update blanks the fields it is not sent.
-            api(f"v2/tasks/{task_id}", values, "PATCH")
-        except HTTPError as error:
-            if error.code != 304:  # 304: the task already holds these values.
-                raise
+        patch(task_id, values)
     return {"id": task_id, "wrote": wrote, "answer": answer}
 
 

@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import copy
 import importlib.util
-import json
+import re
 import sys
 import types
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
@@ -50,45 +53,98 @@ class FakeContext:
         self.lines.append(line)
 
 
-class FakeRouter:
-    """Answers judgments by decision name and the clerk by a substring of its request text. Clerk ids are strings."""
+class FakeModel:
+    """Answers judgments by decision name."""
 
-    def __init__(self, judgments, clerk_replies=None):
+    def __init__(self, judgments):
         self.judgments = judgments
-        self.clerk_replies = clerk_replies or {}
-        self.calls = []
-        self.decisions = []
+        self.asked = []
 
-    def __call__(self, model, content):
-        self.calls.append((model, content))
-        body = content.split("\n", 1)[1]
-        for text, reply in self.clerk_replies.items():
-            if text in body:
-                return json.dumps(reply)
-        return json.dumps({"status": "ok", "outcome": "done", "items": []})
-
-    def decide(self, entry, data):
-        self.decisions.append((entry["name"], data))
+    def __call__(self, entry, data):
+        self.asked.append((entry["name"], data))
         return {"reason": "ok", **self.judgments[entry["name"]]}
 
-    def install(self, monkeypatch, module):
-        monkeypatch.setattr(module, "ask", self)
-        monkeypatch.setattr(module, "decide", self.decide)
 
-    def requests(self, model):
-        return [content.split("\n", 1)[1] for sent, content in self.calls if sent == model]
+def utc(**ago):
+    return f"{datetime.now(UTC) - timedelta(**ago):%Y-%m-%dT%H:%M:%SZ}"
 
-    def judged(self):
-        return [name for name, _data in self.decisions]
 
-    def judgment_data(self, kind):
-        return [data for name, data in self.decisions if name == kind]
+class LoopVikunja:
+    """Holds tasks and comments, answers the REST calls of the loop workflows and records every write."""
+
+    LABELS = (
+        "openhands", "openhands:ready", "dev-job", "dev-job:planned", "dev-job:validated", "dev-job:blocked", "review",
+        "coding:no",
+    )
+
+    def __init__(self, *tasks):
+        self.ids = {title: number for number, title in enumerate(self.LABELS, 101)}
+        self.tasks, self.comments, self.writes = {}, {}, []
+        for task in ({"id": 1, "title": "audit record"}, *tasks):
+            self.add(**task)
+
+    def add(self, id, labels=(), comments=(), **fields):
+        defaults = {
+            "title": "t", "description": "", "priority": 0, "project_id": 48, "done": False,
+            "created": "2026-12-01T00:00:00Z", "updated": utc(),
+        }
+        self.tasks[id] = {"id": id, **defaults, **fields, "labels": [self.label(title) for title in labels]}
+        self.comments[id] = []
+        for comment in comments:
+            text, created = comment if isinstance(comment, tuple) else (comment, utc())
+            self.comments[id].insert(0, {"comment": text, "created": created})
+
+    def label(self, title):
+        return {"id": self.ids[title], "title": title}
+
+    def titles(self, id):
+        return {label["title"] for label in self.tasks[id]["labels"]}
+
+    def texts(self, id):
+        return [comment["comment"] for comment in self.comments[id]]
+
+    def matches(self, task, text):
+        wanted = {int(number) for number in re.search(r"labels in ([\d, ]+)", text)[1].split(",")}
+        project = re.search(r"project = (\d+)", text)
+        return (
+            not ("done = false" in text and task["done"])
+            and not (project and task["project_id"] != int(project[1]))
+            and bool(wanted & {label["id"] for label in task["labels"]})
+        )
+
+    def __call__(self, path, body=None, method=None):
+        url = urlsplit(path)
+        query = {name: values[0] for name, values in parse_qs(url.query).items()}
+        parts = url.path.split("/")[1:]
+        if method:
+            self.writes.append((method, path, body))
+        if parts == ["labels"]:
+            return [self.label(title) for title in self.ids if query["s"] in title]
+        if parts == ["tasks"]:
+            return copy.deepcopy([task for task in self.tasks.values() if self.matches(task, query["filter"])])
+        task = self.tasks[int(parts[1])]
+        if parts[2:] == ["comments"]:
+            if method != "PUT":
+                return list(self.comments[task["id"]])
+            self.comments[task["id"]].insert(0, {"comment": body["comment"], "created": utc()})
+        elif method == "PUT":
+            title = next(title for title, number in self.ids.items() if number == body["label_id"])
+            task["labels"].append(self.label(title))
+        elif method == "DELETE":
+            task["labels"] = [label for label in task["labels"] if label["id"] != int(parts[3])]
+        elif method == "PATCH":
+            task.update(body)
+        return copy.deepcopy(task)
 
 
 @pytest.fixture
 def work_loop(monkeypatch):
     monkeypatch.setitem(sys.modules, "hatchet_sdk", _stub_hatchet_sdk())
     monkeypatch.delenv("WORK_LOOP_HINDSIGHT_URL", raising=False)
+    monkeypatch.setenv("WORK_LOOP_REPO_ALLOWLIST", "o/r, o/other")
+    monkeypatch.setenv("WORK_LOOP_OPENHANDS_PROJECT", "90")
+    monkeypatch.setenv("WORK_LOOP_AUDIT_TASK", "1")
+    monkeypatch.setenv("WORK_LOOP_DISPATCH_PAUSED", "false")
     monkeypatch.syspath_prepend(str(WORK_LOOP))
     for name in ("github_audit", "router_io", "hindsight", "dev_job", "task_item"):
         monkeypatch.delitem(sys.modules, name, raising=False)
@@ -96,3 +152,19 @@ def work_loop(monkeypatch):
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+
+@pytest.fixture
+def loop(work_loop, monkeypatch):
+    """Run one loop workflow against a fake Vikunja and a fake model."""
+
+    def run(name, vikunja, **judgments):
+        module = sys.modules["task_item"]
+        monkeypatch.setattr(module, "api", vikunja)
+        module.label_id.cache_clear()
+        run.model = FakeModel(judgments)
+        monkeypatch.setattr(work_loop, "decide", run.model)
+        return getattr(work_loop, name)({}, FakeContext())
+
+    run.module = work_loop
+    return run
