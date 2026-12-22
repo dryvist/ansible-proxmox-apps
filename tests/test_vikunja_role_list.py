@@ -177,7 +177,7 @@ def test_openhands_role_reads_one_task_and_comments_on_it():
     assert _role_permissions(row, defaults) == {
         "mcp": ["access"],
         "tasks": ["read_one"],
-        "tasks_comments": ["create"],
+        "tasks_comments": ["create", "read_all"],
     }
 
     active = _render(
