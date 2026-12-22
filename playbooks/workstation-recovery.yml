@@ -68,7 +68,25 @@
           until: workstation_recovery_after.rc == 0
 
         - name: Restart the workstation when program starts still wait
-          ansible.builtin.raw: sudo -n /sbin/shutdown -r now
           when: workstation_recovery_after.rc != 0
-          changed_when: true
-          failed_when: false
+          block:
+            # The restart may end the connection before the command returns.
+            - name: Restart the workstation
+              ansible.builtin.raw: sudo -n /sbin/shutdown -r now
+              changed_when: true
+              failed_when: false
+              ignore_unreachable: true
+
+            - name: Wait until the workstation accepts logins again
+              ansible.builtin.wait_for:
+                host: "{{ inventory_hostname }}"
+                port: 22
+                delay: 120
+                timeout: 600
+              delegate_to: localhost
+
+            - name: Check that programs start after the restart
+              ansible.builtin.raw: "{{ workstation_recovery_probe }}"
+              register: workstation_recovery_final
+              changed_when: false
+              failed_when: workstation_recovery_final.rc != 0
