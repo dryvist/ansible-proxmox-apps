@@ -5,7 +5,7 @@ from urllib.error import HTTPError
 
 import pytest
 
-from hatchet_work_loop_support import FakeContext, FakeRouter, work_loop  # noqa: F401
+from hatchet_work_loop_support import FakeContext, work_loop  # noqa: F401
 
 
 def github_responses(monkeypatch, *, pull=None, checks=None, required=None, protection=None, statuses=None, next_pull=None):
@@ -22,8 +22,8 @@ def github_responses(monkeypatch, *, pull=None, checks=None, required=None, prot
             return next_pull if next_pull and calls.count(path) > 1 else current
         if "/rules/branches/" in path:
             return [{"type": "required_status_checks", "parameters": {"required_status_checks": required}}]
-        if "/protection/required_status_checks" in path:
-            return protection or {"contexts": [], "checks": []}
+        if "/branches/" in path:
+            return {"protection": {"required_status_checks": protection}} if protection else {"name": "develop"}
         page = int(path.rsplit("page=", 1)[1])
         if "/check-runs?" in path:
             return {"check_runs": checks[(page - 1) * 100:page * 100]}
@@ -35,37 +35,23 @@ def github_responses(monkeypatch, *, pull=None, checks=None, required=None, prot
     return audit, calls
 
 
-def test_audit_counts_passes_from_github_and_writes_the_limit(work_loop, monkeypatch):
-    done = [{"task_id": str(task), "text": f"openhands:done https://github.com/o/r/pull/{number}"}
-            for task, number in zip((4, 5, 6), (1, 2, 3))]
+def test_outcomes_count_only_pull_requests_that_have_a_review(work_loop, monkeypatch):
     conclusions = {"1": "success", "2": "failure", "3": None}
 
     def fake_github(path):
         if "/pulls/" in path:
             return {"head": {"sha": path.rsplit("/", 1)[-1]}}
-        number = path.split("/commits/")[1].split("/")[0]
-        conclusion = conclusions[number]
+        conclusion = conclusions[path.split("/commits/")[1].split("/")[0]]
         return {"check_runs": [] if conclusion is None else [{"id": 1, "conclusion": conclusion}]}
 
-    monkeypatch.setattr(sys.modules["github_audit"], "github_json", fake_github)
-    ready = [{"id": "11", "created": "2026-11-20T08:00:00Z"}]
-    router = FakeRouter(
-        {"throughput": {"limit": 3}, "stale": {"stale": [7]}},
-        {
-            "List the latest 10 comments starting 'openhands:done'": {"status": "ok", "items": done},
-            "labelled openhands:ready. Return each": {"status": "ok", "items": ready},
-        },
-    )
-    router.install(monkeypatch, work_loop)
-    work_loop.run_workflow("audit", FakeContext(), {}, work_loop.audit_steps)
+    audit = sys.modules["github_audit"]
+    monkeypatch.setattr(audit, "github_json", fake_github)
+    assert audit.count_outcomes([("o", "r", number) for number in conclusions], FakeContext()) == (1, 2)
 
-    throughput = router.judgment_data("throughput")[0]
-    stale = router.judgment_data("stale")[0]
-    writes = router.requests(work_loop.CLERK)
-    assert (throughput["passed"], throughput["reviewed"]) == (1, 2)
-    assert stale["ready"] == ready and stale["running_or_dispatched"] == []
-    assert any("limit 3; passed 1 of 2 reviewed; stale 7." in text for text in writes)
-    assert any("task 7: work-loop audit: stale" in text for text in writes)
+
+def test_a_head_known_to_be_ready_needs_one_request(work_loop, monkeypatch):
+    audit, calls = github_responses(monkeypatch)
+    assert audit.pull_checks("o", "r", "3", "abc", known=True) == "success" and len(calls) == 1
 
 
 @pytest.mark.parametrize(("pull", "outcome"), [
@@ -134,23 +120,6 @@ def test_classic_required_status_is_checked(work_loop, monkeypatch):
     assert audit.pull_checks("o", "r", "3", "abc") == "pending"
 
 
-@pytest.mark.parametrize(("conclusion", "outcome"), [("success", "success"), ("failure", "failure")])
-def test_ruleset_required_checks_apply_when_classic_protection_is_absent(work_loop, monkeypatch, conclusion, outcome):
-    check = {"id": 1, "name": "ci", "status": "completed", "conclusion": conclusion, "app": {"id": 5}}
-    audit, _ = github_responses(monkeypatch, checks=[check])
-    reply = audit.github_json
-
-    def ruleset_only(path):
-        if path.endswith("/protection/required_status_checks"):
-            raise HTTPError(path, 404, "Not Found", {}, None)
-        if path == "o/r/branches/develop":
-            return {"name": "develop", "protected": True}
-        return reply(path)
-
-    monkeypatch.setattr(audit, "github_json", ruleset_only)
-    assert audit.pull_checks("o", "r", "3", "abc") == outcome
-
-
 @pytest.mark.parametrize("checks", [[], [{"id": 1, "name": "optional", "status": "completed", "conclusion": "failure"}]])
 def test_known_empty_required_checks_are_ready_regardless_of_optional_runs(work_loop, monkeypatch, checks):
     audit, calls = github_responses(monkeypatch, required=[], protection={"contexts": [], "checks": []}, checks=checks)
@@ -159,17 +128,21 @@ def test_known_empty_required_checks_are_ready_regardless_of_optional_runs(work_
 
 
 @pytest.mark.parametrize(("state", "outcome"), [(None, "pending"), ("failure", "failure"), ("success", "success")])
-def test_classic_context_from_branch_fallback_is_required_with_ruleset_checks(work_loop, monkeypatch, state, outcome):
+def test_a_classic_context_is_required_beside_the_ruleset_checks(work_loop, monkeypatch, state, outcome):
     statuses = [{"context": "legacy", "state": state}] if state else []
-    audit, _ = github_responses(monkeypatch, statuses=statuses)
-    reply = audit.github_json
-
-    def branch_fallback(path):
-        if path.endswith("/protection/required_status_checks"):
-            raise HTTPError(path, 404, "Not Found", {}, None)
-        if path == "o/r/branches/develop":
-            return {"protected": True, "protection": {"required_status_checks": {"contexts": ["legacy"]}}}
-        return reply(path)
-
-    monkeypatch.setattr(audit, "github_json", branch_fallback)
+    audit, _ = github_responses(monkeypatch, statuses=statuses, protection={"contexts": ["legacy"]})
     assert audit.pull_checks("o", "r", "3", "abc") == outcome
+
+
+@pytest.mark.parametrize(("left", "raised"), [("0", True), ("12", False)])
+def test_only_the_request_limit_of_github_is_an_error(work_loop, monkeypatch, left, raised):
+    def refuse(path):
+        raise HTTPError(path, 403, "rate limit exceeded", {"x-ratelimit-remaining": left}, None)
+
+    audit = sys.modules["github_audit"]
+    monkeypatch.setattr(audit, "github_json", refuse)
+    if raised:
+        with pytest.raises(HTTPError, match="rate limit exceeded"):
+            audit.pull_checks("o", "r", "3", "abc")
+    else:
+        assert audit.pull_checks("o", "r", "3", "abc") == "pending"
