@@ -1,5 +1,5 @@
 """Opt-in default-bridge proxy path: the compose port, the docker0 address
-guard, the allowlist merge and the openhands_host group variables."""
+guard, the allowlist merge and the sandbox and OpenHands group variables."""
 
 from pathlib import Path
 import unittest
@@ -148,12 +148,15 @@ class AllowlistMerge(unittest.TestCase):
         self.assertNotIn("# extra", rendered)
 
 
-class OpenHandsHostGroupVars(unittest.TestCase):
-    def test_group_vars_enable_the_path_and_keep_zcode_web_off(self):
-        raw = load(GROUP_VARS)
+class AgentSandboxHostGroupVars(unittest.TestCase):
+    def test_every_sandbox_host_enables_the_path(self):
+        self.assertIs(load(GROUP_VARS.with_name("agent_sandbox_host.yml"))[FLAG], True)
+        self.assertNotIn(FLAG, load(GROUP_VARS))
 
-        self.assertIs(raw[FLAG], True)
-        self.assertIs(raw["agent_sandbox_zcode_web_enabled"], False)
+
+class OpenHandsHostGroupVars(unittest.TestCase):
+    def test_group_vars_keep_zcode_web_off(self):
+        self.assertIs(load(GROUP_VARS)["agent_sandbox_zcode_web_enabled"], False)
 
     def test_extra_domains_derive_cache_hosts_from_the_published_urls(self):
         self.assertEqual(

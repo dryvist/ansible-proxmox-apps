@@ -10,7 +10,11 @@ from app_agent_helpers import _render
 ROLE = Path(__file__).resolve().parents[1] / "roles" / "github_runner"
 UNIT = (ROLE / "templates" / "github-runner@.service.j2").read_text(encoding="utf-8")
 MOUNTS = (ROLE / "templates" / "runner-mounts.env.j2").read_text(encoding="utf-8")
-DEFAULTS = yaml.safe_load((ROLE / "defaults" / "main.yml").read_text(encoding="utf-8"))
+DEFAULTS = {
+    name: value
+    for path in sorted((ROLE / "defaults" / "main").glob("*.yml"))
+    for name, value in yaml.safe_load(path.read_text(encoding="utf-8")).items()
+}
 SOCKET = "/var/run/docker.sock"
 
 

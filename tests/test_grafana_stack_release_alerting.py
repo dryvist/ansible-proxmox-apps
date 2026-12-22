@@ -12,7 +12,7 @@ import yaml
 
 
 REPO = Path(__file__).resolve().parents[1]
-DEFAULTS = "roles/grafana_stack/defaults/main/00-core.yml"
+DEFAULTS = "roles/grafana_stack/defaults/main/40-release.yml"
 TASKS = "roles/grafana_stack/tasks/provisioning.yml"
 VERIFY = "playbooks/verify-grafana-dashboards.yml"
 RELEASE_TASKS = "playbooks/tasks/verify_grafana_release_rules.yml"
@@ -31,6 +31,9 @@ EXPECTED_RULE_FILES = {
     "openhands-event-delivery.yml",
     "openhands-automation-runs.yml",
     "container-health.yml",
+    "pve-disk-stall.yml",
+    "workstation-program-start.yml",
+    "router-key-refused.yml",
 }
 CONTACT_POINT = "critical-slack-contact-point.yml"
 
@@ -50,7 +53,7 @@ class GrafanaStackReleaseAlerting(unittest.TestCase):
 
     def test_the_dashboard_archive_uses_the_canonical_release(self):
         version = self.defaults["grafana_stack_dashboards_version"]
-        self.assertEqual(version, "v1.60.1")
+        self.assertEqual(version, "v1.63.0")
         rendered_url = jinja2.Environment().from_string(
             self.defaults["grafana_stack_dashboards_url"]
         ).render(grafana_stack_dashboards_version=version)
@@ -89,7 +92,7 @@ class GrafanaStackReleaseAlerting(unittest.TestCase):
 
     def test_the_verifier_reads_the_role_default_and_keeps_no_copy(self):
         play = next(p for p in _load(VERIFY) if p.get("name") == "Verify provisioned dashboards are loaded")
-        self.assertIn("../roles/grafana_stack/defaults/main/00-core.yml", play["vars_files"])
+        self.assertIn("../roles/grafana_stack/defaults/main/40-release.yml", play["vars_files"])
         self.assertNotIn(LIST_VAR, play.get("vars", {}))
         self.assertIn("tasks/verify_grafana_release_rules.yml", (REPO / VERIFY).read_text(encoding="utf-8"))
         self.assertIn(LIST_VAR, (REPO / RELEASE_TASKS).read_text(encoding="utf-8"))
