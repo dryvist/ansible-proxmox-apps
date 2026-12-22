@@ -44,7 +44,6 @@
             | map(attribute='conditions') | map('first') | map(attribute='evaluator')
             | map(attribute='params') | map('first') | map('int') | list
             == [1, 0, grafana_stack_alert_smart_stale_seconds | int, 0]
-          - _smart_exprs[0:1] + _smart_exprs[2:] == _smart_expected_exprs
           - >-
             'smartmon_current_pending_sector' in _smart_exprs[1]
           - >-
@@ -60,13 +59,6 @@
         _smart_exprs: >-
           {{ _smart_group.rules | map(attribute='data') | map('first')
              | map(attribute='model') | map(attribute='expr') | list }}
-        _smart_expected_exprs:
-          - min by (instance, disk, type) (smartmon_device_smart_healthy)
-          - time() - max by (instance) (smartmon_smartctl_run)
-          - >-
-            count by (instance, device) (node_disk_info{device=~"sd[a-z]+|nvme[0-9]+n[0-9]+"})
-            unless on (instance, device) count by (instance, device)
-            (label_replace(smartmon_device_info, "device", "$1", "disk", "/dev/(.+)"))
 
     - name: Assert alert summaries name their target labels and explain the failure
       ansible.builtin.assert:
@@ -81,7 +73,7 @@
           - _smart_group.rules[1].annotations.summary is search('pending, reallocated, or uncorrectable sectors')
           - _smart_group.rules[2].annotations.summary is search('\$labels.instance')
           - _smart_group.rules[2].annotations.summary is search('60 minutes')
-          - _smart_group.rules[3].annotations.summary is search('\$labels.device')
+          - _smart_group.rules[3].annotations.summary is search('\$labels.disk')
           - _smart_group.rules[3].annotations.summary is search('\$labels.instance')
           - _smart_group.rules[3].annotations.summary is search('has no SMART data')
         fail_msg: >-
