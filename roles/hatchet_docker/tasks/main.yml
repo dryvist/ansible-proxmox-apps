@@ -28,6 +28,48 @@
   no_log: true
   when: hatchet_docker_work_loop_enabled | bool
 
+- name: Read the Vikunja token the Hatchet work-loop worker writes with
+  ansible.builtin.uri:
+    url: >-
+      {{ lookup('ansible.builtin.env', 'BAO_ADDR') }}/v1/{{ hatchet_docker_work_loop_vikunja_token_mount
+      }}/data/{{ hatchet_docker_work_loop_vikunja_token_path }}
+    method: GET
+    headers:
+      X-Vault-Token: "{{ lookup('ansible.builtin.env', 'BAO_TOKEN') }}"
+    ca_path: "{{ openbao_ca_path }}"
+    status_code: [200, 403, 404]
+  register: _hatchet_docker_work_loop_vikunja_read
+  changed_when: false
+  check_mode: false
+  delegate_to: localhost
+  connection: local
+  become: false
+  vars:
+    ansible_become: false
+  run_once: true
+  no_log: true
+  when: hatchet_docker_work_loop_enabled | bool
+
+- name: Require the Vikunja token for the Hatchet work-loop worker
+  ansible.builtin.assert:
+    that:
+      - >-
+        (_hatchet_docker_work_loop_vikunja_read.json | default({}, true)).get('data', {}).get('data', {})
+        .get(hatchet_docker_work_loop_vikunja_token_field, '') | length > 0
+    fail_msg: >-
+      OpenBao returned no {{ hatchet_docker_work_loop_vikunja_token_field }} at
+      {{ hatchet_docker_work_loop_vikunja_token_mount }}/{{ hatchet_docker_work_loop_vikunja_token_path }}
+      (HTTP {{ _hatchet_docker_work_loop_vikunja_read.status | default('none') }}).
+    quiet: true
+  when: hatchet_docker_work_loop_enabled | bool
+
+- name: Keep the Vikunja token for the Hatchet work-loop worker
+  ansible.builtin.set_fact:
+    hatchet_docker_work_loop_vikunja_token: >-
+      {{ _hatchet_docker_work_loop_vikunja_read.json.data.data[hatchet_docker_work_loop_vikunja_token_field] }}
+  no_log: true
+  when: hatchet_docker_work_loop_enabled | bool
+
 - name: Require the HA replica floor before deploying the control plane
   ansible.builtin.assert:
     that:

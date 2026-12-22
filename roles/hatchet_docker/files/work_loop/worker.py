@@ -1,10 +1,12 @@
 """Hatchet worker for the Vikunja-to-OpenHands work loop.
 
 Three workflows run the loop: dispatch, audit and dev-job. They write through the
-Vikunja clerk, an agent on the LLM router. Every judgment is one schema-bound
-model call.
+Vikunja clerk, an agent on the LLM router. Each file in fanout/ adds one more
+workflow, which runs the shared fanout-item task once per listed Vikunja task.
+Every judgment is one schema-bound model call.
 """
 
+import asyncio
 import json
 import os
 from collections import defaultdict
@@ -18,6 +20,7 @@ from github_audit import PR_URL, count_outcomes
 from hatchet_sdk import ConcurrencyStrategy, Context, Hatchet
 from hindsight import recall, retain
 from router_io import answer_json, ask, caller, decide, emit, load_entries
+from task_item import compare, list_ids, read_tasks, run_item
 
 CLERK = "agent-vikunja-clerk-pepper"
 HERE = Path(__file__).resolve().parent
@@ -29,6 +32,7 @@ SETTINGS = {
     "max_runs": os.environ.get("WORK_LOOP_MAX_RUNS", "3"),
 }
 DECISIONS = load_entries(HERE / "decisions", SETTINGS)
+FANOUTS = load_entries(HERE / "fanout", SETTINGS)
 
 hatchet = Hatchet()
 
@@ -138,7 +142,7 @@ def dispatch_steps(ctx: Context, run: str, memory: dict, event: dict) -> dict:
         emit(ctx, {"event": "halt", "workflow": "dispatch", "run": run, "step": "dispatch", "reason": "no slots"})
         return {"dispatched": []}
     candidates = clerk(
-        "List open tasks labelled openhands:ready or openhands-ready. Return each as an item with exactly these fields: id, title, "
+        "List open tasks labelled openhands:ready. Return each as an item with exactly these fields: id, title, "
         "description, priority, labels, created.",
         ctx,
         run,
@@ -155,7 +159,7 @@ def dispatch_steps(ctx: Context, run: str, memory: dict, event: dict) -> dict:
             break
         clerk(
             f"Update Vikunja task {task_id}: move it to project {SETTINGS['openhands_project']}, add the label "
-            "openhands, remove the labels openhands:ready, openhands-ready, review, "
+            "openhands, remove the labels openhands:ready, review, "
             "dev-job:validated and dev-job-validated, and append the line "
             f"'dispatched-by: work-loop {stamp}' to the end of its description. "
             f"Comment exactly 'openhands:dispatch task={task_id} attempt={attempt}'.",
@@ -183,7 +187,7 @@ def audit_steps(ctx: Context, run: str, memory: dict, event: dict) -> dict:
         run,
     )
     ready = clerk(
-        "List open tasks labelled openhands:ready or openhands-ready. Return each as an item with exactly these fields: id, created.",
+        "List open tasks labelled openhands:ready. Return each as an item with exactly these fields: id, created.",
         ctx,
         run,
     ).get("items", [])
@@ -235,8 +239,90 @@ def dev_job_run(input: dict[str, Any] | None, ctx: Context) -> dict:
     return run_workflow("dev-job", ctx, input or {}, dev_job_steps)
 
 
+@hatchet.task(
+    name="fanout-item",
+    input_validator=dict[str, Any],
+    concurrency=ConcurrencyStrategy(
+        expression="'fanout-item'",
+        max_runs=int(os.environ.get("WORK_LOOP_FANOUT_LIMIT", "4")),
+        strategy="GROUP_ROUND_ROBIN",
+    ),
+    # Items wait for a free slot, so a long batch must not expire in the queue.
+    schedule_timeout=timedelta(hours=12),
+    execution_timeout=timedelta(minutes=20),
+    retries=2,
+    backoff_factor=4,
+    backoff_max=timedelta(minutes=2),
+)
+def fanout_item(input: dict[str, Any], ctx: Context) -> dict:
+    result = run_item(FANOUTS[input["entry"]], int(input["id"]), input.get("dry_run", False))
+    emit(ctx, {"event": "fanout-item", "entry": input["entry"], **result})
+    return result
+
+
+@hatchet.task(
+    name="fanout-snapshot",
+    input_validator=dict[str, Any],
+    execution_timeout=timedelta(minutes=10),
+    retries=2,
+)
+def fanout_snapshot(input: dict[str, Any], ctx: Context) -> dict:
+    """Keep every field of the listed tasks as this run's output."""
+    return {"tasks": read_tasks(input["ids"])}
+
+
+def fan_out(name: str, entry: dict):
+    """Register one catalog entry as a workflow.
+
+    Its input may name `ids`, or a `limit` in place of the entry's own. `dry_run` asks the model about every listed
+    task, also one whose fields are set, and writes nothing. Only a dry run may replace the entry's `filter`.
+    """
+
+    @hatchet.task(
+        name=f"fanout-{name}",
+        on_crons=entry.get("crons", []),
+        on_events=entry.get("events", []),
+        input_validator=dict[str, Any],
+        # Runs of one entry queue, so each lists its tasks after the run before it has written.
+        concurrency=ConcurrencyStrategy(expression=f"'fanout-{name}'", max_runs=1, strategy="GROUP_ROUND_ROBIN"),
+        schedule_timeout=timedelta(hours=12),
+        execution_timeout=timedelta(hours=12),
+        retries=0,
+    )
+    async def run(input: dict[str, Any] | None, ctx: Context) -> dict:
+        given = input or {}
+        if "filter" in given and not given.get("dry_run"):
+            raise ValueError("a filter in the run input needs dry_run: true")
+        ids = given.get("ids")
+        if ids is None:
+            source = {**entry, "filter": given.get("filter", entry["filter"])}
+            ids = await asyncio.to_thread(list_ids, source, int(given.get("limit", entry["limit"])))
+        if not ids:
+            return {"items": 0, "written": 0, "changed": {}, "results": []}
+        before = await fanout_snapshot.aio_run({"ids": ids, "when": "before"})
+        inputs = [{"entry": name, "id": task_id, "dry_run": given.get("dry_run", False)} for task_id in ids]
+        results = await fanout_item.aio_run_many(
+            [fanout_item.create_bulk_run_item(input=item) for item in inputs], return_exceptions=True
+        )
+        after = await fanout_snapshot.aio_run({"ids": ids, "when": "after"})
+        wrote = {result["id"]: result["wrote"] for result in results if isinstance(result, dict)}
+        failed = [task_id for task_id in ids if task_id not in wrote]
+        changed, unexpected = compare(before["tasks"], after["tasks"], wrote)
+        summary = {"items": len(ids), "written": sum(1 for values in wrote.values() if values)}
+        emit(ctx, {"event": "fanout", "entry": name, **summary, "failed": failed, "unexpected": list(unexpected)})
+        if failed or unexpected:
+            raise RuntimeError(f"failed items: {failed}; changes no item reported: {json.dumps(unexpected)[:4000]}")
+        return {**summary, "changed": changed, "results": results}
+
+    return run
+
+
+fanouts = [fan_out(name, entry) for name, entry in FANOUTS.items()]
+
+
 def main() -> None:
-    worker = hatchet.worker("work-loop-worker", workflows=[dispatch, audit, dev_job_run], slots=3)
+    workflows = [dispatch, audit, dev_job_run, fanout_item, fanout_snapshot, *fanouts]
+    worker = hatchet.worker("work-loop-worker", workflows=workflows, slots=12)
     worker.start()
 
 
