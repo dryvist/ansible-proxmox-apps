@@ -41,7 +41,7 @@ def test_enterprise_defaults_render_the_enterprise_url():
     )
 
 
-def test_runner_container_names_its_image_command_and_apt_cache():
+def test_runner_container_names_its_image_command_and_environment():
     scale_set_task = next(
         task
         for task in TASKS
@@ -59,6 +59,8 @@ def test_runner_container_names_its_image_command_and_apt_cache():
     cache = "http://cache.example.com:3142"
     assert _render_value(env["APT_PROXY_URL"], github_runner_apt_proxy_url=cache) == cache
     assert not _render_value(env["APT_PROXY_URL"], github_runner_apt_proxy_url=None)
+    address = "https://openbao.example.com"
+    assert _render_value(env["OPENBAO_ADDR"], github_runner_bao_addr=address) == address
 
 
 def test_listener_pods_and_their_metrics_service_use_the_controller_namespace():
