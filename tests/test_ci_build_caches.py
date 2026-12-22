@@ -38,6 +38,9 @@ BOOT_WAIT = "../resources/tasks/wait_for_boot.yml"
 RUNNER = ROOT / "roles" / "github_runner"
 RUNNER_DEFAULTS = RUNNER / "defaults" / "main" / "10-registration-and-e2e.yml"
 DOCKER_ENGINE = ROOT / "roles" / "docker_engine"
+PACKAGE_CACHES = yaml.safe_load(
+    (ROOT / "inventory" / "group_vars" / "all" / "package_caches.yml").read_text()
+)
 DOCKER_DAEMON_TASKS = DOCKER_ENGINE / "tasks" / "daemon_json.yml"
 BASE_IMAGE = "mirror.gcr.io/geerlingguy/docker-debian12-ansible:latest"
 
@@ -92,13 +95,11 @@ class CiBuildCaches(unittest.TestCase):
         # Guest names resolve under the estate domain; the ingress subdomain
         # carries only ingress vhosts. tofu_data.domain matches the apt
         # Proxy-Auto-Detect hook, which addresses its own guest the same way.
-        defaults = yaml.safe_load((DOCKER_ENGINE / "defaults" / "main.yml").read_text())
-        registry_config = defaults["docker_engine_daemon_json_registry"]
-        self.assertIn("docker_engine_registry_group", defaults["docker_engine_registry_hosts"])
-        self.assertIn("docker_engine_registry_name", registry_config)
-        self.assertIn("tofu_data.domain", registry_config)
-        self.assertNotIn("ingress_domain", registry_config)
-        self.assertNotIn("container_ip", registry_config)
+        registry = PACKAGE_CACHES["package_cache_registry"]
+        self.assertIn("registry_group", registry)
+        self.assertIn("tofu_data.domain", registry)
+        self.assertNotIn("ingress_domain", registry)
+        self.assertNotIn("container_ip", registry)
 
     def test_the_mirror_host_and_apt_proxy_url_render_under_the_estate_domain(self):
         # A real Templar render of the ACTUAL expressions, not a
@@ -118,6 +119,7 @@ class CiBuildCaches(unittest.TestCase):
         variables = _mark_templates(
             {
                 **defaults,
+                **PACKAGE_CACHES,
                 "groups": {"registry_group": ["registry-1"]},
                 "ingress_domain": "pve.example.com",
                 "tofu_data": tofu_inventory,
@@ -151,6 +153,7 @@ class CiBuildCaches(unittest.TestCase):
         variables = _mark_templates(
             {
                 **defaults,
+                **PACKAGE_CACHES,
                 "groups": {"registry_group": ["registry-1"]},
                 "hostvars": {"localhost": {"tofu_data": {"constants": {"service_ports": {"registry": 5000}}}}},
                 "tofu_data": {"domain": "example.com"},

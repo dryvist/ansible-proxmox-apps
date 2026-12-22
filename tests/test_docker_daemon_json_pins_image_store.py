@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SEARCH_DIRS = ("roles", "playbooks")
 SHARED_WRITER = ROOT / "roles" / "docker_engine" / "tasks" / "daemon_json.yml"
 ENGINE_DEFAULTS = ROOT / "roles" / "docker_engine" / "defaults" / "main.yml"
+PACKAGE_CACHES = ROOT / "inventory" / "group_vars" / "all" / "package_caches.yml"
 
 
 def _daemon_copy_content(task_file):
@@ -36,6 +37,7 @@ def _rendered_daemon_config(virtualization_type, task_file):
     variables = _mark_templates(
         {
             **defaults,
+            **yaml.safe_load(PACKAGE_CACHES.read_text(encoding="utf-8")),
             "groups": {"registry_group": ["registry-1"]},
             "hostvars": {
                 "localhost": {"tofu_data": {"constants": {"service_ports": {"registry": 5000}}}}
