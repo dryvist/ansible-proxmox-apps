@@ -1,5 +1,73 @@
 # Changelog
 
+## [5.174.3](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.174.2...v5.174.3) (2026-12-22)
+
+
+### Bug Fixes
+
+* **agent_sandbox:** run nix-agent-sandbox 1.37.1 ([#4840](https://github.com/dryvist/ansible-proxmox-apps/issues/4840)) ([e96d1ab](https://github.com/dryvist/ansible-proxmox-apps/commit/e96d1abf9fa5f41a262b76a2380d1d09e35916ec))
+
+## [5.174.2](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.174.1...v5.174.2) (2026-12-22)
+
+
+### Bug Fixes
+
+* **deps:** use collection-apps v0.1.3 ([#4830](https://github.com/dryvist/ansible-proxmox-apps/issues/4830)) ([5bb0b05](https://github.com/dryvist/ansible-proxmox-apps/commit/5bb0b05eabfe12500f9b5729898662015afe06a3))
+
+## [5.174.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.174.0...v5.174.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* **deps:** pin secrets management collection v0.210.1 ([#4827](https://github.com/dryvist/ansible-proxmox-apps/issues/4827)) ([e01d5a9](https://github.com/dryvist/ansible-proxmox-apps/commit/e01d5a9eb4c0526f3e37982e13b4d7d04bc58081))
+
+## [5.174.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.173.1...v5.174.0) (2026-12-21)
+
+
+### Features
+
+* **playbooks:** consume eleven released collection roles ([#4824](https://github.com/dryvist/ansible-proxmox-apps/issues/4824)) ([0ea1a92](https://github.com/dryvist/ansible-proxmox-apps/commit/0ea1a9284e65081c2ee411a27bb45aaa938a7f29))
+
+## [5.173.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.173.0...v5.173.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* **vikunja:** reconcile tracker labels as their owner ([#4818](https://github.com/dryvist/ansible-proxmox-apps/issues/4818)) ([bc02582](https://github.com/dryvist/ansible-proxmox-apps/commit/bc0258215e112a1538bb1c10f2aa41638ec0b210))
+
+## [5.173.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.172.0...v5.173.0) (2026-12-21)
+
+
+### Features
+
+* **nautobot:** add smart home source sync ([#4817](https://github.com/dryvist/ansible-proxmox-apps/issues/4817)) ([59afb7e](https://github.com/dryvist/ansible-proxmox-apps/commit/59afb7e9b3b1ad38f4bb751308bdfb1622acb407))
+
+
+### Bug Fixes
+
+* **deps:** pin the nautobot collection to its release ([#4816](https://github.com/dryvist/ansible-proxmox-apps/issues/4816)) ([c0271d9](https://github.com/dryvist/ansible-proxmox-apps/commit/c0271d9d88fa139d0f5520a2954ff885286f175e))
+
+## [5.172.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.171.3...v5.172.0) (2026-12-21)
+
+
+### Features
+
+* **nautobot:** add the Home Assistant fetch helper ([#4811](https://github.com/dryvist/ansible-proxmox-apps/issues/4811)) ([9c5c427](https://github.com/dryvist/ansible-proxmox-apps/commit/9c5c427d68bc678daccbff21ecca4b0d21e59bd2))
+
+## [5.171.3](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.171.2...v5.171.3) (2026-12-21)
+
+
+### Bug Fixes
+
+* **vikunja:** grant agent identities task list and create routes ([#4781](https://github.com/dryvist/ansible-proxmox-apps/issues/4781)) ([208b03a](https://github.com/dryvist/ansible-proxmox-apps/commit/208b03ac3285b01f91147d2444635ca9876b1426))
+
+## [5.171.2](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.171.1...v5.171.2) (2026-12-21)
+
+
+### Bug Fixes
+
+* **deps:** pin secrets management collection release ([#4793](https://github.com/dryvist/ansible-proxmox-apps/issues/4793)) ([84e1bc8](https://github.com/dryvist/ansible-proxmox-apps/commit/84e1bc83916268eb42ec255853e055579a3ba779))
+
 ## [5.171.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.171.0...v5.171.1) (2026-12-21)
 
 
