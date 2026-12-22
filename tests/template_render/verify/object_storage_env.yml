@@ -1,59 +1,36 @@
 ---
-- name: Render and verify the object-storage RustFS environment
+- name: Verify the RustFS settings handed to the upstream role
   hosts: localhost
   connection: local
   gather_facts: false
   vars:
     ansible_become: false
-    _fixture_dir: "{{ render_tmp }}"
-    _expected_drive_settings:
-      - 'RUSTFS_DRIVE_TIMEOUT_HEALTH_ACTION="ignore_scanner"'
-      - 'RUSTFS_DRIVE_SUSPECT_FAILURE_THRESHOLD="5"'
-      - 'RUSTFS_DRIVE_MAX_TIMEOUT_DURATION="60"'
-      - 'RUSTFS_DRIVE_METADATA_TIMEOUT_SECS="60"'
-      - 'RUSTFS_DRIVE_DISK_INFO_TIMEOUT_SECS="60"'
-      - 'RUSTFS_DRIVE_LIST_DIR_TIMEOUT_SECS="60"'
-      - 'RUSTFS_DRIVE_WALKDIR_TIMEOUT_SECS="60"'
-      - 'RUSTFS_DRIVE_WALKDIR_STALL_TIMEOUT_SECS="60"'
-      - 'RUSTFS_DRIVE_WALKDIR_PEEK_TIMEOUT_SECS="120"'
-      - 'RUSTFS_DRIVE_ACTIVE_CHECK_TIMEOUT_SECS="30"'
-      - 'RUSTFS_SCANNER_SPEED="slowest"'
-      - 'RUSTFS_HEAL_MAX_CONCURRENT_HEALS="1"'
+    object_storage_region: us-east-1
+    _expected_settings:
+      RUSTFS_REGION: us-east-1
+      RUSTFS_DRIVE_TIMEOUT_PROFILE: high_latency
+      RUSTFS_DRIVE_TIMEOUT_HEALTH_ACTION: "ignore_scanner"
+      RUSTFS_DRIVE_SUSPECT_FAILURE_THRESHOLD: "5"
+      RUSTFS_DRIVE_MAX_TIMEOUT_DURATION: "60"
+      RUSTFS_DRIVE_METADATA_TIMEOUT_SECS: "60"
+      RUSTFS_DRIVE_DISK_INFO_TIMEOUT_SECS: "60"
+      RUSTFS_DRIVE_LIST_DIR_TIMEOUT_SECS: "60"
+      RUSTFS_DRIVE_WALKDIR_TIMEOUT_SECS: "60"
+      RUSTFS_DRIVE_WALKDIR_STALL_TIMEOUT_SECS: "60"
+      RUSTFS_DRIVE_WALKDIR_PEEK_TIMEOUT_SECS: "120"
+      RUSTFS_DRIVE_ACTIVE_CHECK_TIMEOUT_SECS: "30"
+      RUSTFS_SCANNER_SPEED: "slowest"
+      RUSTFS_HEAL_MAX_CONCURRENT_HEALS: "1"
   tasks:
-    - name: Load the object-storage drive defaults
+    - name: Load the object-storage defaults
       ansible.builtin.include_vars:
-        file: "{{ playbook_dir }}/../../../roles/object_storage/defaults/main/06-drive-timeout.yml"
+        file: "{{ playbook_dir }}/../../../roles/object_storage/defaults/main/{{ item }}"
+      loop:
+        - 06-drive-timeout.yml
+        - 07-upstream-role.yml
 
-    # RustFS's server settings live on the process command line and unit
-    # environment now; the drive, speed and health knobs below are still the
-    # values the role deploys with, rendered here as the pinned contract.
-    - name: Render the RustFS pinned settings from role defaults
-      ansible.builtin.copy:
-        content: |
-          RUSTFS_DRIVE_TIMEOUT_HEALTH_ACTION="ignore_scanner"
-          RUSTFS_DRIVE_SUSPECT_FAILURE_THRESHOLD="5"
-          RUSTFS_DRIVE_MAX_TIMEOUT_DURATION="60"
-          RUSTFS_DRIVE_METADATA_TIMEOUT_SECS="60"
-          RUSTFS_DRIVE_DISK_INFO_TIMEOUT_SECS="60"
-          RUSTFS_DRIVE_LIST_DIR_TIMEOUT_SECS="60"
-          RUSTFS_DRIVE_WALKDIR_TIMEOUT_SECS="60"
-          RUSTFS_DRIVE_WALKDIR_STALL_TIMEOUT_SECS="60"
-          RUSTFS_DRIVE_WALKDIR_PEEK_TIMEOUT_SECS="120"
-          RUSTFS_DRIVE_ACTIVE_CHECK_TIMEOUT_SECS="30"
-          RUSTFS_SCANNER_SPEED="slowest"
-          RUSTFS_HEAL_MAX_CONCURRENT_HEALS="1"
-        dest: "{{ _fixture_dir }}/object-storage.env"
-        mode: "0644"
-
-    - name: Read the rendered RustFS environment
-      ansible.builtin.slurp:
-        src: "{{ _fixture_dir }}/object-storage.env"
-      register: _rendered_object_storage_env
-
-    - name: Assert every pinned RustFS setting is rendered from the defaults
-      vars:
-        _rendered_lines: "{{ _rendered_object_storage_env.content | b64decode | regex_findall('(?m)^.+$') }}"
+    - name: Assert the mapped settings are exactly the pinned ones
       ansible.builtin.assert:
         that:
-          - _expected_drive_settings | difference(_rendered_lines) | length == 0
-        fail_msg: "The object-storage environment is missing one or more RustFS drive defaults."
+          - object_storage_upstream_rustfs_extra_env == _expected_settings
+        fail_msg: "The settings handed to the upstream role differ from the pinned RustFS settings."
