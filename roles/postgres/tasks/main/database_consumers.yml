@@ -56,8 +56,8 @@
         lookup('env', 'NETWORK_CIDR_' ~
           (item.source_area | upper | replace('-', '_')))
         | default('', true) | length > 0
-      - item.extensions is not defined or (item.extensions is sequence and item.extensions is not string)
-      - item.connection_limit is not defined or (item.connection_limit is integer and item.connection_limit > 0)
+      - item.extensions | default(none) is none or (item.extensions is sequence and item.extensions is not string)
+      - item.connection_limit | default(none) is none or (item.connection_limit is integer and item.connection_limit > 0)
     fail_msg: >-
       A database consumer is missing a valid name, source area, OpenBao
       arrangement, area CIDR, extension list, or positive connection limit.
@@ -93,10 +93,10 @@
              'password': bao_db_consumer_secrets[item.name],
              'client_cidr': lookup('env', 'NETWORK_CIDR_' ~
                (item.source_area | upper | replace('-', '_'))),
-             'extensions': item.extensions | default([])
+             'extensions': item.extensions | default([], true)
            } | combine(
              {'connection_limit': item.connection_limit}
-             if item.connection_limit is defined else {}
+             if item.connection_limit | default(none) is not none else {}
            )
          ] }}
   loop: "{{ postgres_database_consumers_for_cluster }}"
