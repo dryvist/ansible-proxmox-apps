@@ -34,10 +34,11 @@ documented once at
 Prometheus Macmon targets come from `tofu_data.workstations`, selected by role.
 A missing role omits its target and emits a warning.
 
-Apps ingress is opt-in: each Apps root publishes one object at
-`apps/<area>/<kind>/<name>.json`. Set `TOFU_APPS_INGRESS_S3_URIS` to a JSON
-array of exact object URIs, or pass the equivalent list of strings as the
-`inventory_apps_ingress_s3_uris` Ansible variable. The legacy
+Each Apps root publishes one object at `apps/<area>/<kind>/<name>.json`.
+`inventory_apps_ingress_s3_uris` in `inventory/group_vars/all/main.yml` lists the
+objects every converge merges; a run on a local inventory file and the
+object-store repair run merge none. When that list is empty,
+`TOFU_APPS_INGRESS_S3_URIS` may name a JSON array of exact object URIs. The legacy
 `TOFU_APPS_INGRESS_S3_URI` still supplies one object when the plural input is
 empty. `dryvist.homelab.inventory_resolve` validates and appends every object's
 routes to `tofu_data.ingress`; duplicate route names or frontend hostnames

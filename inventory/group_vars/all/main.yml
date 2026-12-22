@@ -19,6 +19,13 @@ ansible_become_method: sudo
 # storage-driver restart).
 plane_host: iac-platform
 
+# The business applications publish their routes in their own inventory object.
+# A run on a local inventory file and the object-store repair run read nothing
+# from the store.
+inventory_apps_ingress_s3_uris: >-
+  {{ [] if lookup('env', 'TOFU_INVENTORY_PATH') | length > 0 or object_storage_repair_run | default(false) | bool
+     else ['s3://iac-inventory/apps/biz/docker/inventory.json'] }}
+
 # Shared media request-quality default. Define the profile name once so every
 # media consumer uses the same existing *arr profile.
 media_default_quality_profile: "HD - 720p/1080p"
