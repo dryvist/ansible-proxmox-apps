@@ -106,7 +106,10 @@ def test_reconcile_creates_or_updates_only_a_matching_target():
         "{{ vikunja_task_webhook.secret | default(vikunja_task_webhook_secret) if not"
     )
     assert "_matches | length == 0" in create["when"]
-    assert update["ansible.builtin.uri"]["body"] == {"events": "{{ vikunja_task_webhook.events }}"}
+    assert update["ansible.builtin.uri"]["body"] == {
+        "target_url": "{{ vikunja_task_webhook.target_url }}",
+        "events": "{{ vikunja_task_webhook.events }}",
+    }
     drifted = {
         "_matches": [{"id": 7, "events": ["task.updated"]}],
         "vikunja_task_webhook": {"events": ["task.comment.created"]},

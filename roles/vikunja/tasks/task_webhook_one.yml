@@ -65,8 +65,8 @@
       {{ vikunja_task_webhook_current.json | default([], true)
          | selectattr('target_url', 'equalto', vikunja_task_webhook.target_url) | list }}
 
-# Update only a webhook whose target matches ours. The API changes nothing but
-# the events of an existing webhook; its secret and Basic credentials stay.
+# Update only a webhook whose target matches ours. The API requires target_url
+# but changes nothing except the events; secret and Basic credentials stay.
 - name: "Update the events of the webhook on project {{ vikunja_task_webhook.project_id }}"
   ansible.builtin.uri:
     url: >-
@@ -80,6 +80,7 @@
                   else vikunja_task_webhook_login.json.token }}
     body_format: json
     body:
+      target_url: "{{ vikunja_task_webhook.target_url }}"
       events: "{{ vikunja_task_webhook.events }}"
     status_code: [200]
     timeout: "{{ vikunja_api_timeout }}"
