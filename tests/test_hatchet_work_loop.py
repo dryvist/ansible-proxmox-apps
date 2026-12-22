@@ -58,7 +58,7 @@ def test_dispatch_applies_only_candidate_ids_up_to_slots_in_answer_order(work_lo
         },
         {
             "labelled openhands. Return each": {"status": "ok", "items": []},
-            "labelled openhands:ready or openhands-ready. Return each": {"status": "ok", "items": candidates},
+            "labelled openhands:ready. Return each": {"status": "ok", "items": candidates},
         },
     )
     router.install(monkeypatch, work_loop)
@@ -79,7 +79,7 @@ def test_dispatch_matches_int_pick_to_string_candidate_id(work_loop, monkeypatch
         },
         {
             "labelled openhands. Return each": {"status": "ok", "items": []},
-            "labelled openhands:ready or openhands-ready. Return each": {"status": "ok", "items": [{"id": "10739"}]},
+            "labelled openhands:ready. Return each": {"status": "ok", "items": [{"id": "10739"}]},
         },
     )
     router.install(monkeypatch, work_loop)
@@ -118,7 +118,7 @@ def test_dispatch_never_exceeds_max_runs_whatever_the_model_answers(work_loop, m
         {"start_or_halt": {"start": True, "slots": 5}, "pick_next": {"task_ids": [1, 2, 3, 4]}},
         {
             "labelled openhands. Return each": {"status": "ok", "items": running},
-            "labelled openhands:ready or openhands-ready. Return each": {
+            "labelled openhands:ready. Return each": {
                 "status": "ok", "items": [{"id": str(number)} for number in (1, 2, 3, 4)],
             },
         },
@@ -186,7 +186,7 @@ def test_dispatch_writes_a_unique_attempt_for_each_task_and_run(work_loop, monke
     monkeypatch.setitem(work_loop.SETTINGS, "dispatch_paused", "false")
     router = FakeRouter(
         {"start_or_halt": {"start": True, "slots": 2}, "pick_next": {"task_ids": [1, 2]}},
-        {"labelled openhands:ready or openhands-ready": {"status": "ok", "items": [{"id": "1"}, {"id": "2"}]}},
+        {"labelled openhands:ready": {"status": "ok", "items": [{"id": "1"}, {"id": "2"}]}},
     )
     router.install(monkeypatch, work_loop)
     for run in ("first", "second"):
@@ -195,14 +195,14 @@ def test_dispatch_writes_a_unique_attempt_for_each_task_and_run(work_loop, monke
     attempts = [re.search(r"openhands:dispatch task=\d+ attempt=([^']+)", text).group(1) for text in writes]
     assert len(attempts) == len(set(attempts)) == 4
     assert all("add the label openhands," in text for text in writes)
-    assert all("remove the labels openhands:ready, openhands-ready" in text for text in writes)
+    assert all("remove the labels openhands:ready" in text for text in writes)
 
 
 def test_dispatch_stops_after_pause_is_enabled_mid_run(work_loop, monkeypatch):
     monkeypatch.setenv("WORK_LOOP_DISPATCH_PAUSED", "false")
     router = FakeRouter(
         {"start_or_halt": {"start": True, "slots": 2}, "pick_next": {"task_ids": [1, 2]}},
-        {"labelled openhands:ready or openhands-ready": {"status": "ok", "items": [{"id": "1"}, {"id": "2"}]}},
+        {"labelled openhands:ready": {"status": "ok", "items": [{"id": "1"}, {"id": "2"}]}},
     )
 
     def pause_after_first_write(model, content):

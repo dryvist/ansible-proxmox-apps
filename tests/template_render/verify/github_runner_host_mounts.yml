@@ -1,7 +1,7 @@
 ---
 # Split out of github_runner.yml to stay under the repo's per-file token budget
 # (.token-limits.yaml). Imported by that play, so it shares its vars
-# (_template_dir, _fixture_dir, github_runner_docker_gid) and facts (_unit).
+# (_template_dir, _fixture_dir, github_runner_docker_gid) and facts (_unit, _tmpfiles_raw).
 #
 # Each slot reads RUNNER_HOST_MOUNTS from its own file. Slot 1 is a review
 # slot and slot 3 is pooled, because github_runner_review_slots is 2 here.
@@ -56,3 +56,17 @@
     fail_msg: >-
       A pooled slot must keep its per-slot _diag directory (its log files
       outlive --rm), its tool cache, the docker group and the Docker socket.
+
+- name: Assert the _diag directory is actually cleaned up
+  ansible.builtin.assert:
+    that:
+      - >-
+        _tmpfiles_raw is search('^e\\s+' ~ (github_runner_diag_host_dir | regex_escape)
+        ~ '/\\*\\s', multiline=True)
+      - _tmpfiles_raw is search(github_runner_diag_retention_days | string ~ 'd')
+    fail_msg: >-
+      The tmpfiles rule does not age-clean every slot's _diag directory
+      with the configured retention. Each job writes NEW files rather than
+      appending to one, so without this the bind mount above turns into
+      an unbounded file count on the same data disk the role exists to
+      protect from exactly that.

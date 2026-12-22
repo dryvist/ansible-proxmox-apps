@@ -23,6 +23,7 @@ LABEL_TITLES = [
     "gpu:no",
     "check:stale",
     "check:duplicate",
+    "coding:no",
 ]
 LABEL_RENAMES = {
     "needs-split": "needs:split",
