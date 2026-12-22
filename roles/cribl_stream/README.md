@@ -135,6 +135,9 @@ existing `ai_usage` Splunk index and `otel:log` sourcetype. Splunk keeps
 `route`, and `run_id`; other record attributes are removed. Missing run tags
 use the defaults in `defaults/main/41-agent-telemetry.yml`.
 
+OTLP log records with an `ocsf.class_uid` attribute come from OpenShell. They
+use the `ai_usage` index and the `openshell:ocsf` sourcetype.
+
 Every OTEL leg adds `agent`, `tier`, `privacy_class`, `model`, `accelerator`,
 `caller`, and `correlation_id` to the event attributes. Canonical attributes
 take precedence over `litellm.metadata.*` aliases and top-level fields. Missing,
