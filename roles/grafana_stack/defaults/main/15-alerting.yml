@@ -16,7 +16,6 @@ grafana_stack_alert_cribl_hec_token: >-
   {{ lookup('env', 'SPLUNK_HEC_TOKEN')
      | default(undef('SPLUNK_HEC_TOKEN is empty'), true)
      | mandatory('SPLUNK_HEC_TOKEN must be set in the environment') }}
-grafana_stack_alert_cribl_token_file: "{{ grafana_stack_data_dir }}/alert-cribl-token.env"
 # Slack alerting env for the Grafana container: the homelabops bot token
 # (OpenBao secrets-external/slack/homelab-ops/rw, the entry the slack-ops
 # AppRole reads) and the channel ID critical notifications post to. The
@@ -38,6 +37,12 @@ grafana_stack_github_actions_open_pr_count_threshold: 40
 grafana_stack_alert_repeat_interval: 24h
 grafana_stack_alert_warning_repeat_interval: 24h
 grafana_stack_alert_critical_repeat_interval: 4h
+# Last successful Git mirror sync age before a warning fires.
+grafana_stack_alert_git_mirror_max_age_seconds: 1800
+# The env file the Grafana container mounts for the Cribl alert token. Split
+# from the contact-point secrets below: the compose template reads it without
+# the HEC token or Slack tokens being resolved.
+grafana_stack_alert_cribl_token_file: "{{ grafana_stack_data_dir }}/alert-cribl-token.env"
 
 # Thresholds — declared once here, never as a magic number in the rule file.
 grafana_stack_alert_wan_latency_seconds: 0.5
@@ -62,8 +67,6 @@ grafana_stack_alert_pve_disk_stall_ratio: 0.4
 # the duration (the 25% headroom law).
 grafana_stack_alert_pve_headroom_min_free_ratio: 0.25
 grafana_stack_alert_pve_headroom_for: 15m
-# Last successful Git mirror sync age before a warning fires.
-grafana_stack_alert_git_mirror_max_age_seconds: 1800
 # Expected Hindsight replica count — derived from the hindsight-tagged
 # inventory entries, same tag-filter source prometheus_stack_hindsight_targets
 # uses, so an HA expansion needs no edit here.
