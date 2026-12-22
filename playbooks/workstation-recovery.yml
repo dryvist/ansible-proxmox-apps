@@ -32,9 +32,11 @@
   gather_facts: false
   vars:
     workstation_recovery_probe: >-
-      /usr/bin/perl -e 'alarm 20; exec @ARGV' /run/current-system/sw/bin/true
+      /usr/bin/perl -e '$p = fork; exec @ARGV if !$p; $SIG{ALRM} = sub { exit 142 };
+      alarm 20; waitpid $p, 0; exit $? >> 8'
+      /run/current-system/sw/bin/bash -c : </dev/null >/dev/null 2>&1
   tasks:
-    # 142 is the exit code of a program that the 20-second alarm ended.
+    # 142 means the program did not start within 20 seconds.
     - name: Check whether a program outside the operating system starts
       ansible.builtin.raw: "{{ workstation_recovery_probe }}"
       register: workstation_recovery_before
