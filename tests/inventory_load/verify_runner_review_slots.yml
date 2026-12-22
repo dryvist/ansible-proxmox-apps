@@ -21,3 +21,12 @@
       github_runner_replicas={{ hostvars[item].github_runner_replicas | default(0) }}
       — set it in inventory/host_vars/{{ item }}.yml.
   loop: "{{ groups['docker_vms'] | default([]) }}"
+
+- name: Verify at most one slot in the fleet serves AI repair jobs
+  ansible.builtin.assert:
+    that:
+      - >-
+        (groups['docker_vms'] | default([]) | map('extract', hostvars)
+        | selectattr('github_runner_repair_slot', 'defined')
+        | rejectattr('github_runner_repair_slot', 'equalto', 0) | list | length) <= 1
+    fail_msg: More than one host sets github_runner_repair_slot.
