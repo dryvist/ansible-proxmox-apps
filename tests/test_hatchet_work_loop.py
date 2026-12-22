@@ -9,9 +9,9 @@ import sys
 
 import pytest
 
-KINDS = ["classify", "dedupe", "estimate", "start_or_halt", "pick_next", "throughput", "stale", "dev_plan", "dev_validate"]
+from hatchet_work_loop_support import FakeContext, FakeRouter, work_loop  # noqa: F401
+
 SETTING_PLACEHOLDERS = ["{openhands_project}", "{repo_allowlist}", "{audit_task}", "{max_runs}"]
-from hatchet_work_loop_support import PEPPER, FakeContext, FakeRouter, work_loop  # noqa: F401
 
 
 def test_answer_json_reads_fenced_object_and_rejects_reply_without_one(work_loop):
@@ -21,83 +21,34 @@ def test_answer_json_reads_fenced_object_and_rejects_reply_without_one(work_loop
         work_loop.answer_json("no object here")
 
 
-def test_judge_sends_decision_tier_instruction_and_data_and_raises_on_refusal(work_loop, monkeypatch):
-    router = FakeRouter({"classify": {"class": "homelab"}})
-    monkeypatch.setattr(work_loop, "ask", router)
+def test_decide_sends_the_fixed_prompt_first_and_binds_the_answer_to_the_schema(work_loop, monkeypatch):
+    router_io = sys.modules["router_io"]
+    monkeypatch.setenv("WORK_LOOP_MODEL", "judge-model")
+    sent = []
+    monkeypatch.setattr(router_io, "chat", lambda body: sent.append(body) or '{"stale": [], "reason": "none"}')
 
-    result = work_loop.judge("classify", {"id": "5"}, FakeContext(), "run-1")
+    assert router_io.decide(work_loop.DECISIONS["stale"], {"ready": []}) == {"stale": [], "reason": "none"}
 
-    assert result == {"class": "homelab"}
-    payload = json.loads(router.requests(PEPPER)[0])
-    assert payload["decision"] == "classify" and payload["tier"] == "fast"
-    assert "homelab" in payload["instruction"]
-    assert payload["data"] == {"id": "5"}
-
-    def refuse(model, content):
-        return json.dumps({"status": "refused", "decision": "dedupe", "result": {}, "reason": "unclear"})
-
-    monkeypatch.setattr(work_loop, "ask", refuse)
-    with pytest.raises(RuntimeError, match="dedupe.*refused.*unclear"):
-        work_loop.judge("dedupe", {}, FakeContext(), "run-2")
+    assert sent[0]["model"] == "judge-model"
+    assert [message["role"] for message in sent[0]["messages"]] == ["system", "user"]
+    assert sent[0]["messages"][1]["content"] == '{"ready": []}'
+    assert sent[0]["response_format"]["json_schema"]["schema"] == work_loop.DECISIONS["stale"]["schema"]
 
 
 def test_judge_prints_one_json_event_line_to_stdout(work_loop, monkeypatch, capsys):
-    monkeypatch.setattr(work_loop, "ask", FakeRouter({"classify": {"class": "homelab"}}))
+    FakeRouter({"stale": {"stale": [5]}}).install(monkeypatch, work_loop)
 
-    work_loop.judge("classify", {"id": "5"}, FakeContext(), "run-1")
+    work_loop.judge("stale", {"ready": []}, FakeContext(), "run-1")
 
     lines = capsys.readouterr().out.splitlines()
     assert len(lines) == 1
     event = json.loads(lines[0])
     assert event["source"] == "hatchet-work-loop"
     assert event["event"] == "judgment"
-    assert event["kind"] == "classify"
+    assert event["kind"] == "stale"
 
 
-@pytest.mark.parametrize("task_class", ["homelab", "client-or-work"])
-def test_intake_adds_openhands_ready_only_for_non_client_work(work_loop, monkeypatch, task_class):
-    task = {"id": "5", "title": "t", "description": "repo: o/r", "project_id": "9", "latest_comment": ""}
-    router = FakeRouter(
-        {
-            "start_or_halt": {"start": True, "slots": 0},
-            "classify": {"class": task_class},
-            "dedupe": {"duplicate_of": None},
-            "estimate": {"effort": 2, "openhands_ready": True},
-        },
-        {
-            "List open tasks created or changed": {"status": "ok", "items": [task]},
-            "Return the text of the latest comment": {"status": "ok", "items": []},
-        },
-    )
-    monkeypatch.setattr(work_loop, "ask", router)
-
-    work_loop.run_workflow("intake", FakeContext(), {}, work_loop.intake_steps)
-
-    updates = [text for text in router.requests(work_loop.CLERK) if text.startswith("Update Vikunja task 5:")]
-    assert len(updates) == 1
-    assert "effort:2" in updates[0]
-    if task_class == "homelab":
-        assert "openhands:ready" in updates[0]
-        assert "openhands-ready" not in updates[0]
-    else:
-        assert "openhands:ready" not in updates[0]
-        assert "openhands-ready" not in updates[0]
-
-
-def test_intake_halts_after_audit_read_when_gate_says_no(work_loop, monkeypatch):
-    router = FakeRouter({"start_or_halt": {"start": False, "slots": 0}})
-    monkeypatch.setattr(work_loop, "ask", router)
-
-    result = work_loop.run_workflow("intake", FakeContext(), {}, work_loop.intake_steps)
-
-    assert result == {"intake": "closed"}
-    assert router.judged() == ["start_or_halt"]
-    clerk_requests = router.requests(work_loop.CLERK)
-    assert len(clerk_requests) == 1
-    assert clerk_requests[0].startswith("Return the text of the latest comment starting 'work-loop audit:'")
-
-
-def test_dispatch_applies_only_candidate_ids_up_to_slots_in_pepper_order(work_loop, monkeypatch):
+def test_dispatch_applies_only_candidate_ids_up_to_slots_in_answer_order(work_loop, monkeypatch):
     monkeypatch.setitem(work_loop.SETTINGS, "dispatch_paused", "false")
     candidates = [{"id": "1"}, {"id": "2"}, {"id": "3"}]
     router = FakeRouter(
@@ -110,7 +61,7 @@ def test_dispatch_applies_only_candidate_ids_up_to_slots_in_pepper_order(work_lo
             "labelled openhands:ready. Return each": {"status": "ok", "items": candidates},
         },
     )
-    monkeypatch.setattr(work_loop, "ask", router)
+    router.install(monkeypatch, work_loop)
 
     result = work_loop.run_workflow("dispatch", FakeContext(), {}, work_loop.dispatch_steps)
 
@@ -131,7 +82,7 @@ def test_dispatch_matches_int_pick_to_string_candidate_id(work_loop, monkeypatch
             "labelled openhands:ready. Return each": {"status": "ok", "items": [{"id": "10739"}]},
         },
     )
-    monkeypatch.setattr(work_loop, "ask", router)
+    router.install(monkeypatch, work_loop)
 
     result = work_loop.run_workflow("dispatch", FakeContext(), {}, work_loop.dispatch_steps)
 
@@ -152,12 +103,29 @@ def test_dispatch_counts_only_dispatched_tasks_without_a_later_result_as_running
         {"start_or_halt": {"start": False, "slots": 0}},
         {"labelled openhands. Return each": {"status": "ok", "items": open_tasks}},
     )
-    monkeypatch.setattr(work_loop, "ask", router)
+    router.install(monkeypatch, work_loop)
 
     work_loop.run_workflow("dispatch", FakeContext(), {}, work_loop.dispatch_steps)
 
-    gate = [data for data in router.judgment_data("start_or_halt")][0]
-    assert gate["running"] == 1
+    assert router.judgment_data("start_or_halt")[0]["running"] == 1
+
+
+def test_dispatch_never_exceeds_max_runs_whatever_the_model_answers(work_loop, monkeypatch):
+    monkeypatch.setitem(work_loop.SETTINGS, "dispatch_paused", "false")
+    monkeypatch.setitem(work_loop.SETTINGS, "max_runs", "3")
+    running = [{"id": "8", "dispatched_at": "2026-12-06T10:00:00Z", "result_at": ""}]
+    router = FakeRouter(
+        {"start_or_halt": {"start": True, "slots": 5}, "pick_next": {"task_ids": [1, 2, 3, 4]}},
+        {
+            "labelled openhands. Return each": {"status": "ok", "items": running},
+            "labelled openhands:ready or openhands-ready. Return each": {
+                "status": "ok", "items": [{"id": str(number)} for number in (1, 2, 3, 4)],
+            },
+        },
+    )
+    router.install(monkeypatch, work_loop)
+
+    assert work_loop.dispatch_steps(FakeContext(), "cap", {}, {}) == {"dispatched": ["1", "2"]}
 
 
 def test_memory_recalls_both_banks_before_first_judgment_and_retains_after_last_request(work_loop, monkeypatch):
@@ -172,35 +140,44 @@ def test_memory_recalls_both_banks_before_first_judgment_and_retains_after_last_
     router = FakeRouter({"start_or_halt": {"start": False, "slots": 0}})
 
     def recording_ask(model, content):
-        events.append(("ask", model))
+        events.append(("ask", "clerk"))
         return router(model, content)
+
+    def recording_decide(entry, data):
+        events.append(("ask", "judgment"))
+        return router.decide(entry, data)
 
     monkeypatch.setattr(sys.modules["hindsight"], "memory_post", fake_memory_post)
     monkeypatch.setattr(work_loop, "ask", recording_ask)
+    monkeypatch.setattr(work_loop, "decide", recording_decide)
+    monkeypatch.setitem(work_loop.SETTINGS, "dispatch_paused", "false")
 
-    work_loop.run_workflow("intake", FakeContext(), {}, work_loop.intake_steps)
+    work_loop.run_workflow("dispatch", FakeContext(), {}, work_loop.dispatch_steps)
 
-    first_ask = events.index(("ask", PEPPER))
-    assert events.index(("memory", "work-loop-intake/memories/recall")) < first_ask
+    first_ask = events.index(("ask", "judgment"))
+    assert events.index(("memory", "work-loop-dispatch/memories/recall")) < first_ask
     assert events.index(("memory", "shared-bank/memories/recall")) < first_ask
     last_ask = max(index for index, (kind, _) in enumerate(events) if kind == "ask")
-    assert events.index(("memory", "work-loop-intake/memories")) > last_ask
+    assert events.index(("memory", "work-loop-dispatch/memories")) > last_ask
     assert events.index(("memory", "shared-bank/memories")) > last_ask
 
 
-@pytest.mark.parametrize("kind", KINDS)
-def test_decision_file_exists_and_fills_every_setting_placeholder(work_loop, kind):
-    text = work_loop.decision_text(kind)
-    assert text.startswith("# ")
-    for placeholder in SETTING_PLACEHOLDERS:
-        assert placeholder not in text
+def test_every_catalog_entry_has_a_closed_schema_and_no_unfilled_setting(work_loop):
+    assert set(work_loop.DECISIONS) == {"dev_plan", "dev_validate", "pick_next", "stale", "start_or_halt", "throughput"}
+    for entry in [*work_loop.DECISIONS.values(), *work_loop.FANOUTS.values()]:
+        schema = entry["schema"]
+        assert schema["additionalProperties"] is False
+        assert schema["required"] == list(schema["properties"])
+        assert not any(placeholder in entry["prompt"] for placeholder in SETTING_PLACEHOLDERS)
+    for entry in work_loop.FANOUTS.values():
+        assert set(entry["fill"] + entry["add_labels"]) <= set(entry["schema"]["properties"])
 
 
 @pytest.mark.parametrize("value", ["true", "1", "yes", "invalid"])
 def test_paused_dispatch_selects_nothing(work_loop, monkeypatch, value):
     monkeypatch.setitem(work_loop.SETTINGS, "dispatch_paused", value)
     router = FakeRouter({"start_or_halt": {"start": True, "slots": 6}})
-    monkeypatch.setattr(work_loop, "ask", router)
+    router.install(monkeypatch, work_loop)
     assert work_loop.dispatch_steps(FakeContext(), "paused", {}, {}) == {"dispatched": []}
     assert router.calls == []
 
@@ -211,7 +188,7 @@ def test_dispatch_writes_a_unique_attempt_for_each_task_and_run(work_loop, monke
         {"start_or_halt": {"start": True, "slots": 2}, "pick_next": {"task_ids": [1, 2]}},
         {"labelled openhands:ready": {"status": "ok", "items": [{"id": "1"}, {"id": "2"}]}},
     )
-    monkeypatch.setattr(work_loop, "ask", router)
+    router.install(monkeypatch, work_loop)
     for run in ("first", "second"):
         work_loop.dispatch_steps(FakeContext(), run, {}, {})
     writes = [text for text in router.requests(work_loop.CLERK) if text.startswith("Update Vikunja task")]
@@ -235,6 +212,7 @@ def test_dispatch_stops_after_pause_is_enabled_mid_run(work_loop, monkeypatch):
         return response
 
     monkeypatch.setattr(work_loop, "ask", pause_after_first_write)
+    monkeypatch.setattr(work_loop, "decide", router.decide)
     assert work_loop.dispatch_steps(FakeContext(), "pause", {}, {}) == {"dispatched": ["1"]}
     assert len([text for text in router.requests(work_loop.CLERK) if text.startswith("Update")]) == 1
 

@@ -94,29 +94,56 @@ Hatchet never points at one by accident.
 
 ## Work-loop worker
 
-The optional `work-loop-worker` runs three Hatchet workflows: intake, dispatch
-and audit. Each workflow gathers data through the Vikunja clerk and sends
-Pepper, the homelab work authority on the LLM router, one small judgment at a
-time (`classify`, `dedupe`, `estimate`, `start_or_halt`, `pick_next`,
-`throughput`, `stale`). Each judgment has its own instruction file in
-`files/work_loop/decisions/`. The workflow applies each answer through a fixed
-clerk request, one Vikunja task per write. The workflows decide nothing; every
-decision comes from Pepper. The worker is off by default
-(`hatchet_docker_work_loop_enabled: false`). When enabled, the role requires a
-Pepper model name, the audit task id, the OpenHands project id, a repository
-allowlist, and the three keys in `hatchet_docker_work_loop_secrets` (worker
-token, router key, Hindsight API key). The worker package lives in
-`files/work_loop/`.
+The optional `work-loop-worker` runs three loop workflows (dispatch, audit and dev-job) and one workflow per fan-out
+catalog entry. The worker package lives in `files/work_loop/`. It is off by default
+(`hatchet_docker_work_loop_enabled: false`). When enabled, the role requires a judgment model, the audit task id, the
+OpenHands project id, a repository allowlist, the three keys in `hatchet_docker_work_loop_secrets` (worker token,
+router key, Hindsight API key), and the Vikunja token it reads from OpenBao.
 
-Each run reads two Hindsight memory banks, its own and a shared one, before it
-asks Pepper, and writes its outcome to both after the clerk requests apply.
-Memory is advisory. It stays off while `hatchet_docker_work_loop_hindsight_url`
-is empty, and a failed memory call is logged without changing a decision.
+Every judgment is one request to `hatchet_docker_work_loop_model`, bound to a JSON schema. Each file in `decisions/`
+holds one judgment's `prompt` and `[schema]`. The loop workflows read and write Vikunja through the Vikunja clerk, one
+task per write. At most `hatchet_docker_work_loop_max_runs` OpenHands runs are open at once.
+
+### Fan-out catalog
+
+A fan-out runs one model call per listed Vikunja task, `hatchet_docker_work_loop_fanout_limit` at a time. A use case is
+one file, `files/work_loop/fanout/<name>.toml`, which becomes the workflow `fanout-<name>`:
+
+| Key | Purpose |
+| --- | --- |
+| `filter` | Vikunja filter that lists the tasks, newest first |
+| `limit` | Most tasks per run |
+| `show` | Task fields the model sees; `project` and `labels` are given by name, and today's date comes last |
+| `fill` | Task fields the run writes, each only while it is empty |
+| `add_labels` | Answer keys that hold label titles to add; labels must exist and are never removed |
+| `crons`, `events` | Optional triggers |
+| `prompt`, `[schema]` | The fixed prompt and the JSON schema of the answer |
+
+The run input takes `ids` or `limit` to choose tasks. `dry_run: true` asks the model about every chosen task, also one
+whose `fill` fields are set, and writes nothing. Only a dry run may also set `filter` in place of the entry's own: with a
+filter for tasks that have a priority, it shows where the model would answer differently. The run returns each item's
+answer.
+
+The run stores every field of each task before and after (`fanout-snapshot`), compares them, and returns each changed
+field with both values. It fails when an item failed or when a field changed that no item reports it wrote. A second run
+skips every task whose `fill` fields are set.
+
+Runs of one entry queue, so a large backlog is many runs of `limit` tasks. Hatchet accepts 4 MiB per message, which
+bounds the stored copy of one run; a copy over that size fails the run before its first write. A run also fails when
+Vikunja applies a write but its reply is lost: the task then holds a value that no item reports.
+
+### Memory
+
+Each loop run reads two Hindsight memory banks, its own and a shared one, before its first judgment, and writes its
+outcome to both after the clerk requests apply. Memory is advisory. It stays off while
+`hatchet_docker_work_loop_hindsight_url` is empty, and a failed memory call is logged without changing a decision.
+
+### Development jobs
 
 The `dev-job` workflow runs every ten minutes on open tasks labelled `dev-job`. A job task names its repository on
 a `repo: <owner>/<name>` line and may name a job profile on a `profile: <name>` line (`files/work_loop/profiles/`).
-Each stage is its own session. Pepper plans the job (`dev_plan`); the workflow appends the plan to the description
+Each stage is its own session. The `dev_plan` judgment plans the job; the workflow appends the plan to the description
 and adds `dev-job:planned` and `openhands:ready`, so the dispatch workflow hands it to OpenHands, which implements it
-and opens a pull request. The workflow then waits for every check on that pull request to pass and asks Pepper to
-validate the diff against the plan (`dev_validate`). It ends the job with `dev-job:validated` or with
-`dev-job:blocked` and a comment that names the reason. Intake skips tasks labelled `dev-job`.
+and opens a pull request. The workflow then waits for every check on that pull request to pass, and the `dev_validate`
+judgment compares the diff with the plan. It ends the job with `dev-job:validated` or with `dev-job:blocked` and a
+comment that names the reason.

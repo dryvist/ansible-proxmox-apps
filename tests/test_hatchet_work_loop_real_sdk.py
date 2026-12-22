@@ -23,6 +23,7 @@ MODULE_ROOTS = (
     "github_audit",
     "hindsight",
     "router_io",
+    "task_item",
 )
 
 
@@ -78,12 +79,7 @@ def test_work_loop_workflows_use_the_pinned_real_sdk(monkeypatch):
         worker = importlib.import_module("work_loop.worker")
 
         workflows = (
-            (
-                worker.intake,
-                "work-loop-intake",
-                ["7-59/10 * * * *"],
-                ["vikunja:task.created", "vikunja:task.updated"],
-            ),
+            (worker.fanouts[0], "fanout-triage", [], []),
             (worker.dispatch, "work-loop-dispatch", ["3-59/10 * * * *"], []),
             (worker.dev_job_run, "work-loop-dev-job", ["9-59/10 * * * *"], []),
             (worker.audit, "work-loop-audit", ["11 */2 * * *"], []),
@@ -101,7 +97,12 @@ def test_work_loop_workflows_use_the_pinned_real_sdk(monkeypatch):
             assert len(concurrency) == 1
             assert isinstance(concurrency[0], sdk.ConcurrencyStrategy)
             assert concurrency[0].max_runs == 1
-            assert concurrency[0].strategy == "CANCEL_NEWEST"
+            queues = name.startswith("fanout-")
+            assert concurrency[0].strategy == ("GROUP_ROUND_ROBIN" if queues else "CANCEL_NEWEST")
+
+        limit = worker.fanout_item.tasks[0]._concurrency
+        assert [(rule.max_runs, rule.strategy) for rule in limit] == [(4, "GROUP_ROUND_ROBIN")]
+        assert worker.fanout_item.create_bulk_run_item(input={"entry": "triage", "id": 1}) is not None
     finally:
         for name in tuple(sys.modules):
             if _is_sdk_or_work_loop_module(name):
