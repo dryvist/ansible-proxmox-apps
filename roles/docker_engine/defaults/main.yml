@@ -22,16 +22,8 @@ docker_engine_configure_daemon_json: false
 # override this with vfs.
 docker_engine_storage_driver: fuse-overlayfs
 
-# The shared daemon renderer reads the registry guest from this inventory group
-# and falls back to this port when service_ports.registry is absent.
-docker_engine_registry_group: registry_group
-docker_engine_registry_default_port: 5000
-docker_engine_registry_hosts: "{{ groups[docker_engine_registry_group] | default([]) }}"
-docker_engine_registry_name: "{{ docker_engine_registry_hosts | sort | first | default('') }}"
-docker_engine_registry_port: >-
-  {{ hostvars.get('localhost', {}).get('tofu_data', {})
-     .get('constants', {}).get('service_ports', {})
-     .get('registry', docker_engine_registry_default_port) }}
+# The pull-through registry as host:port. Empty means no mirror.
+docker_engine_registry: "{{ package_cache_registry | default('', true) }}"
 
 # Common daemon settings rendered by both the site play and this install role.
 docker_engine_daemon_json_base:
@@ -41,13 +33,9 @@ docker_engine_daemon_json_base:
 
 docker_engine_daemon_json_registry: >-
   {{ ({
-       'registry-mirrors': [
-         'http://' ~ docker_engine_registry_name ~ '.' ~ tofu_data.domain ~ ':' ~ (docker_engine_registry_port | string)
-       ],
-       'insecure-registries': [
-         docker_engine_registry_name ~ '.' ~ tofu_data.domain ~ ':' ~ (docker_engine_registry_port | string)
-       ]
-     }) if docker_engine_registry_hosts | length > 0 else {} }}
+       'registry-mirrors': ['http://' ~ docker_engine_registry],
+       'insecure-registries': [docker_engine_registry]
+     }) if docker_engine_registry | length > 0 else {} }}
 
 docker_engine_daemon_json_storage:
   storage-driver: "{{ docker_engine_storage_driver }}"
