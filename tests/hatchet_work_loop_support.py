@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import copy
 import importlib.util
-import json
 import re
 import sys
 import types
@@ -54,41 +53,6 @@ class FakeContext:
         self.lines.append(line)
 
 
-class FakeRouter:
-    """Answers judgments by decision name and the clerk by a substring of its request text. Clerk ids are strings."""
-
-    def __init__(self, judgments, clerk_replies=None):
-        self.judgments = judgments
-        self.clerk_replies = clerk_replies or {}
-        self.calls = []
-        self.decisions = []
-
-    def __call__(self, model, content):
-        self.calls.append((model, content))
-        body = content.split("\n", 1)[1]
-        for text, reply in self.clerk_replies.items():
-            if text in body:
-                return json.dumps(reply)
-        return json.dumps({"status": "ok", "outcome": "done", "items": []})
-
-    def decide(self, entry, data):
-        self.decisions.append((entry["name"], data))
-        return {"reason": "ok", **self.judgments[entry["name"]]}
-
-    def install(self, monkeypatch, module):
-        monkeypatch.setattr(module, "ask", self)
-        monkeypatch.setattr(module, "decide", self.decide)
-
-    def requests(self, model):
-        return [content.split("\n", 1)[1] for sent, content in self.calls if sent == model]
-
-    def judged(self):
-        return [name for name, _data in self.decisions]
-
-    def judgment_data(self, kind):
-        return [data for name, data in self.decisions if name == kind]
-
-
 class FakeModel:
     """Answers judgments by decision name."""
 
@@ -110,7 +74,7 @@ class LoopVikunja:
 
     LABELS = (
         "openhands", "openhands:ready", "dev-job", "dev-job:planned", "dev-job:validated", "dev-job:blocked", "review",
-        "coding:no", "check:stale", "from:untrusted",
+        "coding:no", "check:stale", "from:untrusted", "check:priority",
     )
 
     def __init__(self, *tasks):
@@ -180,6 +144,7 @@ def work_loop(monkeypatch):
     monkeypatch.setenv("WORK_LOOP_REPO_ALLOWLIST", "o/r, o/other")
     monkeypatch.setenv("WORK_LOOP_OPENHANDS_PROJECT", "90")
     monkeypatch.setenv("WORK_LOOP_AUDIT_TASK", "1")
+    monkeypatch.setenv("WORK_LOOP_SKIP_TOPICS", "private[- ]?thing")
     monkeypatch.syspath_prepend(str(WORK_LOOP))
     for name in ("github_audit", "router_io", "hindsight", "dev_job", "task_item"):
         monkeypatch.delitem(sys.modules, name, raising=False)

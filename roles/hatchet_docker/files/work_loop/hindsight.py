@@ -1,4 +1,4 @@
-"""Hindsight memory reads and writes for the Hatchet work-loop workflows."""
+"""Hindsight memory writes for the Hatchet work-loop workflows."""
 
 import json
 import os
@@ -18,23 +18,8 @@ def memory_banks(workflow: str) -> list[str]:
     return [f"work-loop-{workflow}", os.environ.get("WORK_LOOP_HINDSIGHT_SHARED_BANK", "homelab-shared")]
 
 
-def recall(workflow: str, ctx: Context) -> dict:
-    """Read each memory bank before the run's first judgment. Memory is advisory, so a failed call is logged and skipped."""
-    memory = {}
-    if not os.environ.get("WORK_LOOP_HINDSIGHT_URL"):
-        return memory
-    for bank in memory_banks(workflow):
-        try:
-            memory[bank] = memory_post(
-                f"{bank}/memories/recall", {"query": f"work-loop {workflow} recent decisions and outcomes"}
-            )
-        except Exception as error:  # a memory failure never blocks or changes a decision
-            emit(ctx, {"event": "memory_warning", "workflow": workflow, "run": f"{workflow}-{ctx.workflow_run_id}", "bank": bank, "operation": "recall", "error": type(error).__name__})
-    return memory
-
-
 def retain(workflow: str, ctx: Context, summary: dict) -> None:
-    """Write the run summary to each memory bank after the run's last request."""
+    """Write the run summary to each memory bank after the run."""
     if not os.environ.get("WORK_LOOP_HINDSIGHT_URL"):
         return
     body = {"items": [{"content": json.dumps(summary)}]}

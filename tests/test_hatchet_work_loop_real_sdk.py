@@ -79,7 +79,8 @@ def test_work_loop_workflows_use_the_pinned_real_sdk(monkeypatch):
         worker = importlib.import_module("work_loop.worker")
 
         workflows = (
-            (worker.fanouts[0], "fanout-triage", [], []),
+            (worker.fanouts[0], "fanout-coding", [], []),
+            (worker.fanouts[1], "fanout-triage", [], []),
             (worker.dispatch, "work-loop-dispatch", ["3-59/10 * * * *"], []),
             (worker.dev_job_run, "work-loop-dev-job", ["9-59/10 * * * *"], []),
             (worker.audit, "work-loop-audit", ["11 */2 * * *"], []),
