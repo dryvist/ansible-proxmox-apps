@@ -164,11 +164,13 @@ def test_memory_recalls_both_banks_before_first_judgment_and_retains_after_last_
 
 def test_every_catalog_entry_has_a_closed_schema_and_no_unfilled_setting(work_loop):
     assert set(work_loop.DECISIONS) == {"dev_plan", "dev_validate", "pick_next", "stale", "start_or_halt", "throughput"}
-    for entry in work_loop.DECISIONS.values():
+    for entry in [*work_loop.DECISIONS.values(), *work_loop.FANOUTS.values()]:
         schema = entry["schema"]
         assert schema["additionalProperties"] is False
         assert schema["required"] == list(schema["properties"])
         assert not any(placeholder in entry["prompt"] for placeholder in SETTING_PLACEHOLDERS)
+    for entry in work_loop.FANOUTS.values():
+        assert set(entry["fill"] + entry["add_labels"]) <= set(entry["schema"]["properties"])
 
 
 @pytest.mark.parametrize("value", ["true", "1", "yes", "invalid"])

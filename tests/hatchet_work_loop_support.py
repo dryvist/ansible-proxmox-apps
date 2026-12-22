@@ -90,7 +90,7 @@ def work_loop(monkeypatch):
     monkeypatch.setitem(sys.modules, "hatchet_sdk", _stub_hatchet_sdk())
     monkeypatch.delenv("WORK_LOOP_HINDSIGHT_URL", raising=False)
     monkeypatch.syspath_prepend(str(WORK_LOOP))
-    for name in ("github_audit", "router_io", "hindsight", "dev_job"):
+    for name in ("github_audit", "router_io", "hindsight", "dev_job", "task_item"):
         monkeypatch.delitem(sys.modules, name, raising=False)
     spec = importlib.util.spec_from_file_location("work_loop_worker", WORK_LOOP / "worker.py")
     module = importlib.util.module_from_spec(spec)
