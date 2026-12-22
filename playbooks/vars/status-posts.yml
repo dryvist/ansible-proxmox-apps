@@ -1,114 +1,103 @@
 ---
 status_post_reports:
   - id: gpu
-    title: Local LLM utilization, 1 h
+    title: Local LLM target crossed, 1 h
     period: 1h
     mode: change
     daily_digest_time: null
     timezone: America/New_York
+    line_group: accelerator
+    line_format: &gpu_line >-
+      %(group)s: %(running)s running (peak %(peak)s of %(slots)s) · busy %(busy)s · evals %(evals)s
     metrics:
-      - component: lanes
-        label: "slots busy, 1 h avg:"
+      # The first row sets the mark and picks the lines: share of the lane's target.
+      - id: target
+        component: lanes
         query: >-
-          avg_over_time(sum by (accelerator) (
-            label_replace(llamacpp:requests_processing{job="llm_gpu_engine"}, "serving_engine", "llamacpp", "job", ".*")
-            or label_replace(vllm:num_requests_running{job="llm_gpu_engine"}, "serving_engine", "vllm", "job", ".*")
-          )[1h:1m])
+          (100 * avg_over_time(sum by (accelerator) (llm:requests_running)[1h:1m])
+          / on (accelerator) llm:requests_running_target)
         by: accelerator
-        unit: ""
+        green: 100
+        # Two marks only, so a change post means the target was crossed.
+        bands: [0, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100]
+        dashboard: local-llm-scoreboard
+      - id: running
+        component: lanes
+        query: avg_over_time(sum by (accelerator) (llm:requests_running)[1h:1m])
+        by: accelerator
         decimals: 1
-        green: 8
-        higher_is_better: false
-        dashboard: local-llm-scoreboard
-      - component: lanes
-        label: "slots busy, 1 h peak:"
+      - id: peak
+        component: lanes
+        query: max_over_time(sum by (accelerator) (llm:requests_running)[1h:1m])
+        by: accelerator
+        decimals: 0
+      - id: slots
+        component: lanes
+        query: max by (accelerator) (accelerator:serving_slots)
+        by: accelerator
+        decimals: 0
+      - id: busy
+        component: lanes
+        query: avg_over_time(accelerator:busy_percent:avg5m[1h])
+        by: accelerator
+        unit: "%"
+        decimals: 0
+      - id: evals
+        component: lanes
         query: >-
-          max_over_time(sum by (accelerator) (
-            label_replace(llamacpp:requests_processing{job="llm_gpu_engine"}, "serving_engine", "llamacpp", "job", ".*")
-            or label_replace(vllm:num_requests_running{job="llm_gpu_engine"}, "serving_engine", "vllm", "job", ".*")
-          )[1h:1m])
-        by: accelerator
-        unit: ""
-        decimals: 0
-        green: 12
-        higher_is_better: false
-        dashboard: local-llm-scoreboard
-      - component: lanes
-        label: "tokens, 1 h:"
-        query: '100 * avg_over_time(accelerator:token_utilization:ratio{accelerator!=""}[1h])'
+          (100 * avg_over_time(sum by (accelerator) (llm:eval_requests_running)[1h:1m])
+          / on (accelerator) (avg_over_time(sum by (accelerator) (llm:requests_running)[1h:1m]) > 0))
         by: accelerator
         unit: "%"
         decimals: 0
-        green: 90
-        idle_ok: true
-        sparkline: true
-        dashboard: local-llm-scoreboard
-      - component: lanes
-        label: "slot duty, 1 h:"
-        query: '100 * avg_over_time(accelerator:slot_duty_cycle:ratio{accelerator!=""}[1h])'
-        by: accelerator
-        unit: "%"
-        decimals: 0
-        green: 50
-        idle_ok: true
-        dashboard: local-llm-scoreboard
-      - component: lanes
-        label: "busy, 1 h:"
-        query: 'avg_over_time(accelerator:busy_percent:avg5m{accelerator!=""}[1h])'
-        by: accelerator
-        unit: "%"
-        decimals: 0
-        green: 50
-        idle_ok: true
-        dashboard: local-llm-scoreboard
-      - component: lanes
-        label: "prompt cache, 1 h:"
-        query: '100 * avg_over_time(accelerator:prompt_cache_hit:ratio{accelerator!=""}[1h])'
-        by: accelerator
-        unit: "%"
-        decimals: 0
-        green: 80
-        idle_ok: true
-        dashboard: local-llm-scoreboard
 
   - id: gpu-daily
-    title: Local LLM utilization, 24 h
+    title: Local LLM requests running, 24 h
     period: 24h
     mode: daily
     daily_digest_time: "07:13"
     timezone: America/New_York
     window: previous-utc-day
     line_group: accelerator
+    line_format: *gpu_line
     metrics:
-      - component: lanes
-        label: "busy:"
-        query: 'avg_over_time(accelerator:busy_percent:avg5m{accelerator!=""}[24h])'
-        history_query: 'accelerator:busy_percent:avg5m{accelerator!=""}'
+      - id: target
+        component: lanes
+        query: >-
+          (100 * avg_over_time(sum by (accelerator) (llm:requests_running)[24h:1m])
+          / on (accelerator) llm:requests_running_target)
+        by: accelerator
+        green: 100
+        dashboard: local-llm-scoreboard
+      - id: running
+        component: lanes
+        query: avg_over_time(sum by (accelerator) (llm:requests_running)[24h:1m])
+        by: accelerator
+        decimals: 1
+      - id: peak
+        component: lanes
+        query: max_over_time(sum by (accelerator) (llm:requests_running)[24h:1m])
+        by: accelerator
+        decimals: 0
+      - id: slots
+        component: lanes
+        query: max by (accelerator) (accelerator:serving_slots)
+        by: accelerator
+        decimals: 0
+      - id: busy
+        component: lanes
+        query: avg_over_time(accelerator:busy_percent:avg5m[24h])
         by: accelerator
         unit: "%"
         decimals: 0
-        green: 50
-        idle_ok: true
-        sparkline: true
-        dashboard: local-llm-scoreboard
-      - component: lanes
-        label: "tokens:"
-        query: '100 * avg_over_time(accelerator:token_utilization:ratio{accelerator!=""}[24h])'
+      - id: evals
+        component: lanes
+        query: >-
+          (100 * avg_over_time(sum by (accelerator) (llm:eval_requests_running)[24h:1m])
+          / on (accelerator) (avg_over_time(sum by (accelerator) (llm:requests_running)[24h:1m]) > 0))
         by: accelerator
         unit: "%"
         decimals: 0
-        green: 90
-        idle_ok: true
-        dashboard: local-llm-scoreboard
-      - component: lanes
-        label: "prompt cache:"
-        query: '100 * avg_over_time(accelerator:prompt_cache_hit:ratio{accelerator!=""}[24h])'
-        by: accelerator
-        unit: "%"
-        decimals: 0
-        green: 80
-        idle_ok: true
-        dashboard: local-llm-scoreboard
 
   - id: tracker
     title: Tracker status
