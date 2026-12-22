@@ -1,11 +1,10 @@
 """Unit tests for the Hatchet dev-job workflow."""
 
-import json
 import sys
 
 import pytest
 
-from hatchet_work_loop_support import PEPPER, FakeContext, FakeRouter, work_loop  # noqa: F401
+from hatchet_work_loop_support import FakeContext, FakeRouter, work_loop  # noqa: F401
 
 DEV_JOB = {"id": "7", "title": "Add a pack", "labels": ["dev-job"], "result": ""}
 
@@ -17,14 +16,12 @@ def test_dev_job_plans_an_allowlisted_job_and_queues_it_for_dispatch(work_loop, 
         {"dev_plan": {"plan": "1. Add the pack."}},
         {"List open tasks labelled dev-job": {"status": "ok", "items": [job]}},
     )
-    monkeypatch.setattr(work_loop, "ask", router)
+    router.install(monkeypatch, work_loop)
 
     result = work_loop.run_workflow("dev-job", FakeContext(), {}, work_loop.dev_job_steps)
 
     assert result == {"jobs": {"7": "planned"}}
-    payload = json.loads(router.requests(PEPPER)[0])
-    assert payload["decision"] == "dev_plan" and payload["tier"] == "standard"
-    assert "cribl-pack-build" in payload["data"]["profile"]
+    assert "cribl-pack-build" in router.judgment_data("dev_plan")[0]["profile"]
     updates = [text for text in router.requests(work_loop.CLERK) if text.startswith("Update Vikunja task 7:")]
     assert len(updates) == 1
     assert "dev-job:planned" in updates[0] and "openhands:ready" in updates[0]
@@ -32,11 +29,11 @@ def test_dev_job_plans_an_allowlisted_job_and_queues_it_for_dispatch(work_loop, 
 
 
 @pytest.mark.parametrize("description", ["repo: x/y", "no repository line", "repo: o/r\nprofile: missing"])
-def test_dev_job_blocks_a_job_it_cannot_plan_without_asking_pepper(work_loop, monkeypatch, description):
+def test_dev_job_blocks_a_job_it_cannot_plan_without_a_judgment(work_loop, monkeypatch, description):
     monkeypatch.setitem(work_loop.SETTINGS, "repo_allowlist", "o/r")
     job = {**DEV_JOB, "description": description}
     router = FakeRouter({}, {"List open tasks labelled dev-job": {"status": "ok", "items": [job]}})
-    monkeypatch.setattr(work_loop, "ask", router)
+    router.install(monkeypatch, work_loop)
 
     result = work_loop.run_workflow("dev-job", FakeContext(), {}, work_loop.dev_job_steps)
 
@@ -68,7 +65,7 @@ def test_dev_job_validates_only_after_every_check_passes(work_loop, monkeypatch,
             },
         },
     )
-    monkeypatch.setattr(work_loop, "ask", router)
+    router.install(monkeypatch, work_loop)
     monkeypatch.setattr(sys.modules["dev_job"], "pull_checks", lambda owner, repo, number, expected_head: checks)
     monkeypatch.setattr(sys.modules["dev_job"], "pull_diff", lambda owner, repo, number: "diff --git a/x b/x")
 
@@ -84,23 +81,25 @@ def test_dev_job_validates_only_after_every_check_passes(work_loop, monkeypatch,
         assert any(label in text for text in router.requests(work_loop.CLERK))
 
 
-def test_dev_job_keeps_validated_jobs_active_and_intake_skips_dev_job_tasks(work_loop, monkeypatch):
-    finished = {**DEV_JOB, "labels": ["dev-job", "dev-job:planned", "dev-job:validated"], "description": "repo: o/r"}
-    task = {"id": "8", "title": "t", "description": "repo: o/r", "labels": ["dev-job"], "project_id": "9", "latest_comment": ""}
+def test_dev_job_blocks_with_the_planners_reason_when_the_plan_is_empty(work_loop, monkeypatch):
+    monkeypatch.setitem(work_loop.SETTINGS, "repo_allowlist", "o/r")
+    job = {**DEV_JOB, "description": "repo: o/r"}
     router = FakeRouter(
-        {"start_or_halt": {"start": True, "slots": 0}},
-        {
-            "List open tasks labelled dev-job": {"status": "ok", "items": [finished]},
-            "List open tasks created or changed": {"status": "ok", "items": [task]},
-            "Return the text of the latest comment": {"status": "ok", "items": []},
-        },
+        {"dev_plan": {"plan": " ", "reason": "names no change"}},
+        {"List open tasks labelled dev-job": {"status": "ok", "items": [job]}},
     )
-    monkeypatch.setattr(work_loop, "ask", router)
+    router.install(monkeypatch, work_loop)
 
-    assert work_loop.run_workflow("dev-job", FakeContext(), {}, work_loop.dev_job_steps) == {"jobs": {"7": "implementing"}}
-    work_loop.run_workflow("intake", FakeContext(), {}, work_loop.intake_steps)
+    assert work_loop.dev_job_steps(FakeContext(), "empty", {}, {}) == {"jobs": {"7": "blocked"}}
+    assert any("the planner refused: names no change" in text for text in router.requests(work_loop.CLERK))
 
-    assert "classify" not in router.judged()
+
+def test_dev_job_keeps_validated_jobs_active(work_loop, monkeypatch):
+    finished = {**DEV_JOB, "labels": ["dev-job", "dev-job:planned", "dev-job:validated"], "description": "repo: o/r"}
+    router = FakeRouter({}, {"List open tasks labelled dev-job": {"status": "ok", "items": [finished]}})
+    router.install(monkeypatch, work_loop)
+
+    assert work_loop.dev_job_steps(FakeContext(), "active", {}, {}) == {"jobs": {"7": "implementing"}}
 
 
 def result_job(labels=None, **overrides):
@@ -128,7 +127,7 @@ def test_stale_or_wrong_task_result_is_ignored_and_still_running(work_loop, monk
     assert sys.modules["dev_job"].task_result(job) is None
     assert work_loop.is_running(job) is True
     router = FakeRouter({}, {"List open tasks labelled dev-job": {"status": "ok", "items": [job]}})
-    monkeypatch.setattr(work_loop, "ask", router)
+    router.install(monkeypatch, work_loop)
     assert work_loop.dev_job_steps(FakeContext(), "stale", {}, {}) == {"jobs": {"7": "implementing"}}
     assert not any(text.startswith("Update") for text in router.requests(work_loop.CLERK))
 
@@ -184,7 +183,7 @@ def test_reconcile_skips_write_when_a_new_dispatch_supersedes_result(work_loop, 
             "status": "ok", "items": [{"text": "openhands:dispatch task=7 attempt=b"}],
         },
     })
-    monkeypatch.setattr(work_loop, "ask", router)
+    router.install(monkeypatch, work_loop)
 
     assert work_loop.dev_job_steps(FakeContext(), "stale", {}, {}) == {"jobs": {"7": "implementing"}}
     assert not any(text.startswith("Update") for text in router.requests(work_loop.CLERK))
@@ -199,7 +198,7 @@ def test_ordinary_and_validated_jobs_reconcile_ready_idempotently_then_merge(wor
             "status": "ok", "items": [{"text": "openhands:dispatch task=7 attempt=a"}],
         },
     })
-    monkeypatch.setattr(work_loop, "ask", router)
+    router.install(monkeypatch, work_loop)
     module = sys.modules["dev_job"]
     monkeypatch.setattr(module, "pull_checks", lambda *args: "success")
     monkeypatch.setattr(module, "pull_diff", lambda *args: "diff --git a/x b/x")
@@ -208,6 +207,7 @@ def test_ordinary_and_validated_jobs_reconcile_ready_idempotently_then_merge(wor
     assert len(writes) == 1 and "review" in writes[0] and "status=ready" in writes[0]
     job["reconcile"] = "openhands:reconcile task=7 attempt=a head=abc status=ready"
     router.calls.clear()
+    router.decisions.clear()
     assert work_loop.dev_job_steps(FakeContext(), "again", {}, {}) == {"jobs": {"7": "ready"}}
     assert not any(text.startswith("Update") for text in router.requests(work_loop.CLERK))
     assert router.judged() == []
@@ -225,7 +225,7 @@ def test_reconciliation_revokes_review_and_distinguishes_pr_states(work_loop, mo
             "status": "ok", "items": [{"text": "openhands:dispatch task=7 attempt=a"}],
         },
     })
-    monkeypatch.setattr(work_loop, "ask", router)
+    router.install(monkeypatch, work_loop)
     monkeypatch.setattr(sys.modules["dev_job"], "pull_checks", lambda *args: state)
     assert work_loop.dev_job_steps(FakeContext(), "check", {}, {}) == {"jobs": {"7": state}}
     writes = [text for text in router.requests(work_loop.CLERK) if text.startswith("Update")]
@@ -243,7 +243,7 @@ def test_failed_result_blocks_with_reason_once(work_loop, monkeypatch):
             "status": "ok", "items": [{"text": "openhands:dispatch task=7 attempt=a"}],
         },
     })
-    monkeypatch.setattr(work_loop, "ask", router)
+    router.install(monkeypatch, work_loop)
     assert work_loop.dev_job_steps(FakeContext(), "failed", {}, {}) == {"jobs": {"7": "blocked"}}
     writes = [text for text in router.requests(work_loop.CLERK) if text.startswith("Update")]
     assert len(writes) == 1 and "dev-job:blocked" in writes[0] and "reason=test command failed" in writes[0]
