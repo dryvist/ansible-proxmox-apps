@@ -11,7 +11,7 @@ from health_probes_check_mode_support import REPO, _tasks_in
 
 
 TASKS = list(_tasks_in(yaml.safe_load(
-    (REPO / "roles/postgres/tasks/pgbackrest.yml").read_text(encoding="utf-8")
+    (REPO / "roles/postgres/tasks/pgbackrest_stanza.yml").read_text(encoding="utf-8")
 )))
 BY_NAME = {task["name"]: task for task in TASKS}
 READ = "Read which configured repos already hold the stanza"

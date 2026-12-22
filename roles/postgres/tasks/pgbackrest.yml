@@ -131,43 +131,8 @@
     - name: Verify WAL archiving is live after the restart
       ansible.builtin.import_tasks: pgbackrest_verify_archiving.yml
 
-    # stanza-create needs the archive lock, which asynchronous archiving holds
-    # almost continuously on a busy primary, so it runs only when a configured
-    # repo lacks the stanza. The status is read PER REPO: the stanza-level status
-    # hides a new repo2 beside a healthy repo1, and `info` exits 0 for a missing
-    # stanza, so neither its exit code nor that status can decide (#1037).
-    - name: Read which configured repos already hold the stanza
-      become: true
-      become_user: postgres
-      ansible.builtin.command:
-        argv:
-          - pgbackrest
-          - --stanza={{ postgres_pgbackrest_stanza }}
-          - --output=json
-          - info
-      register: postgres_pgbackrest_stanza_info
-      changed_when: false
-      check_mode: false
-
-    - name: Create the pgBackRest stanza in every configured repo
-      become: true
-      become_user: postgres
-      ansible.builtin.command:
-        argv:
-          - pgbackrest
-          - --stanza={{ postgres_pgbackrest_stanza }}
-          - stanza-create
-      register: postgres_pgbackrest_stanza_create
-      changed_when: >-
-        'already exists' not in
-        ((postgres_pgbackrest_stanza_create.stdout | default(''))
-         ~ (postgres_pgbackrest_stanza_create.stderr | default('')))
-      # Repo status 0 is ok and 2 is a valid stanza without a backup.
-      when: >-
-        (postgres_pgbackrest_stanza_info.stdout | default('[]', true) | from_json
-         | map(attribute='repo', default=[]) | flatten
-         | map(attribute='status.code') | select('in', [0, 2]) | length)
-        < (2 if (postgres_pgbackrest_repo2_enabled | bool) else 1)
+    - name: Create the stanza where a configured repo lacks it
+      ansible.builtin.import_tasks: pgbackrest_stanza.yml
 
     # `check` validates archiving against every configured repo, so enabling
     # repo2 extends this gate to the offsite copy automatically. Do NOT swap it
