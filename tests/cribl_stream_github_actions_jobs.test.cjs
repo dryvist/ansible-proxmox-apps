@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Run the GitHub Actions processing step on one response: finished jobs are sent once they end, open jobs on every poll.
+// Run the GitHub Actions processing step on one response: finished jobs are sent once they end, open jobs on every poll,
+// and a pull request that is in both lists once.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
@@ -29,7 +30,7 @@ const suite = {
 const repository = {
   name: 'demo',
   owner: { login: 'example' },
-  pullRequests: { nodes: [] },
+  pullRequests: { nodes: [{ number: 7, createdAt: ago(300), headRefOid: 'abc', headRefName: 'topic', baseRefName: 'main' }] },
   activePullRequests: { nodes: [{
     headRefOid: 'abc', headRefName: 'topic', baseRefName: 'main',
     commits: { nodes: [{ commit: { checkSuites: { nodes: [suite] } } }] },
@@ -42,3 +43,4 @@ const jobs = __e.__ghaRows.filter((row) => row.sourcetype === 'github:actions:jo
 assert.deepEqual(Array.from(jobs, (job) => job.job_id), [1, 3, 4]);
 assert.equal(jobs[0].duration_seconds, 1200);
 assert.equal(jobs[1].duration_seconds, undefined);
+assert.deepEqual(Array.from(__e.__ghaRows.filter((row) => row.sourcetype === 'github:pr'), (row) => row.fields.number), [7]);
