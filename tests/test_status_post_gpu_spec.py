@@ -1,17 +1,31 @@
 """The shared status report list defines the GPU report data and periods."""
 
+import re
 from pathlib import Path
 
+import pytest
 import yaml
 
 from status_post_tasks import load_status_post_plays, status_post_text
 
 ROOT = Path(__file__).resolve().parents[1]
 REPORTS = ROOT / "playbooks/vars/status-posts.yml"
+GPU_IDS = ("gpu", "gpu-daily")
+GPU_ROW_IDS = ["target", "running", "peak", "slots", "busy", "evals"]
+GPU_LINE = "%(group)s: %(running)s running (peak %(peak)s of %(slots)s) · busy %(busy)s · evals %(evals)s"
 
 
 def _reports():
     return yaml.safe_load(REPORTS.read_text(encoding="utf-8"))["status_post_reports"]
+
+
+def _report(report_id):
+    return next(item for item in _reports() if item["id"] == report_id)
+
+
+def _windows(report):
+    """The lookback of every query, such as 1h, 1h:1m or 24h."""
+    return [window for row in report["metrics"] for window in re.findall(r"\[([^\]]+)]", row["query"])]
 
 
 def test_every_status_report_is_one_list_entry():
@@ -26,38 +40,49 @@ def test_every_status_report_is_one_list_entry():
     assert "templates/status-post-message.j2" in playbook
 
 
-def test_the_hourly_gpu_report_uses_one_hour_queries_and_change_mode():
-    report = next(item for item in _reports() if item["id"] == "gpu")
-    assert report["title"] == "Local LLM utilization, 1 h"
+@pytest.mark.parametrize("report_id", GPU_IDS)
+def test_each_gpu_report_prints_one_line_per_machine_from_the_same_rows(report_id):
+    report = _report(report_id)
+    rows = report["metrics"]
+    assert report["line_group"] == "accelerator"
+    assert report["line_format"] == GPU_LINE
+    assert [row["id"] for row in rows] == GPU_ROW_IDS
+    assert all(row.get("query") and row.get("by") == "accelerator" for row in rows)
+    assert all(row.get("higher_is_better", True) for row in rows)
+    assert rows[0]["green"] == 100
+
+
+def test_the_hourly_gpu_report_posts_only_a_machine_that_crosses_its_target():
+    report = _report("gpu")
+    rows = report["metrics"]
+    assert report["title"] == "Local LLM target crossed, 1 h"
     assert report["period"] == "1h"
     assert report["mode"] == "change"
-    assert report["metrics"]
-    assert all(row.get("query") and row.get("by") == "accelerator" for row in report["metrics"])
-    assert all("[1h" in row["query"] for row in report["metrics"])
-    assert all(row.get("green") is not None for row in report["metrics"])
-    assert not [row for row in report["metrics"] if "tok/s" in row["label"]]
-    assert all(row.get("dashboard") == "local-llm-scoreboard" for row in report["metrics"])
-    assert report["metrics"][0]["higher_is_better"] is False
-    assert report["metrics"][1]["higher_is_better"] is False
     assert report["daily_digest_time"] is None
-    assert report["metrics"][2]["sparkline"] is True
+    assert report["timezone"] == "America/New_York"
+    windows = _windows(report)
+    assert windows and all(window.startswith("1h") for window in windows)
+    assert rows[0]["bands"][0] == 0
+    assert rows[0]["bands"][1:] == [100] * 10
     playbook = status_post_text()
     assert "status_post_row.query ~ ' offset ' ~ status_post_report.period" in playbook
 
 
 def test_the_daily_gpu_report_covers_the_previous_utc_day_once_per_host():
-    report = next(item for item in _reports() if item["id"] == "gpu-daily")
-    assert report["title"] == "Local LLM utilization, 24 h"
+    report = _report("gpu-daily")
+    assert report["title"] == "Local LLM requests running, 24 h"
     assert report["period"] == "24h"
     assert report["mode"] == "daily"
     assert report["window"] == "previous-utc-day"
     assert report["daily_digest_time"] == "07:13"
     assert report["timezone"] == "America/New_York"
     assert int(report["daily_digest_time"].split(":")[1]) not in {0, 15, 30, 45}
-    assert report["line_group"] == "accelerator"
-    assert [row["label"] for row in report["metrics"]] == ["busy:", "tokens:", "prompt cache:"]
-    assert all("[24h]" in row["query"] and row.get("by") == "accelerator" for row in report["metrics"])
-    assert report["metrics"][0]["history_query"] == 'accelerator:busy_percent:avg5m{accelerator!=""}'
+    windows = _windows(report)
+    assert windows and all(window.startswith("24h") for window in windows)
+    assert all("bands" not in row for row in report["metrics"])
+    # The hourly rows with every window widened and no bands.
+    hourly = [{key: value for key, value in row.items() if key != "bands"} for row in _report("gpu")["metrics"]]
+    assert [dict(row, query=row["query"].replace("[24h", "[1h")) for row in report["metrics"]] == hourly
     playbook = status_post_text()
     assert "(status_post_now_epoch | int // 86400) * 86400 - 86400" in playbook
     assert "status_post_range_step" in playbook

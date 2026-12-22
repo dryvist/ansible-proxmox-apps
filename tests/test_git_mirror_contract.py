@@ -16,7 +16,7 @@ class GitMirrorContract(unittest.TestCase):
         installations = defaults["git_mirror_installations"]
         self.assertEqual(
             [item["owner"] for item in installations],
-            ["dryvist", "JacobPEvans", "JacobPEvans-personal"],
+            ["dryvist", "JacobPEvans", "JacobPEvans-OG"],
         )
         self.assertEqual([item["private_for_all"] for item in installations], [True, True, False])
 

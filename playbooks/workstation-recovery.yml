@@ -1,0 +1,99 @@
+---
+# Recovers the always-on workstation when it starts no new programs. On a
+# healthy workstation it changes nothing. Every command on the workstation is
+# part of its operating system, so all of them work while other programs wait,
+# and `raw` needs no Python there. The login account may run only these
+# commands as root.
+#   ansible-playbook -i inventory/hosts.yml playbooks/workstation-recovery.yml --limit workstation_recovery,localhost
+- name: Load infrastructure inventory
+  ansible.builtin.import_playbook: ../inventory/load_tofu.yml
+
+- name: Select the always-on workstation
+  hosts: localhost
+  gather_facts: false
+  become: false
+  vars:
+    ansible_become: false
+  tasks:
+    - name: Add the workstation that serves the primary models
+      ansible.builtin.add_host:
+        name: "{{ item.value.host }}"
+        groups: [workstation_recovery]
+        ansible_host: "{{ item.value.host }}"
+        ssh_host_key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIEci4AEEce6oQurr5hIkerHEmpmm8vBLdrk+IIvN3EA
+        ansible_user: workstation-recovery
+        ansible_become: false
+      loop: "{{ tofu_data.workstations | default({}) | dict2items }}"
+      loop_control:
+        label: "{{ item.key }}"
+      when: "'mac-primary-serving' in (item.value.roles | default([]))"
+      changed_when: false
+
+    # The inventory loader pins host keys before this host exists.
+    - name: Pin the host key of the workstation
+      ansible.builtin.include_tasks: ../inventory/load_tofu/ssh_known_hosts.yml
+      when: lookup('env', 'SSH_KNOWN_HOSTS_FILE') | length > 0
+
+- name: Recover program starts
+  hosts: workstation_recovery
+  gather_facts: false
+  vars:
+    workstation_recovery_probe: >-
+      /usr/bin/perl -e '$p = fork; exec @ARGV if !$p; $SIG{ALRM} = sub { exit 142 };
+      alarm 20; waitpid $p, 0; exit $? >> 8'
+      /run/current-system/sw/bin/bash -c : </dev/null >/dev/null 2>&1
+  tasks:
+    # 142 means the program did not start within 20 seconds.
+    - name: Check whether a program outside the operating system starts
+      ansible.builtin.raw: "{{ workstation_recovery_probe }}"
+      register: workstation_recovery_before
+      changed_when: false
+      failed_when: workstation_recovery_before.rc not in [0, 142]
+
+    - name: Recover the workstation
+      when: workstation_recovery_before.rc == 142
+      block:
+        - name: Save the stacks of all processes for the cause analysis
+          ansible.builtin.raw: >-
+            sudo -n /usr/sbin/spindump -notarget 5 100 -noFile -noBinary
+            > "/var/tmp/stacks-$(/bin/date +%Y%m%dT%H%M%S).txt"
+          changed_when: true
+          failed_when: false
+
+        - name: Restart the two services that approve program starts
+          ansible.builtin.raw: sudo -n /usr/bin/killall -KILL syspolicyd tccd
+          changed_when: true
+          failed_when: false
+
+        - name: Check program starts again
+          ansible.builtin.raw: "{{ workstation_recovery_probe }}"
+          register: workstation_recovery_after
+          changed_when: false
+          failed_when: false
+          retries: 3
+          delay: 5
+          until: workstation_recovery_after.rc == 0
+
+        - name: Restart the workstation when program starts still wait
+          when: workstation_recovery_after.rc != 0
+          block:
+            # The restart may end the connection before the command returns.
+            - name: Restart the workstation
+              ansible.builtin.raw: sudo -n /sbin/shutdown -r now
+              changed_when: true
+              failed_when: false
+              ignore_unreachable: true
+
+            - name: Wait until the workstation accepts logins again
+              ansible.builtin.wait_for:
+                host: "{{ inventory_hostname }}"
+                port: 22
+                delay: 120
+                timeout: 600
+              delegate_to: localhost
+
+            - name: Check that programs start after the restart
+              ansible.builtin.raw: "{{ workstation_recovery_probe }}"
+              register: workstation_recovery_final
+              changed_when: false
+              failed_when: workstation_recovery_final.rc != 0
