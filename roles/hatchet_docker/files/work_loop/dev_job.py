@@ -15,6 +15,8 @@ PROFILES = Path(__file__).resolve().parent / "profiles"
 REPO_LINE = re.compile(r"repo:\s*([\w.-]+/[\w.-]+)")
 PROFILE_LINE = re.compile(r"profile:\s*([a-z0-9-]+)")
 PLAN_MARK = "dev-job plan:"
+EARLIER_MARK = "Earlier comments, newest first:"
+LOOP_MARKS = ("openhands:", "dev-job", "work-loop audit")
 RESULT = re.compile(
     r"openhands:(done|failed) (\S+) task=(\S+) attempt=(\S+) repo=(\S+) head=(\S+) reason=(.+)",
 )
@@ -27,7 +29,7 @@ def job_state(task: dict) -> dict:
     for note in notes(task["id"]):
         text = note["text"]
         if text.startswith("openhands:dispatch "):
-            line, _, plan = text.partition("\n")
+            line, _, plan = text.partition(EARLIER_MARK)[0].partition("\n")
             return {**task, **after, "dispatch": line, "plan": plan.strip(), "dispatched_at": note["created"]}
         if text.startswith(("openhands:done", "openhands:failed")):
             after.setdefault("result", text)
@@ -37,10 +39,13 @@ def job_state(task: dict) -> dict:
 
 
 def dispatch_comment(task_id: int, attempt: str) -> str:
-    """Start one attempt. The comment carries the latest plan, because OpenHands reads no other comment."""
+    """Start one attempt. The comment carries the latest plan and the other comments, because OpenHands reads no comment."""
+    texts = [note["text"] for note in notes(task_id)]
+    parts = [text for text in texts if text.startswith(PLAN_MARK)][:1]
+    if earlier := [text for text in texts if not text.startswith(LOOP_MARKS)]:
+        parts.append(f"{EARLIER_MARK}\n" + "\n---\n".join(earlier)[:4000])
     line = f"openhands:dispatch task={task_id} attempt={attempt}"
-    plan = next((note["text"] for note in notes(task_id) if note["text"].startswith(PLAN_MARK)), "")
-    return f"<pre>{line}\n{escape(plan, quote=False)}</pre>" if plan else line
+    return f"<pre>{escape(chr(10).join([line, *parts]), quote=False)}</pre>" if parts else line
 
 
 def is_running(job: dict) -> bool:

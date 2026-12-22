@@ -10,10 +10,6 @@ from typing import Any
 from hatchet_sdk import Context
 
 
-def caller(request_id: str) -> str:
-    return f"[caller: hatchet-work-loop; request: {request_id}]\n"
-
-
 def emit(ctx: Context, event: dict) -> None:
     """Log one work-loop event to Hatchet and as one JSON line on stdout."""
     line = json.dumps({"source": "hatchet-work-loop", **event}, default=str)
@@ -42,19 +38,6 @@ def chat(body: dict) -> str:
         timeout=int(os.environ.get("WORK_LOOP_AGENT_TIMEOUT_S", "900")),
     )
     return reply["choices"][0]["message"]["content"]
-
-
-def ask(model: str, content: str) -> str:
-    """Send one user message to a router agent and return its reply text."""
-    return chat({"model": model, "messages": [{"role": "user", "content": content}]})
-
-
-def answer_json(reply: str) -> dict:
-    """Return the one JSON object an agent answered with, fenced or not."""
-    start, end = reply.find("{"), reply.rfind("}")
-    if start < 0 or end < start:
-        raise ValueError("the agent's answer holds no JSON object")
-    return json.loads(reply[start : end + 1])
 
 
 def load_entries(folder: Path, settings: dict[str, str]) -> dict[str, dict]:
