@@ -59,12 +59,15 @@ def test_dispatch_takes_the_highest_priority_then_the_oldest_and_comments_last(l
     assert loop.model.asked == []
 
 
-def test_the_dispatch_comment_repeats_the_latest_plan(loop):
+def test_the_dispatch_comment_repeats_the_latest_plan_and_the_other_comments(loop, work_loop):
     old, new = (f"<pre>dev-job plan:\nrepo: o/r\n{text}</pre>" for text in ("1. Old.", "1. Add &lt;x&gt;."))
-    vikunja = LoopVikunja(ready(2, comments=[old, new, "a remark"]))
+    vikunja = LoopVikunja(ready(2, comments=["first", old, DONE.format(2), new, "a &lt;b&gt; remark"]))
     loop("dispatch", vikunja)
     first, rest = vikunja.texts(2)[0].split("\n", 1)
-    assert first.startswith("<pre>openhands:dispatch task=2 attempt=") and rest == new.removeprefix("<pre>")
+    assert first.startswith("<pre>openhands:dispatch task=2 attempt=") and rest == (
+        "dev-job plan:\nrepo: o/r\n1. Add &lt;x&gt;.\nEarlier comments, newest first:\na &lt;b&gt; remark\n---\nfirst</pre>"
+    )
+    assert work_loop.job_state({"id": 2})["plan"] == "dev-job plan:\nrepo: o/r\n1. Add <x>."
 
 
 def test_only_a_fresh_dispatch_without_a_result_takes_a_slot(loop):

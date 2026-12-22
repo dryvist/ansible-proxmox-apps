@@ -161,8 +161,9 @@ workflow runs every ten minutes on open tasks labelled `dev-job`. A task may nam
 `repo: <owner>/<name>` line and a job profile on a `profile: <name>` line (`files/work_loop/profiles/`). Each stage is
 its own session. The `dev_plan` judgment plans the job and names a repository from the allowlist when the task names
 none; the workflow writes both into a comment and adds `dev-job:planned` and `openhands:ready`. The dispatch comment
-repeats them for OpenHands, which implements the plan and opens a pull request. The loop never changes a task's
-description. The workflow then waits for every check on that pull request to pass, and the `dev_validate` judgment
+repeats them and the task's other comments, because OpenHands cannot read comments. OpenHands implements the plan, opens
+a pull request and adds one result comment, which the workflow reads. The loop never changes a task's description.
+The workflow then waits for every check on that pull request to pass, and the `dev_validate` judgment
 compares the diff with the plan. It ends the job with `dev-job:validated` or with `dev-job:blocked` and a comment that
 names the reason. After the merge the task stays open with the label `check:stale`, because a rollout or its proof can
 still be missing.
