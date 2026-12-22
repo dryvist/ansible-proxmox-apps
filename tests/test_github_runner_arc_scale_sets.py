@@ -53,7 +53,7 @@ def test_runner_container_names_its_image_command_and_apt_cache():
     runner = next(container for container in containers if container["name"] == "runner")
 
     assert _render_value(runner["image"]) == DEFAULTS["github_runner_arc_runner_image"]
-    assert DEFAULTS["github_runner_arc_runner_image"].startswith("ghcr.io/actions/actions-runner:")
+    assert DEFAULTS["github_runner_arc_runner_image"].startswith("ghcr.io/home-operations/actions-runner:")
     assert runner["command"] == ["/home/runner/run.sh"]
     env = {entry["name"]: entry["value"] for entry in runner["env"]}
     cache = "http://cache.example.com:3142"
