@@ -35,6 +35,8 @@ EXPECTED_RULE_FILES = {
     "workstation-program-start.yml",
     "router-key-refused.yml",
     "claude-usage-pace.yml",
+    "pgbackrest-backup-age.yml",
+    "zfs-quota-and-replica-freshness.yml",
 }
 CONTACT_POINT = "critical-slack-contact-point.yml"
 
@@ -54,7 +56,7 @@ class GrafanaStackReleaseAlerting(unittest.TestCase):
 
     def test_the_dashboard_archive_uses_the_canonical_release(self):
         version = self.defaults["grafana_stack_dashboards_version"]
-        self.assertEqual(version, "v1.64.0")
+        self.assertEqual(version, "v1.64.1")
         rendered_url = jinja2.Environment().from_string(
             self.defaults["grafana_stack_dashboards_url"]
         ).render(grafana_stack_dashboards_version=version)
