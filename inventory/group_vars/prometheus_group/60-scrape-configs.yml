@@ -93,6 +93,15 @@ prometheus_stack_extra_scrape_configs: |
     metrics_path: /metrics
     static_configs:
       - targets: {{ gatus_scrape_targets | to_json }}
+  {% if tofu_data.constants.service_ports.homeassistant_web is defined %}
+  # Home Assistant exports only whether its leak, radon and smoke sensors report.
+  # The apex name is the server that reads the sensors.
+  - job_name: home_assistant
+    scrape_interval: 60s
+    metrics_path: /api/prometheus
+    static_configs:
+      - targets: ["homeassistant.{{ tofu_data.domain }}:{{ tofu_data.constants.service_ports.homeassistant_web }}"]
+  {% endif %}
   # ARC's own listener metrics (gha_job_startup_duration_seconds and the
   # assigned/started/completed counters) — the native queue-time source for
   # the self-hosted pool once apps #1932 lands and exposes it on a
