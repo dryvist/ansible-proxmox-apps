@@ -5,7 +5,7 @@ pinned-version native systemd service, exposing a Prometheus `/metrics`
 endpoint on port `9130`: per-port, per-VLAN and WAN counters, client counts,
 and AP/gateway health the UniFi controller does not stream natively.
 
-This is the same controller-staged-binary pattern as `roles/node_exporter`
+This is the same controller-staged-binary pattern as `jacobpevans.observability.node_exporter`
 (#2162): the release tarball is fetched once on the Ansible controller
 (unrestricted egress) and copied to the guest, since this guest sits behind
 the `outbound-internal` firewall group.

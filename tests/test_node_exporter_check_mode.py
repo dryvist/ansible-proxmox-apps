@@ -1,13 +1,25 @@
 """Check-mode contracts for node_exporter installation."""
 
-import yaml
+from pathlib import Path
 
-from health_probes_check_mode_support import REPO, _tasks_in
+import yaml
+from ansible import constants as C
+
+from health_probes_check_mode_support import _tasks_in
+
+# Read the installed role used by the production FQCN caller.
+ROLE = next(
+    path
+    for path in (
+        Path(entry).expanduser() / "ansible_collections/jacobpevans/observability/roles/node_exporter"
+        for entry in C.COLLECTIONS_PATHS
+    )
+    if path.is_dir()
+)
 
 
 def test_node_exporter_guest_copy_gates_check_mode_unpack_and_binary_copy():
-    relative_path = "roles/node_exporter/tasks/main.yml"
-    tasks = yaml.safe_load((REPO / relative_path).read_text(encoding="utf-8"))
+    tasks = yaml.safe_load((ROLE / "tasks/main.yml").read_text(encoding="utf-8"))
     task_by_name = {task.get("name"): task for task in _tasks_in(tasks)}
 
     stage = task_by_name["Stage the pinned node_exporter release tarball on the controller"]
@@ -49,8 +61,8 @@ def test_node_exporter_guest_copy_gates_check_mode_unpack_and_binary_copy():
 
 
 def test_node_exporter_service_steps_skip_a_missing_unit_in_check_mode():
-    tasks = yaml.safe_load((REPO / "roles/node_exporter/tasks/main.yml").read_text(encoding="utf-8"))
-    handlers = yaml.safe_load((REPO / "roles/node_exporter/handlers/main.yml").read_text(encoding="utf-8"))
+    tasks = yaml.safe_load((ROLE / "tasks/main.yml").read_text(encoding="utf-8"))
+    handlers = yaml.safe_load((ROLE / "handlers/main.yml").read_text(encoding="utf-8"))
     task_by_name = {task.get("name"): task for task in _tasks_in(tasks)}
     names = [task.get("name") for task in _tasks_in(tasks)]
 

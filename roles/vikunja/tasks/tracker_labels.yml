@@ -1,7 +1,8 @@
 ---
 # Reconcile the declared tracker labels
-# (defaults/main/17-tracker-conventions.yml) as the role's managing user:
-# list the tracker's labels, rename declared old titles in place, then create
+# (defaults/main/17-tracker-conventions.yml) as the automation account that
+# owns the tracker's labels, because only a label's creator may rename it:
+# list its labels, rename declared old titles in place, then create
 # every declared title that does not exist. Existing labels keep their IDs,
 # colours and descriptions. Nothing here ever deletes or merges a label.
 #
@@ -9,14 +10,18 @@
 # reads the tracker and the note at the bottom can report what a real run
 # would rename or create; neither write runs there.
 
-- name: Log in to Vikunja as the managing user
+- name: Build the owner credential map for the tracker labels
+  ansible.builtin.include_tasks: project_share_owner_password_map.yml
+  no_log: true
+
+- name: Log in to Vikunja as the label owner
   ansible.builtin.uri:
     url: "http://localhost:{{ vikunja_port }}/api/v1/login"
     method: POST
     body_format: json
     body:
-      username: "{{ vikunja_admin_user }}"
-      password: "{{ vikunja_admin_password }}"
+      username: "{{ vikunja_agent_boards_owner_username }}"
+      password: "{{ vikunja_project_share_owner_password_map[vikunja_agent_boards_owner_username] }}"
     status_code: [200]
     timeout: "{{ vikunja_api_timeout }}"
   # A login creates no tracker state, so it must not report changed on a run
