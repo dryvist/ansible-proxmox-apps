@@ -1,5 +1,6 @@
 ## Managed by Ansible (grafana_stack role) — do not edit by hand.
-## Grafana unified-alerting file provisioning: operator workstation load.
+## Grafana unified-alerting file provisioning: operator workstation load, and
+## whether the always-on workstation still starts new programs.
 ## The native node exporter route adds `host_role=workstation` to this metric.
 ---
 apiVersion: 1
@@ -36,3 +37,35 @@ groups:
         labels: {severity: warning}
         annotations:
           summary: "Operator workstation load metric is missing or exceeded {{ grafana_stack_alert_workstation_load5 }} for 10m."
+
+      # The workstation's collector starts one program every 15 seconds and
+      # publishes this metric each time. A growing age means that new programs
+      # do not start or that the workstation is not reachable.
+      - uid: workstation-program-start-stalled
+        title: Operator workstation starts no new programs
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: {from: 600, to: 0}
+            datasourceUid: victoriametrics
+            model:
+              expr: time() - max(tlast_over_time(mac_program_start_ok[6h]))
+              instant: true
+              refId: A
+          - refId: B
+            relativeTimeRange: {from: 0, to: 0}
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [{{ grafana_stack_alert_workstation_program_start_age_seconds }}]}
+              refId: B
+        for: 0s
+        noDataState: Alerting
+        execErrState: Error
+        labels: {severity: critical}
+        annotations:
+          summary: >-
+            The operator workstation has started no new program for
+            {{ '{{' }} $values.A {{ '}}' }} seconds.
