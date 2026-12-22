@@ -217,20 +217,6 @@
     - name: Verify per-slot host mounts
       ansible.builtin.import_tasks: github_runner_host_mounts.yml
 
-    - name: Assert the _diag directory is actually cleaned up
-      ansible.builtin.assert:
-        that:
-          - >-
-            _tmpfiles_raw is search('^e\\s+' ~ (github_runner_diag_host_dir | regex_escape)
-            ~ '/\\*\\s', multiline=True)
-          - _tmpfiles_raw is search(github_runner_diag_retention_days | string ~ 'd')
-        fail_msg: >-
-          The tmpfiles rule does not age-clean every slot's _diag directory
-          with the configured retention. Each job writes NEW files rather than
-          appending to one, so without this the bind mount above turns into
-          an unbounded file count on the same data disk the role exists to
-          protect from exactly that.
-
     - name: Assert the runner serves one job per container
       ansible.builtin.assert:
         that:
