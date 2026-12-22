@@ -255,7 +255,9 @@ def dev_job_run(input: dict[str, Any] | None, ctx: Context) -> dict:
     backoff_max=timedelta(minutes=2),
 )
 def fanout_item(input: dict[str, Any], ctx: Context) -> dict:
-    return run_item(FANOUTS[input["entry"]], int(input["id"]), input.get("dry_run", False))
+    result = run_item(FANOUTS[input["entry"]], int(input["id"]), input.get("dry_run", False))
+    emit(ctx, {"event": "fanout-item", "entry": input["entry"], **result})
+    return result
 
 
 @hatchet.task(
