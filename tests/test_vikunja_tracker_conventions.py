@@ -24,6 +24,11 @@ LABEL_TITLES = [
     "check:stale",
     "check:duplicate",
     "coding:no",
+    "dev-job",
+    "dev-job:planned",
+    "dev-job:validated",
+    "dev-job:blocked",
+    "review",
 ]
 LABEL_RENAMES = {
     "needs-split": "needs:split",
