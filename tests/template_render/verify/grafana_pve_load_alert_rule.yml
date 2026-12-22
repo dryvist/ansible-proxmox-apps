@@ -49,6 +49,23 @@
         _pve_load_rule: "{{ _pve_load_group.rules[0] }}"
         _pve_load_expr: "{{ _pve_load_rule.data[0].model.expr }}"
 
+    - name: Assert the disk-stall rule rates kernel IO pressure over the sustained window
+      ansible.builtin.assert:
+        that:
+          - _pve_disk_stall_rule.uid == 'pve-host-disk-stall-high'
+          - _pve_disk_stall_rule.for == '30m'
+          - _pve_disk_stall_rule.labels.severity == 'warning'
+          - "'node_pressure_io_stalled_seconds_total' in _pve_disk_stall_expr"
+          - >-
+            _pve_disk_stall_rule.data[1].model.conditions[0].evaluator.params[0]
+            | float == grafana_stack_alert_pve_disk_stall_ratio | float
+        fail_msg: >-
+          The PVE disk-stall alert must rate the node exporter IO pressure
+          metric and use the role threshold.
+      vars:
+        _pve_disk_stall_rule: "{{ _pve_load_group.rules[1] }}"
+        _pve_disk_stall_expr: "{{ _pve_disk_stall_rule.data[0].model.expr }}"
+
     - name: Assert delivery schedule, throttling, and destination
       ansible.builtin.assert:
         that:

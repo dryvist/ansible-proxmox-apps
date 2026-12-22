@@ -1,4 +1,4 @@
-## Grafana unified-alerting file provisioning: PVE host load.
+## Grafana unified-alerting file provisioning: PVE host load and disk stall.
 apiVersion: 1
 
 groups:
@@ -39,4 +39,33 @@ groups:
           summary: >-
             PVE host {{ '{{' }} $labels.instance {{ '}}' }} 15-minute load
             average per core exceeds {{ grafana_stack_alert_pve_load_per_core_ratio }}.
+      - uid: pve-host-disk-stall-high
+        title: PVE host disk stall high
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: {from: 1800, to: 0}
+            datasourceUid: prometheus
+            model:
+              expr: >-
+                rate(node_pressure_io_stalled_seconds_total{job="pve_node_exporter"}[30m])
+              instant: true
+              refId: A
+          - refId: B
+            relativeTimeRange: {from: 0, to: 0}
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [{{ grafana_stack_alert_pve_disk_stall_ratio }}]}
+              refId: B
+        for: 30m
+        noDataState: OK
+        execErrState: Error
+        labels: {severity: warning}
+        annotations:
+          summary: >-
+            PVE host {{ '{{' }} $labels.instance {{ '}}' }} spends more than
+            {{ grafana_stack_alert_pve_disk_stall_ratio }} of its time stalled on disk.
 {% endif %}
