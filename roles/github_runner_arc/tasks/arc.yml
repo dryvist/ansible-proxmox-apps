@@ -92,16 +92,64 @@
       scaleSetLabels: "{{ item.labels.split(',') }}"
       minRunners: "{{ item.min_runners }}"
       maxRunners: "{{ item.max_runners }}"
-      containerMode:
-        type: dind
+      # The chart's own Docker-in-Docker pod, written out as its values.yaml
+      # documents: containerMode takes no arguments for the Docker daemon.
       template:
         spec:
+          initContainers:
+            - name: init-dind-externals
+              image: "{{ github_runner_arc_runner_image }}"
+              command: ["cp"]
+              args: ["-r", "/home/runner/externals/.", "/home/runner/tmpDir/"]
+              volumeMounts:
+                - name: dind-externals
+                  mountPath: /home/runner/tmpDir
+            - name: dind
+              image: "{{ github_runner_arc_dind_image }}"
+              args: >-
+                {{ ['dockerd', '--host=unix:///var/run/docker.sock', '--group=$(DOCKER_GROUP_GID)']
+                   + (['--registry-mirror=http://' ~ package_cache_registry,
+                       '--insecure-registry=' ~ package_cache_registry]
+                      if package_cache_registry | default('', true) else []) }}
+              env:
+                - name: DOCKER_GROUP_GID
+                  value: "123"
+              securityContext:
+                privileged: true
+              restartPolicy: Always
+              startupProbe:
+                exec:
+                  command: ["docker", "info"]
+                initialDelaySeconds: 0
+                failureThreshold: 24
+                periodSeconds: 5
+              volumeMounts:
+                - name: work
+                  mountPath: /home/runner/_work
+                - name: dind-sock
+                  mountPath: /var/run
+                - name: dind-externals
+                  mountPath: /home/runner/externals
           containers:
             - name: runner
               image: "{{ github_runner_arc_runner_image }}"
               command: ["/home/runner/run.sh"]
-              # Molecule scenarios point apt at this cache; empty means none.
               env:
+                - name: DOCKER_HOST
+                  value: unix:///var/run/docker.sock
+                - name: RUNNER_WAIT_FOR_DOCKER_IN_SECONDS
+                  value: "120"
+                # The PyPI mirror for a job's pip, which ignores an empty value.
+                # PIP_QUIET keeps pip from printing the address into the job log.
+                - name: PIP_INDEX_URL
+                  value: "{{ package_cache_pypi_index_url | default('', true) }}"
+                - name: PIP_TRUSTED_HOST
+                  value: >-
+                    {{ package_cache_pypi_index_url | default('', true)
+                       | urlsplit('hostname') | default('', true) }}
+                - name: PIP_QUIET
+                  value: "1"
+                # Molecule scenarios point apt at this cache; empty means none.
                 - name: APT_PROXY_URL
                   value: "{{ github_runner_apt_proxy_url | default('', true) }}"
                 # Workflows read this address, as on the fixed runner slots.
@@ -114,6 +162,18 @@
                 limits:
                   cpu: "{{ item.cpu_limit | default(github_runner_arc_runner_cpu_limit, true) }}"
                   memory: "{{ item.memory_limit | default(github_runner_arc_runner_memory_limit, true) }}"
+              volumeMounts:
+                - name: work
+                  mountPath: /home/runner/_work
+                - name: dind-sock
+                  mountPath: /var/run
+          volumes:
+            - name: dind-sock
+              emptyDir: {}
+            - name: dind-externals
+              emptyDir: {}
+            - name: work
+              emptyDir: {}
   loop: "{{ github_runner_arc_scale_sets }}"
   loop_control:
     label: "{{ item.name }}"

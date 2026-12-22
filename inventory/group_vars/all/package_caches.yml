@@ -1,0 +1,18 @@
+---
+# Addresses of the estate's package caches, for every role that hands one to a tool.
+# Each is empty when the inventory declares no such cache.
+
+# Pull-through image registry as host:port. It speaks plain HTTP.
+package_cache_registry: >-
+  {{ (groups['registry_group'] | sort | first) ~ '.' ~ tofu_data.domain ~ ':'
+     ~ hostvars.get('localhost', {}).get('tofu_data', {}).get('constants', {})
+       .get('service_ports', {}).get('registry', 5000)
+     if groups['registry_group'] | default([]) | length > 0 else '' }}
+
+# devpi serves its PyPI mirror under this path, not at the server root.
+package_cache_pypi_url: >-
+  {{ (tofu_data | default({})).get('cache_proxy_urls', {}).get('pypi_cache', [])
+     | first | default('', true) }}
+package_cache_pypi_index_url: >-
+  {{ (package_cache_pypi_url | regex_replace('/+$', '') ~ '/root/pypi/+simple/')
+     if package_cache_pypi_url else '' }}
