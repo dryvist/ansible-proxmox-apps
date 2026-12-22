@@ -108,12 +108,26 @@ def answered_labels(entry: dict, answer: dict) -> set[str]:
     return titles
 
 
+def ask(entry: dict, data: dict) -> dict:
+    """Ask the entry's question, and its second one if it has any: only a value that both give is kept."""
+    answer = decide(entry, data)
+    check = entry.get("check")
+    if not check:
+        return answer
+    facts = decide({"name": f"{entry['name']}-check", **check}, data)
+    value = next((value for fact, value in check["values"].items() if facts[fact]["answer"]), check["otherwise"])
+    kept = {} if value == answer[check["field"]] else {
+        check["field"]: None, **dict.fromkeys(entry["add_labels"], check["label"]), "first": answer
+    }
+    return {**answer, **kept, "facts": facts}
+
+
 def run_item(entry: dict, task_id: int, dry_run: bool = False) -> dict:
     """Fill the entry's empty fields and add its labels on one task; return the answer and the values written."""
     task = api(f"v1/tasks/{task_id}")
     if entry["fill"] and not dry_run and not any(task.get(name) in EMPTY for name in entry["fill"]):
         return {"id": task_id, "wrote": {}}
-    answer = decide(entry, view(entry, task))
+    answer = ask(entry, view(entry, task))
     if dry_run:
         return {"id": task_id, "wrote": {}, "answer": answer}
     # The model call takes seconds, so the task is read again: a value someone set meanwhile stays.
