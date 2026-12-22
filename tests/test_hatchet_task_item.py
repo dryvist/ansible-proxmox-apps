@@ -78,6 +78,24 @@ def test_item_fills_the_empty_field_and_a_second_run_writes_nothing(item):
     assert vikunja.writes == []
 
 
+@pytest.mark.parametrize(
+    ("true_facts", "wrote"),
+    [
+        ({"broken"}, {"priority": 3, "labels": ["gpu:no"]}),
+        ({"broken", "only_idea"}, {"labels": ["check:priority"]}),
+        (set(), {"labels": ["check:priority"]}),
+    ],
+)
+def test_a_value_is_written_only_when_the_second_question_gives_the_same(item, monkeypatch, true_facts, wrote):
+    entry = sys.modules["router_io"].load_entries(ROOT / "roles/hatchet_docker/files/work_loop/fanout", {})["triage"]
+    monkeypatch.setitem(ENTRY, "check", entry["check"])
+    facts = {name: {"words": "", "answer": name in true_facts} for name in entry["check"]["schema"]["properties"]}
+    answers, vikunja = iter([ANSWER, facts]), FakeVikunja()
+    vikunja.labels["check:priority"] = 5
+    assert item(vikunja, lambda: next(answers))["wrote"] == wrote
+    assert vikunja.task["priority"] == wrote.get("priority", 0)
+
+
 @pytest.mark.parametrize("priority", [0, 5])
 def test_dry_run_returns_the_answer_and_writes_nothing(item, priority):
     vikunja = FakeVikunja(priority=priority)
@@ -88,7 +106,7 @@ def test_dry_run_returns_the_answer_and_writes_nothing(item, priority):
 def test_a_filter_in_the_run_input_needs_a_dry_run_which_writes_nothing(work_loop, monkeypatch):  # noqa: F811
     module, vikunja, ctx = sys.modules["task_item"], FakeVikunja(priority=5), FakeContext()
     monkeypatch.setattr(module, "api", vikunja)
-    monkeypatch.setattr(module, "decide", lambda entry, data: ANSWER)
+    monkeypatch.setattr(module, "ask", lambda entry, data: ANSWER)
     module.project_title.cache_clear()
     snapshot, one = work_loop.fanout_snapshot, work_loop.fanout_item
 

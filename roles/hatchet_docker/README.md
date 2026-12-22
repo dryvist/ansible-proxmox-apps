@@ -119,6 +119,11 @@ one file, `files/work_loop/fanout/<name>.toml`, which becomes the workflow `fano
 | `add_labels` | Answer keys that hold label titles to add; labels must exist and are never removed |
 | `crons`, `events` | Optional triggers |
 | `prompt`, `[schema]` | The fixed prompt and the JSON schema of the answer |
+| `[check]` | Optional second question with its own `prompt` and `schema` that asks for facts, each with an `answer` |
+
+With `[check]`, the first true fact in `values` gives a value, or `otherwise` when none is true. When it equals the first
+answer's `field`, the item is written as answered. When not, the task gets only the label `label`. This doubles the model
+calls.
 
 The run input takes `ids` or `limit` to choose tasks. `dry_run: true` asks the model about every chosen task, also one
 whose `fill` fields are set, and writes nothing. Only a dry run may also set `filter` in place of the entry's own: with a
