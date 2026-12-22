@@ -23,7 +23,7 @@ NAMES = {
     "arc-heavy-public",
 }
 LABEL_VARIABLES = {
-    **yaml.safe_load((ROOT / "roles" / "github_runner" / "defaults" / "main.yml").read_text(encoding="utf-8")),
+    **yaml.safe_load((ROOT / "roles" / "github_runner" / "defaults" / "main" / "00-runner.yml").read_text(encoding="utf-8")),
     **yaml.safe_load((ROOT / "inventory" / "group_vars" / "docker_vms.yml").read_text(encoding="utf-8")),
     **INVENTORY,
 }

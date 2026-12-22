@@ -13,8 +13,11 @@ journald through the local syslog socket.
 | `raw_cache_port` | `8080` | Listening TCP port. |
 | `raw_cache_cache_max_size` | `20g` | Nginx cache size ceiling. |
 | `raw_cache_cache_dir` | `/var/cache/raw-cache` | Bounded Nginx cache directory. |
-| `raw_cache_upstreams` | GitHub raw, GitHub releases, Hermes assets, Node.js releases | Named HTTPS origins served by this cache. |
+| `raw_cache_upstreams` | GitHub raw, GitHub releases, Hermes assets, Node.js releases, Nix binary cache | Named HTTPS origins served by this cache. |
 | `raw_cache_resolvers` | `ansible_dns.nameservers` | DNS servers used for redirect targets. |
+
+A Nix client can use the `nixos_cache` upstream as a substituter by adding
+`http://<cache host>:8080/nixos_cache` to `substituters`.
 
 Nginx 1.30.8 was released on 2026-11-23, more than three days before this
 pin was set: [official stable release](https://nginx.org/en/CHANGES-1.30).
