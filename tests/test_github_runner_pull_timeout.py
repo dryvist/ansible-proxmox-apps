@@ -7,7 +7,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 TASKS_FILE = ROOT / "roles" / "github_runner" / "tasks" / "main.yml"
-DEFAULTS_FILE = ROOT / "roles" / "github_runner" / "defaults" / "main.yml"
+DEFAULTS_FILE = ROOT / "roles" / "github_runner" / "defaults" / "main" / "00-runner.yml"
 TASK_NAME = "Pull the runner image"
 PULL_TIMEOUT_VARIABLE = "{{ github_runner_image_pull_timeout }}"
 

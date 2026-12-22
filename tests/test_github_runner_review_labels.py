@@ -10,7 +10,11 @@ from app_agent_helpers import _render
 ROLE = Path(__file__).resolve().parents[1] / "roles" / "github_runner"
 ENV = (ROLE / "templates" / "runner.env.j2").read_text(encoding="utf-8")
 AGENT = (ROLE / "templates" / "openbao-agent.hcl.j2").read_text(encoding="utf-8")
-DEFAULTS = yaml.safe_load((ROLE / "defaults" / "main.yml").read_text(encoding="utf-8"))
+DEFAULTS = {
+    name: value
+    for path in sorted((ROLE / "defaults" / "main").glob("*.yml"))
+    for name, value in yaml.safe_load(path.read_text(encoding="utf-8")).items()
+}
 MAIN_TASKS = yaml.safe_load((ROLE / "tasks" / "main.yml").read_text(encoding="utf-8"))
 
 

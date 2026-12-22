@@ -8,7 +8,11 @@ from app_agent_helpers import _render
 
 
 ROLE = Path(__file__).resolve().parents[1] / "roles" / "github_runner"
-DEFAULTS = yaml.safe_load((ROLE / "defaults" / "main.yml").read_text(encoding="utf-8"))
+DEFAULTS = {
+    name: value
+    for path in sorted((ROLE / "defaults" / "main").glob("*.yml"))
+    for name, value in yaml.safe_load(path.read_text(encoding="utf-8")).items()
+}
 VALIDATION_TASKS = yaml.safe_load((ROLE / "tasks" / "validate_pool_limits.yml").read_text(encoding="utf-8"))
 MEMORY_CONDITION = next(
     condition

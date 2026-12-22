@@ -41,7 +41,7 @@ def test_enterprise_defaults_render_the_enterprise_url():
     )
 
 
-def test_runner_container_names_its_image_and_command():
+def test_runner_container_names_its_image_command_and_environment():
     scale_set_task = next(
         task
         for task in TASKS
@@ -53,8 +53,14 @@ def test_runner_container_names_its_image_and_command():
     runner = next(container for container in containers if container["name"] == "runner")
 
     assert _render_value(runner["image"]) == DEFAULTS["github_runner_arc_runner_image"]
-    assert DEFAULTS["github_runner_arc_runner_image"].startswith("ghcr.io/actions/actions-runner:")
+    assert DEFAULTS["github_runner_arc_runner_image"].startswith("ghcr.io/home-operations/actions-runner:")
     assert runner["command"] == ["/home/runner/run.sh"]
+    env = {entry["name"]: entry["value"] for entry in runner["env"]}
+    cache = "http://cache.example.com:3142"
+    assert _render_value(env["APT_PROXY_URL"], github_runner_apt_proxy_url=cache) == cache
+    assert not _render_value(env["APT_PROXY_URL"], github_runner_apt_proxy_url=None)
+    address = "https://openbao.example.com"
+    assert _render_value(env["OPENBAO_ADDR"], github_runner_bao_addr=address) == address
 
 
 def test_listener_pods_and_their_metrics_service_use_the_controller_namespace():
