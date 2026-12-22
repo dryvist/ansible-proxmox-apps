@@ -101,8 +101,8 @@ OpenHands project id, a repository allowlist, the three keys in `hatchet_docker_
 router key, Hindsight API key), and the Vikunja token it reads from OpenBao.
 
 Every judgment is one request to `hatchet_docker_work_loop_model`, bound to a JSON schema. Each file in `decisions/`
-holds one judgment's `prompt` and `[schema]`. The loop workflows read and write Vikunja through the Vikunja clerk, one
-task per write. At most `hatchet_docker_work_loop_max_runs` OpenHands runs are open at once.
+holds one judgment's `prompt` and `[schema]`. `dispatch` and `audit` read and write Vikunja through the Vikunja
+clerk, one task per write. At most `hatchet_docker_work_loop_max_runs` OpenHands runs are open at once.
 
 ### Fan-out catalog
 
@@ -111,7 +111,8 @@ one file, `files/work_loop/fanout/<name>.toml`, which becomes the workflow `fano
 
 | Key | Purpose |
 | --- | --- |
-| `filter` | Vikunja filter that lists the tasks, newest first |
+| `filter` | Vikunja filter that lists the tasks, newest first; `{title}` stands for that label's id |
+| `include_nulls` | Optional; `true` also lists tasks whose filtered field is empty |
 | `limit` | Most tasks per run |
 | `show` | Task fields the model sees; `project` and `labels` are given by name, and today's date comes last |
 | `fill` | Task fields the run writes, each only while it is empty |
@@ -144,10 +145,12 @@ outcome to both after the clerk requests apply. Memory is advisory. It stays off
 
 ### Development jobs
 
-The `dev-job` workflow runs every ten minutes on open tasks labelled `dev-job`. A job task names its repository on
-a `repo: <owner>/<name>` line and may name a job profile on a `profile: <name>` line (`files/work_loop/profiles/`).
-Each stage is its own session. The `dev_plan` judgment plans the job; the workflow appends the plan to the description
-and adds `dev-job:planned` and `openhands:ready`, so the dispatch workflow hands it to OpenHands, which implements it
-and opens a pull request. The workflow then waits for every check on that pull request to pass, and the `dev_validate`
-judgment compares the diff with the plan. It ends the job with `dev-job:validated` or with `dev-job:blocked` and a
-comment that names the reason.
+The `dev-job` workflow runs every ten minutes on open tasks labelled `dev-job`. It reads and writes Vikunja through
+its REST API and never changes a task's description. A task may name its repository on a `repo: <owner>/<name>` line
+and a job profile on a `profile: <name>` line (`files/work_loop/profiles/`). Each stage is its own session. The
+`dev_plan` judgment plans the job and names a repository from the allowlist when the task names none; the workflow
+writes both into a comment and adds `dev-job:planned` and `openhands:ready`. The dispatch workflow then hands the task
+to OpenHands, which implements it and opens a pull request. The workflow then waits for every check on that pull
+request to pass, and the `dev_validate` judgment compares the diff with the plan. It ends the job with
+`dev-job:validated` or with `dev-job:blocked` and a comment that names the reason. After the merge the task stays open
+with the label `check:stale`, because a rollout or its proof can still be missing.
