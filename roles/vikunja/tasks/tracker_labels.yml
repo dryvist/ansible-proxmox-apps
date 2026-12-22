@@ -5,6 +5,8 @@
 # list its labels, rename declared old titles in place, then create
 # every declared title that does not exist. Existing labels keep their IDs,
 # colours and descriptions. Nothing here ever deletes or merges a label.
+# One finished catalog task then carries every declared label, because an
+# account sees only labels it created or that sit on a task it can read.
 #
 # The login and the reads carry check_mode: false so a --check run still
 # reads the tracker and the note at the bottom can report what a real run
@@ -188,3 +190,97 @@
   when:
     - ansible_check_mode
     - vikunja_tracker_labels_missing | length > 0
+
+- name: Read the label owner's right on each board project
+  ansible.builtin.uri:
+    url: "http://localhost:{{ vikunja_port }}/api/v1/projects/{{ item }}"
+    method: GET
+    headers:
+      Authorization: "Bearer {{ vikunja_tracker_labels_login.json.token }}"
+    status_code: [200, 403, 404]
+    timeout: "{{ vikunja_api_timeout }}"
+  loop: "{{ vikunja_tracker_board_projects }}"
+  register: vikunja_tracker_label_catalog_reads
+  changed_when: false
+  check_mode: false
+  no_log: true
+
+- name: Pick the first board project the label owner can write
+  ansible.builtin.set_fact:
+    vikunja_tracker_label_catalog_project: >-
+      {{ vikunja_tracker_label_catalog_reads.results | default([], true)
+         | selectattr('status', 'defined')
+         | selectattr('status', 'equalto', 200)
+         | selectattr('x_max_permission', 'defined')
+         | selectattr('x_max_permission', 'in', ['1', '2', 1, 2])
+         | map(attribute='item') | first | default(0, true) }}
+
+- name: Find the label catalog task
+  ansible.builtin.uri:
+    url: >-
+      http://localhost:{{ vikunja_port }}/api/v1/projects/{{ vikunja_tracker_label_catalog_project }}/tasks?s={{
+      vikunja_tracker_label_catalog_title | urlencode }}
+    method: GET
+    headers:
+      Authorization: "Bearer {{ vikunja_tracker_labels_login.json.token }}"
+    status_code: [200]
+    timeout: "{{ vikunja_api_timeout }}"
+  register: vikunja_tracker_label_catalog_search
+  changed_when: false
+  check_mode: false
+  no_log: true
+  when: vikunja_tracker_label_catalog_project | int > 0
+
+- name: Create the label catalog task when it is absent
+  ansible.builtin.uri:
+    url: "http://localhost:{{ vikunja_port }}/api/v1/projects/{{ vikunja_tracker_label_catalog_project }}/tasks"
+    method: PUT
+    headers:
+      Authorization: "Bearer {{ vikunja_tracker_labels_login.json.token }}"
+    body_format: json
+    body:
+      title: "{{ vikunja_tracker_label_catalog_title }}"
+      description: "{{ vikunja_tracker_label_catalog_description }}"
+      done: true
+    status_code: [200, 201]
+    timeout: "{{ vikunja_api_timeout }}"
+  register: vikunja_tracker_label_catalog_created
+  when:
+    - not ansible_check_mode
+    - vikunja_tracker_label_catalog_project | int > 0
+    - >-
+      vikunja_tracker_label_catalog_search.json | default([], true)
+      | selectattr('title', 'equalto', vikunja_tracker_label_catalog_title) | list | length == 0
+  changed_when: true
+  no_log: true
+
+- name: Resolve the label catalog task
+  ansible.builtin.set_fact:
+    vikunja_tracker_label_catalog_task: >-
+      {{ (vikunja_tracker_label_catalog_search.json | default([], true)
+          + ([vikunja_tracker_label_catalog_created.json]
+             if vikunja_tracker_label_catalog_created.json is defined else []))
+         | selectattr('title', 'equalto', vikunja_tracker_label_catalog_title)
+         | first | default({}, true) }}
+
+- name: Put every declared label on the label catalog task
+  ansible.builtin.uri:
+    url: "http://localhost:{{ vikunja_port }}/api/v1/tasks/{{ vikunja_tracker_label_catalog_task.id }}/labels"
+    method: PUT
+    headers:
+      Authorization: "Bearer {{ vikunja_tracker_labels_login.json.token }}"
+    body_format: json
+    body: "{{ {'label_id': item.value | int} }}"
+    status_code: [200, 201]
+    timeout: "{{ vikunja_api_timeout }}"
+  loop: >-
+    {{ vikunja_tracker_label_ids | dict2items
+       | rejectattr('value', 'in', (vikunja_tracker_label_catalog_task.labels | default([], true)
+                                    | map(attribute='id') | list)) | list }}
+  loop_control:
+    label: "{{ item.key }}"
+  when:
+    - not ansible_check_mode
+    - vikunja_tracker_label_catalog_task.id is defined
+  changed_when: true
+  no_log: true
