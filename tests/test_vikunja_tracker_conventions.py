@@ -23,6 +23,7 @@ LABEL_TITLES = [
     "gpu:no",
     "check:stale",
     "check:duplicate",
+    "check:priority",
     "coding:no",
     "dev-job",
     "dev-job:planned",
