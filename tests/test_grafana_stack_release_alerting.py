@@ -31,6 +31,9 @@ EXPECTED_RULE_FILES = {
     "openhands-event-delivery.yml",
     "openhands-automation-runs.yml",
     "container-health.yml",
+    "pve-disk-stall.yml",
+    "workstation-program-start.yml",
+    "router-key-refused.yml",
 }
 CONTACT_POINT = "critical-slack-contact-point.yml"
 
@@ -50,7 +53,7 @@ class GrafanaStackReleaseAlerting(unittest.TestCase):
 
     def test_the_dashboard_archive_uses_the_canonical_release(self):
         version = self.defaults["grafana_stack_dashboards_version"]
-        self.assertEqual(version, "v1.61.1")
+        self.assertEqual(version, "v1.63.0")
         rendered_url = jinja2.Environment().from_string(
             self.defaults["grafana_stack_dashboards_url"]
         ).render(grafana_stack_dashboards_version=version)
