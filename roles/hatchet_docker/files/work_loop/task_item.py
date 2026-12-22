@@ -23,13 +23,17 @@ def api(path: str, body: dict | None = None, method: str | None = None) -> Any:
 
 
 def find(text: str, limit: int = 500, nulls: bool = False) -> list[dict]:
-    """Return up to `limit` tasks that match a Vikunja filter, newest first. `{title}` in it stands for that label's id."""
+    """Return up to `limit` tasks that match a Vikunja filter, newest first. `{title}` in it stands for that label's id.
+
+    A task whose title or description matches WORK_LOOP_SKIP_TOPICS is left out: those belong to a person.
+    """
+    skip = re.compile(os.environ["WORK_LOOP_SKIP_TOPICS"], re.IGNORECASE)
     wanted = re.sub(r"\{([^}]+)\}", lambda match: str(label_id(match[1])), text)
     query = {"filter": wanted, "filter_include_nulls": str(nulls).lower(), "sort_by": "id", "order_by": "desc"}
     tasks: list[dict] = []
     for page in count(1):
         batch = api(f"v1/tasks?{urlencode({**query, 'page': page, 'per_page': PAGE})}") or []
-        tasks += batch
+        tasks += [task for task in batch if not skip.search(f"{task['title']} {task.get('description') or ''}")]
         if len(batch) < PAGE or len(tasks) >= limit:
             return tasks[:limit]
 

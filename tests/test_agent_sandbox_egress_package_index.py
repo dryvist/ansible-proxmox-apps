@@ -10,7 +10,9 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 ROLE = ROOT / "roles" / "agent_sandbox"
-DEFAULTS = {}
+DEFAULTS = yaml.safe_load(
+    (ROOT / "inventory" / "group_vars" / "all" / "package_caches.yml").read_text(encoding="utf-8")
+)
 for defaults_file in sorted((ROLE / "defaults" / "main").glob("*.yml")):
     DEFAULTS.update(
         yaml.safe_load(defaults_file.read_text(encoding="utf-8")) or {}
@@ -60,7 +62,12 @@ def rendered_dispatch_profile(tofu_data: dict, **overrides) -> str:
         }
     )
     variables.update(overrides)
-    for name in ("agent_sandbox_pypi_cache_url", "agent_sandbox_package_index_url"):
+    for name in (
+        "package_cache_pypi_url",
+        "package_cache_pypi_index_url",
+        "agent_sandbox_pypi_cache_url",
+        "agent_sandbox_package_index_url",
+    ):
         variables[name] = render_text(variables[name], variables)
     return render(ROLE / "templates" / "agent-dispatch-profile.sh.j2", variables)
 

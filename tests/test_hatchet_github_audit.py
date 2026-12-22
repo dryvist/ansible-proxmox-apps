@@ -134,15 +134,41 @@ def test_a_classic_context_is_required_beside_the_ruleset_checks(work_loop, monk
     assert audit.pull_checks("o", "r", "3", "abc") == outcome
 
 
-@pytest.mark.parametrize(("left", "raised"), [("0", True), ("12", False)])
-def test_only_the_request_limit_of_github_is_an_error(work_loop, monkeypatch, left, raised):
+@pytest.mark.parametrize(("code", "left", "raised"), [(403, "0", True), (401, "12", True), (403, "12", False)])
+def test_only_a_refused_token_and_the_request_limit_are_errors(work_loop, monkeypatch, code, left, raised):
     def refuse(path):
-        raise HTTPError(path, 403, "rate limit exceeded", {"x-ratelimit-remaining": left}, None)
+        raise HTTPError(path, code, "refused", {"x-ratelimit-remaining": left}, None)
 
     audit = sys.modules["github_audit"]
     monkeypatch.setattr(audit, "github_json", refuse)
     if raised:
-        with pytest.raises(HTTPError, match="rate limit exceeded"):
+        with pytest.raises(HTTPError, match="refused"):
             audit.pull_checks("o", "r", "3", "abc")
     else:
         assert audit.pull_checks("o", "r", "3", "abc") == "pending"
+
+
+def test_the_read_token_is_minted_once_and_a_failed_login_is_an_error(work_loop, monkeypatch):
+    audit = sys.modules["github_audit"]
+    for name, value in {"OPENBAO_ADDR": "https://store", "WORK_LOOP_OPENBAO_ROLE_ID": "r", "WORK_LOOP_OPENBAO_SECRET_ID": "s"}.items():
+        monkeypatch.setenv(name, value)
+    calls = []
+
+    def store(url, key, body=None):
+        calls.append((url, key, body))
+        return {"auth": {"client_token": "login"}} if body else {"data": {"token": "read"}}
+
+    monkeypatch.setattr(audit, "http_json", store)
+    assert audit.read_token(1) == audit.read_token(1) == "read"
+    assert calls == [
+        ("https://store/v1/auth/approle/login", "", {"role_id": "r", "secret_id": "s"}),
+        ("https://store/v1/github/token/work-loop-read", "login", None),
+    ]
+
+    def down(*_args):
+        raise OSError("down")
+
+    monkeypatch.setattr(audit, "http_json", down)
+    monkeypatch.setattr(audit.time, "time", lambda: 0)
+    with pytest.raises(RuntimeError, match="no GitHub read token"):
+        audit.pull_checks("o", "r", "3")

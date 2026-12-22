@@ -61,12 +61,13 @@ class OpenHandsInstallWiring(unittest.TestCase):
         self.assertIn("never fetches", guard["ansible.builtin.assert"]["fail_msg"])
 
     def test_cache_urls_come_from_the_published_inventory(self):
-        defaults = _defaults()
+        caches = ROOT / "inventory" / "group_vars" / "all" / "package_caches.yml"
+        variables = {**_defaults(), **yaml.safe_load(caches.read_text(encoding="utf-8"))}
         for key, cache in (
             ("openhands_npm_cache_url", "npm_cache"),
-            ("openhands_pypi_cache_url", "pypi_cache"),
+            ("package_cache_pypi_url", "pypi_cache"),
         ):
-            expression = defaults[key]
+            expression = variables[key]
             self.assertIn(".get('cache_proxy_urls', {})", expression)
             self.assertIn(f".get('{cache}', [])", expression)
             self.assertIn("| first | default('', true)", expression)
@@ -197,10 +198,7 @@ class OpenHandsUvToolchain(unittest.TestCase):
             "--index-url {{ openhands_pypi_index_url }}"
             " --trusted-host {{ openhands_pypi_cache_url | urlsplit('hostname') }}",
         )
-        self.assertEqual(
-            _defaults()["openhands_pypi_index_url"],
-            "{{ openhands_pypi_cache_url | regex_replace('/+$', '') }}/root/pypi/+simple/",
-        )
+        self.assertIn("package_cache_pypi_index_url", _defaults()["openhands_pypi_index_url"])
 
     def test_uv_and_uvx_sit_on_the_default_path(self):
         expose = _task(_install(), "Expose uv and uvx on the default PATH")

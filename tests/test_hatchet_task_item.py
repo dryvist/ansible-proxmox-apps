@@ -28,7 +28,7 @@ class FakeVikunja:
     def __call__(self, path, body=None, method=None):
         if path.startswith("v1/tasks?"):
             self.listed = path
-            return [{"id": self.task["id"]}]
+            return [self.task]
         if path.startswith("v1/labels"):
             return [{"id": number, "title": title} for title, number in self.labels.items()]
         if path.startswith("v1/projects/"):
