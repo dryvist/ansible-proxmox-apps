@@ -1,8 +1,9 @@
 """Hatchet worker for the Vikunja-to-OpenHands work loop.
 
-Three workflows run the loop: dispatch, audit and dev-job. They write through the
-Vikunja clerk, an agent on the LLM router. Each file in fanout/ adds one more
-workflow, which runs the shared fanout-item task once per listed Vikunja task.
+Three workflows run the loop: dispatch, audit and dev-job. Dispatch and audit write
+through the Vikunja clerk, an agent on the LLM router; dev-job uses the REST API. Each
+file in fanout/ adds one more workflow, which runs the shared fanout-item task once per
+listed Vikunja task.
 Every judgment is one schema-bound model call.
 """
 
@@ -33,6 +34,8 @@ SETTINGS = {
 }
 DECISIONS = load_entries(HERE / "decisions", SETTINGS)
 FANOUTS = load_entries(HERE / "fanout", SETTINGS)
+REPOS = [name.strip() for name in SETTINGS["repo_allowlist"].split(",") if name.strip()]
+DECISIONS["dev_plan"]["schema"]["properties"]["repo"]["enum"] = REPOS
 
 hatchet = Hatchet()
 
@@ -74,7 +77,8 @@ def clerk(request: str, ctx: Context, run: str) -> dict:
     return reply
 
 
-dev_job_steps = DevJobs(clerk, judge, SETTINGS).steps
+def dev_job_steps(ctx: Context, run: str, memory: dict, event: dict) -> dict:
+    return {} if dispatch_paused() else DevJobs(judge, REPOS).steps(ctx, run)
 
 
 def run_workflow(workflow: str, ctx: Context, event: dict, steps) -> dict:
