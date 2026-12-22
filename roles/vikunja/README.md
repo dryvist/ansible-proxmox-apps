@@ -97,11 +97,17 @@ Agents and people follow one set of tracker conventions, and the role keeps
 the tracker matching it on every run. Two lists live in
 `defaults/main/17-tracker-conventions.yml`: `vikunja_tracker_labels` declares
 the labels `epic`, `needs:split`, `needs:info`, `from:untrusted`,
-`operator:step` and `openhands:ready`, each with a colour and a description, and
+`operator:step`, `openhands:ready`, `gpu:yes`, `gpu:no`, `check:stale` and
+`check:duplicate`, each with a colour and a description, and
 `vikunja_tracker_buckets` declares the kanban buckets `Backlog`, `Ready`,
 `In progress`, `Blocked` and `Done` — only `Ready` carries a work-in-progress
 limit (10; 0 means no limit). The declared default bucket is `Backlog` and the
 declared done bucket is `Done`.
+
+An account sees a label only when it created the label or can read a task that
+carries it. The role therefore keeps one finished task, `Label catalog (keep)`,
+in the first board project the label owner can write, with every declared label
+on it.
 
 `vikunja_tracker_bucket_renames` maps old titles to declared ones for a board
 that still uses them (`To-Do` to `Backlog`, `Doing` to `In progress`): a

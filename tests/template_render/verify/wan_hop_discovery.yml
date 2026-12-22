@@ -3,7 +3,7 @@
 # wan_hop_discovery — the mtr-JSON parse -> RFC1918/??? reject -> echo-validate ->
 # first-N fold logic, plus the network_quality smokeping target render. No live
 # mtr/network: a canned `mtr -j` payload (shaped like the real Comcast trace)
-# drives the EXACT filter chain from roles/wan_hop_discovery/tasks/main.yml, so
+# drives the EXACT filter chain from jacobpevans.observability.wan_hop_discovery, so
 # this guards the real parsing/fold expressions, not a hand-maintained mirror.
 # =============================================================================
 - name: Verify wan_hop_discovery parse/fold logic + smokeping target render
@@ -14,7 +14,7 @@
   vars:
     ansible_become: false
     _fixture_dir: "{{ render_tmp }}"
-    # Mirror roles/wan_hop_discovery/defaults/main.yml.
+    # Mirror jacobpevans.observability.wan_hop_discovery defaults/main.yml.
     wan_hop_discovery_private_regex: '^(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.|169\.254\.)'
     wan_hop_discovery_probe_target: "1.1.1.1"
     wan_hop_discovery_max_hops: 3
@@ -40,7 +40,13 @@
     # network_quality smokeping.yml.j2 inputs.
     network_quality_smokeping_interval: "1s"
     network_quality_ip_protocol: "ip4"
-    _template_dir: "../../../roles/network_quality/templates"
+    _template_dir: >-
+      {{ lookup('ansible.builtin.first_found',
+                files=['smokeping.yml.j2'],
+                paths=(lookup('ansible.builtin.config', 'COLLECTIONS_PATHS')
+                       | map('regex_replace', '$',
+                             '/ansible_collections/jacobpevans/observability/roles/network_quality/templates')
+                       | list)) | dirname }}
 
   tasks:
     - name: Extract public hop candidates (exact chain from tasks/main.yml)

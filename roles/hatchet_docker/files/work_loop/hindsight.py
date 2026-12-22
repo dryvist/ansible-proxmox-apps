@@ -2,25 +2,16 @@
 
 import json
 import os
-import urllib.request
 
 from hatchet_sdk import Context
 
-from router_io import emit
+from router_io import emit, http_json
 
 
 def memory_post(path: str, body: dict) -> dict:
     """POST one JSON body to the Hindsight memory API and return its parsed reply."""
-    request = urllib.request.Request(
-        os.environ["WORK_LOOP_HINDSIGHT_URL"].rstrip("/") + "/v1/default/banks/" + path,
-        data=json.dumps(body).encode(),
-        headers={
-            "Authorization": "Bearer " + os.environ["WORK_LOOP_HINDSIGHT_KEY"],
-            "Content-Type": "application/json",
-        },
-    )
-    with urllib.request.urlopen(request, timeout=30) as reply:
-        return json.load(reply)
+    url = os.environ["WORK_LOOP_HINDSIGHT_URL"].rstrip("/") + "/v1/default/banks/" + path
+    return http_json(url, os.environ["WORK_LOOP_HINDSIGHT_KEY"], body, timeout=30)
 
 
 def memory_banks(workflow: str) -> list[str]:
@@ -28,7 +19,7 @@ def memory_banks(workflow: str) -> list[str]:
 
 
 def recall(workflow: str, ctx: Context) -> dict:
-    """Read each memory bank before Pepper decides. Memory is advisory, so a failed call is logged and skipped."""
+    """Read each memory bank before the run's first judgment. Memory is advisory, so a failed call is logged and skipped."""
     memory = {}
     if not os.environ.get("WORK_LOOP_HINDSIGHT_URL"):
         return memory
