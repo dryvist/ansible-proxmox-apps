@@ -99,14 +99,19 @@ def test_every_row_needs_its_own_or_the_route_secret():
 def test_reconcile_creates_or_updates_only_a_matching_target():
     tasks = _load(ONE)
     requests = _uri_tasks(ONE)
-    assert [task["ansible.builtin.uri"]["method"] for task in requests] == ["POST", "GET", "PUT", "PUT", "GET"]
+    assert [task["ansible.builtin.uri"]["method"] for task in requests] == ["POST", "GET", "PUT", "POST", "GET"]
     create = requests[2]
     update = requests[3]
     assert create["ansible.builtin.uri"]["body"]["secret"].startswith(
         "{{ vikunja_task_webhook.secret | default(vikunja_task_webhook_secret) if not"
     )
     assert "_matches | length == 0" in create["when"]
-    assert update["name"].startswith("Update the task-event webhook")
+    assert update["ansible.builtin.uri"]["body"] == {"events": "{{ vikunja_task_webhook.events }}"}
+    drifted = {
+        "_matches": [{"id": 7, "events": ["task.updated"]}],
+        "vikunja_task_webhook": {"events": ["task.comment.created"]},
+    }
+    assert all(_render_expr(clause, drifted) for clause in update["when"])
     assert "webhooks/{{ (_matches | first).id }}" in update["ansible.builtin.uri"]["url"]
     assert all(
         "selectattr('target_url', 'equalto', vikunja_task_webhook.target_url)" in task["vars"]["_matches"]
