@@ -83,16 +83,21 @@
   when: not (ansible_check_mode and openshell_account is changed)
   notify: Restart the OpenShell gateway
 
-- name: Run the gateway
+# Without lingering, systemd stops the account's services, and with them every
+# sandbox, as soon as nobody is logged in.
+- name: Keep the account's services running without a login
+  ansible.builtin.command:
+    cmd: "loginctl enable-linger {{ openshell_user }}"
+    creates: "/var/lib/systemd/linger/{{ openshell_user }}"
   when: not ansible_check_mode
-  block:
-    # Without lingering, systemd stops the account's services, and with them
-    # every sandbox, as soon as nobody is logged in.
-    - name: Keep the account's services running without a login
-      ansible.builtin.command:
-        cmd: "loginctl enable-linger {{ openshell_user }}"
-        creates: "/var/lib/systemd/linger/{{ openshell_user }}"
 
+- name: Start the gateway
+  when: not ansible_check_mode
+  become: true
+  become_user: "{{ openshell_user }}"
+  environment:
+    XDG_RUNTIME_DIR: "/run/user/{{ openshell_account.uid }}"
+  block:
     - name: Wait for the account's service manager
       ansible.builtin.wait_for:
         path: "/run/user/{{ openshell_account.uid }}/systemd/private"
@@ -105,20 +110,21 @@
         enabled: true
         state: started
         daemon_reload: true
-      become: true
-      become_user: "{{ openshell_user }}"
-      environment:
-        XDG_RUNTIME_DIR: "/run/user/{{ openshell_account.uid }}"
 
-    - name: Apply a pending restart before the gateway is checked
-      ansible.builtin.meta: flush_handlers
+- name: Apply a pending restart before the gateway is checked
+  ansible.builtin.meta: flush_handlers
 
+- name: Check the gateway
+  when: not ansible_check_mode
+  become: true
+  become_user: "{{ openshell_user }}"
+  environment:
+    XDG_RUNTIME_DIR: "/run/user/{{ openshell_account.uid }}"
+  block:
     - name: Register the gateway for the account's command line
       ansible.builtin.command:
         cmd: "openshell gateway add {{ openshell_gateway_url }} --local --name openshell"
         creates: "{{ openshell_home }}/.config/openshell/gateways/openshell/metadata.json"
-      become: true
-      become_user: "{{ openshell_user }}"
       register: openshell_registration
       retries: 12
       delay: 5
@@ -127,8 +133,6 @@
     - name: Check that the gateway answers
       ansible.builtin.command:
         cmd: openshell status
-      become: true
-      become_user: "{{ openshell_user }}"
       changed_when: false
       register: openshell_status
       retries: 12
