@@ -61,7 +61,7 @@ class DevJobs:
         return "blocked"
 
     def plan(self, job: dict, ctx: Context, run: str) -> str:
-        """Plan session: Pepper writes the plan into the task, which then queues for dispatch to OpenHands."""
+        """Plan session: the model's plan goes into the task, which then queues for dispatch to OpenHands."""
         task_id, description = str(job["id"]), job.get("description") or ""
         repo = REPO_LINE.search(description)
         allowed = [name.strip() for name in self.settings["repo_allowlist"].split(",") if name.strip()]
@@ -78,12 +78,10 @@ class DevJobs:
             "repo": repo.group(1),
             "profile": profile_file.read_text(encoding="utf-8") if profile_file else "",
         }
-        try:
-            plan = (self.judge("dev_plan", data, ctx, run, tier="standard").get("plan") or "").strip()
-        except RuntimeError as error:
-            return self.block(task_id, f"the planner refused: {error}"[:200], ctx, run)
+        answer = self.judge("dev_plan", data, ctx, run)
+        plan = answer["plan"].strip()
         if not plan:
-            return self.block(task_id, "the planner returned no plan", ctx, run)
+            return self.block(task_id, f"the planner refused: {answer['reason']}"[:200], ctx, run)
         self.clerk(
             f"Update Vikunja task {task_id}: add the labels dev-job:planned and openhands:ready, and append this "
             f"text to the end of its description:\n\n{PLAN_MARK}\n{plan[:4000]}",
@@ -93,7 +91,7 @@ class DevJobs:
         return "planned"
 
     def check(self, job: dict, ctx: Context, run: str) -> str:
-        """Test and validate sessions: wait for green checks on the OpenHands pull request, then ask Pepper for a verdict."""
+        """Test and validate sessions: wait for green checks on the OpenHands pull request, then ask the model for a verdict."""
         task_id, result = str(job["id"]), task_result(job)
         if not result:
             return "implementing"
@@ -145,18 +143,15 @@ class DevJobs:
             "checks": checks,
             "diff": pull_diff(owner, repo, number)[:60000],
         }
-        try:
-            verdict = self.judge("dev_validate", data, ctx, run, tier="standard")
-        except RuntimeError as error:
-            return reconcile("blocked", "add the label dev-job:blocked", f"the validator refused: {error}"[:200])
-        passed = verdict.get("verdict") == "pass"
+        verdict = self.judge("dev_validate", data, ctx, run)
+        passed = verdict["verdict"] == "pass"
         if passed and pull_checks(owner, repo, number, result["head"]) != "success":
             return reconcile("pending", "remove the labels review and dev-job:validated")
         action = (
             "remove the labels dev-job:blocked and dev-job-blocked; add the labels review and dev-job:validated"
             if passed else "add the label dev-job:blocked"
         )
-        return reconcile("ready" if passed else "blocked", action, verdict.get("reason", "validation failed"))
+        return reconcile("ready" if passed else "blocked", action, verdict["reason"])
 
     def steps(self, ctx: Context, run: str, memory: dict, event: dict) -> dict:
         jobs = self.clerk(
@@ -179,4 +174,6 @@ class DevJobs:
                 emit(ctx, {"event": "dev_job_error", "run": run, "task": str(job.get("id")), "error": type(error).__name__})
                 outcomes[str(job.get("id"))] = "error"
         emit(ctx, {"event": "dev_job", "run": run, "outcomes": outcomes})
+        if failed := [task_id for task_id, outcome in outcomes.items() if outcome == "error"]:
+            raise RuntimeError(f"jobs that failed on an error: {failed}")
         return {"jobs": outcomes}
