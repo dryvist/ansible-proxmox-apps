@@ -66,3 +66,20 @@ def test_arc_scale_sets_fit_the_inventory_memory_budget():
 
     assert max_request_mib <= (60 - 2) * 1024
     assert idle_floor_mib <= 12 * 1024
+
+
+def test_review_pods_keep_their_work_folder_in_memory_inside_their_limit():
+    tasks = yaml.safe_load((ROOT / "roles" / "github_runner_arc" / "tasks" / "arc.yml").read_text(encoding="utf-8"))
+    volumes = next(
+        task["kubernetes.core.helm"]["values"]["template"]["spec"]["volumes"]
+        for task in tasks
+        if task["name"] == "Install the ARC runner scale sets"
+    )
+
+    for scale_set in SCALE_SETS:
+        rendered = _render(volumes, {"item": scale_set})
+        if scale_set["name"].startswith("arc-review-"):
+            assert rendered == [{"name": "work", "emptyDir": {"medium": "Memory", "sizeLimit": scale_set["work_memory"]}}]
+            assert 2 * _memory_mib(scale_set["work_memory"]) <= _memory_mib(scale_set["memory_limit"])
+        else:
+            assert rendered == []
