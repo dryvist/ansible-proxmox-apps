@@ -54,8 +54,7 @@
 # not support -- lose to devopsgroupeu.rustfs's own defaults; facts set here
 # are the one precedence level that survives. Every value is quoted: the
 # wrappers are role defaults (already templated), and the molecule play
-# overrides rustfs_libc / rustfs_require_mounted_drives at play level, which
-# these facts take over exactly as the old rustfs_* role defaults did.
+# overrides the libc wrapper at play level.
 - name: Map the object-storage defaults onto the rustfs role variables
   # noqa var-naming[no-role-prefix]
   ansible.builtin.set_fact:
@@ -69,17 +68,6 @@
     rustfs_access_key: "{{ object_storage_upstream_rustfs_access_key }}"
     rustfs_secret_key: "{{ object_storage_upstream_rustfs_secret_key }}"
     rustfs_extra_env: "{{ object_storage_upstream_rustfs_extra_env }}"
-    # RUSTFS_UNSUPPORTED_FS_POLICY=allow permits container filesystems
-    # (overlayfs, tmpfs, etc.) that the upstream role would otherwise reject.
-    # Production uses a real ZFS mount where this is unnecessary; only Molecule
-    # containers need it. It cannot travel through rustfs_extra_env: the
-    # upstream role's "Validate the extra environment keys" task refuses keys
-    # it does not recognise, and this one is among them. rustfs_config_file is
-    # the upstream role's own escape hatch -- a free-form string appended
-    # verbatim to the service's environment file -- so the flag reaches RustFS
-    # without tripping that validation.
-    rustfs_config_file: |
-      RUSTFS_UNSUPPORTED_FS_POLICY=allow
 
 - name: Install and manage RustFS with the maintained role
   ansible.builtin.include_role:
