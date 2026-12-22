@@ -19,6 +19,8 @@
       ansible.builtin.add_host:
         name: "{{ item.value.host }}"
         groups: [workstation_recovery]
+        ansible_host: "{{ item.value.host }}"
+        ssh_host_key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIEci4AEEce6oQurr5hIkerHEmpmm8vBLdrk+IIvN3EA
         ansible_user: workstation-recovery
         ansible_become: false
       loop: "{{ tofu_data.workstations | default({}) | dict2items }}"
@@ -26,6 +28,11 @@
         label: "{{ item.key }}"
       when: "'mac-primary-serving' in (item.value.roles | default([]))"
       changed_when: false
+
+    # The inventory loader pins host keys before this host exists.
+    - name: Pin the host key of the workstation
+      ansible.builtin.include_tasks: ../inventory/load_tofu/ssh_known_hosts.yml
+      when: lookup('env', 'SSH_KNOWN_HOSTS_FILE') | length > 0
 
 - name: Recover program starts
   hosts: workstation_recovery
