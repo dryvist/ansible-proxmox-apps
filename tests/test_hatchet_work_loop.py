@@ -118,7 +118,7 @@ def test_dispatch_never_exceeds_max_runs_whatever_the_model_answers(work_loop, m
         {"start_or_halt": {"start": True, "slots": 5}, "pick_next": {"task_ids": [1, 2, 3, 4]}},
         {
             "labelled openhands. Return each": {"status": "ok", "items": running},
-            "labelled openhands:ready or openhands-ready. Return each": {
+            "labelled openhands:ready. Return each": {
                 "status": "ok", "items": [{"id": str(number)} for number in (1, 2, 3, 4)],
             },
         },
