@@ -3,13 +3,17 @@
 import asyncio
 import copy
 import sys
+from pathlib import Path
 from types import SimpleNamespace
 from urllib.error import HTTPError
 
 import pytest
+import yaml
 
 from hatchet_work_loop_support import FakeContext, work_loop  # noqa: F401
 
+ROOT = Path(__file__).resolve().parents[1]
+PLAYS = "playbooks/site/03-notifications-and-core-apps.yml"
 ENTRY = {"name": "triage", "show": ["title", "project", "labels"], "fill": ["priority"], "add_labels": ["gpu", "labels"]}
 ANSWER = {"priority": 3, "gpu": "gpu:no", "labels": []}
 
@@ -154,3 +158,10 @@ def test_compare_separates_reported_writes_from_other_changes(work_loop):  # noq
     after[0]["description"] = ""
     assert compare(before, after, {7: {"priority": 3}})[1] == {"7": {"description": ["keep", ""]}}
     assert "7" in compare(before, before, {7: {"priority": 3}})[1]
+
+
+def test_a_run_started_by_hand_is_opt_in_and_dry_by_default():
+    plays = yaml.safe_load((ROOT / PLAYS).read_text(encoding="utf-8"))
+    play = next(play for play in plays if "hatchet_fanout_run" in play.get("tags", []))
+    assert "never" in play["tags"]
+    assert play["vars"]["hatchet_fanout_run_input"] == {"dry_run": True}

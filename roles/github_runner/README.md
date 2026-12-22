@@ -25,6 +25,9 @@ group, never per repository; the labels decide which jobs land where.
   (`github-runner-review-<org>@.service`). A review slot keeps its tool, work
   and npm folders in memory (`runner-mounts.env.j2`), so a pool's
   `memory_limit` must cover the unpacked files as well as the processes.
+  Review slot
+  `github_runner_repair_slot` also carries `repair`, for long AI repair jobs.
+  Set it on one host only.
 - **General extra-org** — general runners for OTHER organizations whose
   public repositories ask for `runs-on: self-hosted`, which the review pools
   cannot serve (restricted group, no `self-hosted` label). Each slot

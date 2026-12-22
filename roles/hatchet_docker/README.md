@@ -124,6 +124,10 @@ whose `fill` fields are set, and writes nothing. Only a dry run may also set `fi
 filter for tasks that have a priority, it shows where the model would answer differently. The run returns each item's
 answer.
 
+To start a run by hand, converge with `--tags hatchet_fanout_run`. It starts a dry run of `triage`; set
+`hatchet_fanout_run_entry` and `hatchet_fanout_run_input` for another one. Each item logs its answer as one
+`fanout-item` line.
+
 The run stores every field of each task before and after (`fanout-snapshot`), compares them, and returns each changed
 field with both values. It fails when an item failed or when a field changed that no item reports it wrote. A second run
 skips every task whose `fill` fields are set.

@@ -70,6 +70,14 @@
       (runs-on: proxmox) or a self-hosted job could still land on the review lane.
   loop: "{{ _reviewed }}"
 
+- name: Assert only the repair slot carries repair
+  ansible.builtin.assert:
+    that:
+      - >-
+        (_labels_by_slot | dict2items | selectattr('value', 'search', ',repair,')
+        | map(attribute='key') | list) == [github_runner_repair_slot | string]
+    fail_msg: "Not exactly slot {{ github_runner_repair_slot }} carries repair: {{ _labels_by_slot }}"
+
 - name: Assert every slot beyond github_runner_review_slots carries proxmox, not review
   ansible.builtin.assert:
     that:
