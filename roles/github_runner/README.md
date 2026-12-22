@@ -22,7 +22,9 @@ group, never per repository; the labels decide which jobs land where.
 - **Review** — a dedicated lane for AI-review jobs. The first
   `github_runner_review_slots` main-pool slots on a host can also carry the
   `review` label; per-org review pools are separate unit sets
-  (`github-runner-review-<org>@.service`).
+  (`github-runner-review-<org>@.service`). A review slot keeps its tool, work
+  and npm folders in memory (`runner-mounts.env.j2`), so a pool's
+  `memory_limit` must cover the unpacked files as well as the processes.
 - **General extra-org** — general runners for OTHER organizations whose
   public repositories ask for `runs-on: self-hosted`, which the review pools
   cannot serve (restricted group, no `self-hosted` label). Each slot

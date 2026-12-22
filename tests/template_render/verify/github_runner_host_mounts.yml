@@ -36,10 +36,12 @@
       - _unit | select('search', '^EnvironmentFile=/etc/github-runner/runner\\.env-%i\\.mounts$') | length > 0
       - _unit | select('search', '^\\s+\\$RUNNER_HOST_MOUNTS\\s') | length > 0
       - _unit | select('search', 'docker\\.sock|--group-add|_diag') | length == 0
-      - _review_mounts == ['RUNNER_HOST_MOUNTS=']
+      - _review_mounts | length == 1
+      - _review_mounts | select('search', '--volume|--mount|--group-add|docker\\.sock') | length == 0
     fail_msg: >-
       The unit must read RUNNER_HOST_MOUNTS from the slot's mounts file and
-      name no host mount itself; a review slot's file must mount nothing.
+      name no host mount itself; a review slot's file must mount nothing
+      from the host.
 
 - name: Assert a pooled slot keeps its _diag, tool cache, docker group and socket
   ansible.builtin.assert:

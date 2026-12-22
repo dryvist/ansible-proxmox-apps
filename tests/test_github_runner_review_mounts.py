@@ -16,7 +16,8 @@ SOCKET = "/var/run/docker.sock"
 
 def _vars(**extra):
     return {**DEFAULTS, "ansible_managed": "test fixture", "github_runner_docker_gid": "990",
-            "github_runner_image": "runner:test", "github_runner_container_user": "1000:1000", **extra}
+            "github_runner_image": "runner:test", "github_runner_container_user": "1000:1000",
+            "github_runner_container_uid": "1000", "github_runner_container_gid": "1000", **extra}
 
 
 def _mounts(slot, review_slots, **extra):
@@ -28,10 +29,13 @@ def _tasks(name):
     return yaml.safe_load((ROLE / "tasks" / name).read_text(encoding="utf-8"))
 
 
-def test_review_slots_mount_nothing_from_the_host():
-    assert _mounts(1, 3) == "RUNNER_HOST_MOUNTS="
-    assert _mounts(3, 3) == "RUNNER_HOST_MOUNTS="
-    assert _mounts(2, 2, github_runner_unit_diag_dir="/diag/review-org-%i") == "RUNNER_HOST_MOUNTS="
+def test_review_slots_mount_only_memory_and_nothing_from_the_host():
+    options = "exec,mode=0755,size=2g,uid=1000,gid=1000"
+    memory_only = (f"RUNNER_HOST_MOUNTS=--tmpfs {DEFAULTS['github_runner_tool_cache_mount']}:{options}"
+                   f" --tmpfs /_work:{options} --tmpfs /home/runner/.npm:{options}")
+    assert _mounts(1, 3) == memory_only
+    assert _mounts(3, 3) == memory_only
+    assert _mounts(2, 2, github_runner_unit_diag_dir="/diag/review-org-%i") == memory_only
 
 
 def test_pooled_and_heavy_slots_keep_their_per_slot_mounts_and_the_socket():
@@ -39,6 +43,7 @@ def test_pooled_and_heavy_slots_keep_their_per_slot_mounts_and_the_socket():
     assert f"--volume {DEFAULTS['github_runner_diag_host_dir']}/4:/actions-runner/_diag" in pooled
     assert f"--volume {DEFAULTS['github_runner_tool_cache_host_dir']}/4:" in pooled
     assert f"--group-add 990 --volume {SOCKET}:{SOCKET}" in pooled
+    assert "--tmpfs" not in pooled
     heavy = _mounts(1, 0, github_runner_unit_diag_dir="/diag/heavy-%i", github_runner_unit_tool_cache_dir="/cache/heavy-%i")
     assert "--volume /diag/heavy-1:/actions-runner/_diag --volume /cache/heavy-1:" in heavy
 
