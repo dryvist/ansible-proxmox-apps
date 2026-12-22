@@ -41,6 +41,10 @@ ansible-playbook -i inventory/hosts.yml playbooks/site.yml --tags youtrack
   named permanent YouTrack-scoped API token exists for the admin login and
   publishes newly minted values to its OpenBao leaf. The projects and closure-log
   app API calls use this token; Hub API calls continue to use the Hub token.
+- The clerk account joins the team of each project listed in
+  `youtrack_agent_clerk_teams`, which the play reads from the comma-separated
+  `YOUTRACK_AGENT_CLERK_TEAM_PROJECTS` variable. An empty list adds nothing.
+  The run stops if one of those teams holds a role with a delete permission.
 - The clerk account is created through
   `jpe_ansible.youtrack.service_users` before token minting. Its Hub roles come
   from `youtrack_agent_clerk_roles`, which must be configured before enabling
