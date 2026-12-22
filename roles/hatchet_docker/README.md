@@ -94,14 +94,43 @@ Hatchet never points at one by accident.
 
 ## Work-loop worker
 
-The optional `work-loop-worker` runs three workflows: dispatch, audit and dev-job. The worker package lives in `files/work_loop/`. It is off by default
+The optional `work-loop-worker` runs three loop workflows (dispatch, audit and dev-job) and one workflow per fan-out
+catalog entry. The worker package lives in `files/work_loop/`. It is off by default
 (`hatchet_docker_work_loop_enabled: false`). When enabled, the role requires a judgment model, the audit task id, the
-OpenHands project id, a repository allowlist, and the three keys in `hatchet_docker_work_loop_secrets` (worker token,
-router key, Hindsight API key).
+OpenHands project id, a repository allowlist, the three keys in `hatchet_docker_work_loop_secrets` (worker token,
+router key, Hindsight API key), and the Vikunja token it reads from OpenBao.
 
 Every judgment is one request to `hatchet_docker_work_loop_model`, bound to a JSON schema. Each file in `decisions/`
 holds one judgment's `prompt` and `[schema]`. The loop workflows read and write Vikunja through the Vikunja clerk, one
 task per write. At most `hatchet_docker_work_loop_max_runs` OpenHands runs are open at once.
+
+### Fan-out catalog
+
+A fan-out runs one model call per listed Vikunja task, `hatchet_docker_work_loop_fanout_limit` at a time. A use case is
+one file, `files/work_loop/fanout/<name>.toml`, which becomes the workflow `fanout-<name>`:
+
+| Key | Purpose |
+| --- | --- |
+| `filter` | Vikunja filter that lists the tasks, newest first |
+| `limit` | Most tasks per run |
+| `show` | Task fields the model sees; `project` and `labels` are given by name, and today's date comes last |
+| `fill` | Task fields the run writes, each only while it is empty |
+| `add_labels` | Answer keys that hold label titles to add; labels must exist and are never removed |
+| `crons`, `events` | Optional triggers |
+| `prompt`, `[schema]` | The fixed prompt and the JSON schema of the answer |
+
+The run input takes `ids` or `limit` to choose tasks. `dry_run: true` asks the model about every chosen task, also one
+whose `fill` fields are set, and writes nothing. Only a dry run may also set `filter` in place of the entry's own: with a
+filter for tasks that have a priority, it shows where the model would answer differently. The run returns each item's
+answer.
+
+The run stores every field of each task before and after (`fanout-snapshot`), compares them, and returns each changed
+field with both values. It fails when an item failed or when a field changed that no item reports it wrote. A second run
+skips every task whose `fill` fields are set.
+
+Runs of one entry queue, so a large backlog is many runs of `limit` tasks. Hatchet accepts 4 MiB per message, which
+bounds the stored copy of one run; a copy over that size fails the run before its first write. A run also fails when
+Vikunja applies a write but its reply is lost: the task then holds a value that no item reports.
 
 ### Memory
 
