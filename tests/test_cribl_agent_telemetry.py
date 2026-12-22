@@ -81,6 +81,12 @@ class AgentTelemetry(unittest.TestCase):
                 'model': 'unknown', 'accelerator': 'unknown',
             })
 
+    def test_openshell_log_gets_its_own_sourcetype(self):
+        actual = self._splunk_log({'ocsf.class_uid': 4001}, service_name='openshell-gateway')
+        self.assertEqual((actual['index'], actual['sourcetype'], actual['source']),
+                         ('ai_usage', 'openshell:ocsf', 'openshell'))
+        self.assertEqual(actual['attributes']['ocsf.class_uid'], 4001)
+
     def _splunk_log(self, attrs, service_name='local-agent'):
         event = enrich('otel_logs', attrs, __otlp={'type': 'logs'},
                        resource={'attributes': {'service.name': service_name}})
