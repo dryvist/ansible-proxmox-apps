@@ -142,7 +142,7 @@ def dispatch_steps(ctx: Context, run: str, memory: dict, event: dict) -> dict:
         emit(ctx, {"event": "halt", "workflow": "dispatch", "run": run, "step": "dispatch", "reason": "no slots"})
         return {"dispatched": []}
     candidates = clerk(
-        "List open tasks labelled openhands:ready or openhands-ready. Return each as an item with exactly these fields: id, title, "
+        "List open tasks labelled openhands:ready. Return each as an item with exactly these fields: id, title, "
         "description, priority, labels, created.",
         ctx,
         run,
@@ -159,7 +159,7 @@ def dispatch_steps(ctx: Context, run: str, memory: dict, event: dict) -> dict:
             break
         clerk(
             f"Update Vikunja task {task_id}: move it to project {SETTINGS['openhands_project']}, add the label "
-            "openhands, remove the labels openhands:ready, openhands-ready, review, "
+            "openhands, remove the labels openhands:ready, review, "
             "dev-job:validated and dev-job-validated, and append the line "
             f"'dispatched-by: work-loop {stamp}' to the end of its description. "
             f"Comment exactly 'openhands:dispatch task={task_id} attempt={attempt}'.",
@@ -187,7 +187,7 @@ def audit_steps(ctx: Context, run: str, memory: dict, event: dict) -> dict:
         run,
     )
     ready = clerk(
-        "List open tasks labelled openhands:ready or openhands-ready. Return each as an item with exactly these fields: id, created.",
+        "List open tasks labelled openhands:ready. Return each as an item with exactly these fields: id, created.",
         ctx,
         run,
     ).get("items", [])
@@ -255,7 +255,9 @@ def dev_job_run(input: dict[str, Any] | None, ctx: Context) -> dict:
     backoff_max=timedelta(minutes=2),
 )
 def fanout_item(input: dict[str, Any], ctx: Context) -> dict:
-    return run_item(FANOUTS[input["entry"]], int(input["id"]), input.get("dry_run", False))
+    result = run_item(FANOUTS[input["entry"]], int(input["id"]), input.get("dry_run", False))
+    emit(ctx, {"event": "fanout-item", "entry": input["entry"], **result})
+    return result
 
 
 @hatchet.task(
