@@ -409,4 +409,40 @@
           vars:
             _isolated_play_name: hatchet_docker
 
+# Starts one fan-out run by hand; runs only with --tags hatchet_fanout_run.
+# The default input is a dry run, which writes nothing.
+- name: Start one Hatchet fan-out run
+  hosts: docker_ai_group
+  become: true
+  gather_facts: false
+  tags: [never, hatchet_fanout_run]
+  vars:
+    hatchet_fanout_run_entry: triage
+    hatchet_fanout_run_input: {dry_run: true}
+  tasks:
+    - name: Start the workflow with the worker's own client
+      community.docker.docker_container_exec:
+        container: hatchet-hatchet-work-loop-1
+        argv:
+          - python
+          - -c
+          - |
+            import json, sys
+            from typing import Any
+            from hatchet_sdk import Hatchet
+            workflow = Hatchet().workflow(name=sys.argv[1], input_validator=dict[str, Any])
+            print(workflow.run(json.loads(sys.argv[2]), wait_for_result=False).workflow_run_id)
+          - "fanout-{{ hatchet_fanout_run_entry }}"
+          - "{{ hatchet_fanout_run_input | to_json }}"
+      register: hatchet_fanout_run
+      run_once: true
+      changed_when: true
+
+    - name: Report the run id
+      ansible.builtin.debug:
+        msg: >-
+          fanout-{{ hatchet_fanout_run_entry }} run
+          {{ hatchet_fanout_run.stdout | default('not started in check mode') }}
+      run_once: true
+
 # =============================================================================

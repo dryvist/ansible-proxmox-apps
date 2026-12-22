@@ -1,0 +1,123 @@
+"""One fan-out item: ask the model about one Vikunja task and write only its empty fields."""
+
+import os
+from datetime import UTC, datetime
+from functools import lru_cache
+from typing import Any
+from urllib.error import HTTPError
+from urllib.parse import quote, urlencode
+
+from router_io import decide, http_json
+
+PAGE = 50
+EMPTY = (None, "", 0, [], "0001-01-01T00:00:00Z")
+
+
+def api(path: str, body: dict | None = None, method: str | None = None) -> Any:
+    """Call the Vikunja REST API with the work loop's token."""
+    base = os.environ["VIKUNJA_URL"].rstrip("/") + "/api/"
+    return http_json(base + path, os.environ["WORK_LOOP_VIKUNJA_TOKEN"], body, method)
+
+
+def list_ids(entry: dict, limit: int) -> list[int]:
+    """Return the ids of up to `limit` tasks that match the entry's filter, newest first."""
+    ids: list[int] = []
+    page = 1
+    while len(ids) < limit:
+        query = {"filter": entry["filter"], "filter_include_nulls": "true", "sort_by": "id", "order_by": "desc"}
+        batch = api(f"v1/tasks?{urlencode({**query, 'page': page, 'per_page': PAGE})}") or []
+        ids += [task["id"] for task in batch]
+        if len(batch) < PAGE:
+            break
+        page += 1
+    return ids[:limit]
+
+
+def read_tasks(ids: list[int]) -> list[dict]:
+    """Return every field of each task."""
+    return [api(f"v1/tasks/{task_id}") for task_id in ids]
+
+
+@lru_cache
+def label_id(title: str) -> int:
+    """Return a label's id. A label this account cannot see is an error, never a reason to create one."""
+    ids = {label["title"]: label["id"] for label in api(f"v1/labels?s={quote(title)}") or []}
+    if title not in ids:
+        raise LookupError(f"label {title!r} does not exist or is not visible to this account")
+    return ids[title]
+
+
+@lru_cache
+def project_title(project_id: int) -> str:
+    return api(f"v1/projects/{project_id}")["title"]
+
+
+def label_titles(task: dict) -> list[str]:
+    return sorted(label["title"] for label in task.get("labels") or [])
+
+
+def view(entry: dict, task: dict) -> dict:
+    """Return the task fields the model sees, with names for the project and labels, and today's date last."""
+    named = {**task, "project": project_title(task["project_id"]), "labels": label_titles(task)}
+    return {**{name: named.get(name) for name in entry["show"]}, "today": f"{datetime.now(UTC):%Y-%m-%d}"}
+
+
+def answered_labels(entry: dict, answer: dict) -> set[str]:
+    """Collect the label titles from the answer keys the entry names; a key holds one title or a list."""
+    titles: set[str] = set()
+    for key in entry.get("add_labels", []):
+        titles.update([answer[key]] if isinstance(answer[key], str) else answer[key])
+    return titles
+
+
+def run_item(entry: dict, task_id: int, dry_run: bool = False) -> dict:
+    """Fill the entry's empty fields and add its labels on one task; return the answer and the values written."""
+    task = api(f"v1/tasks/{task_id}")
+    if entry["fill"] and not dry_run and not any(task.get(name) in EMPTY for name in entry["fill"]):
+        return {"id": task_id, "wrote": {}}
+    answer = decide(entry, view(entry, task))
+    if dry_run:
+        return {"id": task_id, "wrote": {}, "answer": answer}
+    # The model call takes seconds, so the task is read again: a value someone set meanwhile stays.
+    current = api(f"v1/tasks/{task_id}")
+    values = {
+        name: answer[name] for name in entry["fill"] if current.get(name) in EMPTY and answer.get(name) not in EMPTY
+    }
+    wrote: dict[str, Any] = dict(values)
+    present, answered = set(label_titles(current)), answered_labels(entry, answer)
+    new_labels = {title: label_id(title) for title in sorted(answered - present)}
+    # Labels go first: the filled field takes the task out of the entry's filter, so it is the last write.
+    for number in new_labels.values():
+        api(f"v1/tasks/{task_id}/labels", {"label_id": number}, "PUT")
+    if answered:
+        # A retry reports the labels its first attempt added, so the run can account for them.
+        wrote["labels"] = sorted(present | answered)
+    if values:
+        try:
+            # PATCH merges into the stored task; every other update blanks the fields it is not sent.
+            api(f"v2/tasks/{task_id}", values, "PATCH")
+        except HTTPError as error:
+            if error.code != 304:  # 304: the task already holds these values.
+                raise
+    return {"id": task_id, "wrote": wrote, "answer": answer}
+
+
+def comparable(task: dict) -> dict:
+    """Return the task without its update time and without the copies of other tasks and labels inside it."""
+    related = {kind: sorted(other["id"] for other in tasks) for kind, tasks in (task.get("related_tasks") or {}).items()}
+    return {**task, "updated": None, "labels": label_titles(task), "related_tasks": related}
+
+
+def compare(before: list[dict], after: list[dict], wrote: dict[int, dict]) -> tuple[dict, dict]:
+    """Return every changed field with both values, and the differences from what the items report they wrote."""
+    changed, unexpected = {}, {}
+    for old, new in zip(map(comparable, before), map(comparable, after), strict=True):
+        expected = {**old, **wrote.get(old["id"], {})}
+        names = sorted(old.keys() | new.keys())
+        diff = {name: [old.get(name), new.get(name)] for name in names if old.get(name) != new.get(name)}
+        wrong = {name: [expected.get(name), new.get(name)] for name in names if expected.get(name) != new.get(name)}
+        if diff:
+            changed[str(old["id"])] = diff
+        if wrong:
+            unexpected[str(old["id"])] = wrong
+    return changed, unexpected

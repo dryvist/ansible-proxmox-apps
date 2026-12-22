@@ -20,7 +20,7 @@ def test_inventory_copy_matches_the_runtime_runner_identity():
     assert match is not None
 
     defaults = yaml.safe_load(
-        (ROOT / "roles" / "github_runner" / "defaults" / "main.yml").read_text(
+        (ROOT / "roles" / "github_runner" / "defaults" / "main" / "10-registration-and-e2e.yml").read_text(
             encoding="utf-8"
         )
     )
