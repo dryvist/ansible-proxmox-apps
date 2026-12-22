@@ -22,12 +22,14 @@ playbook with the `openshell` tag.
 | `openshell_kernel_version` | `6.12.*` | Kernel from Debian backports. Sandboxes need Linux 6.2 or newer. |
 | `openshell_user` | `openshell` | Account that runs the gateway. |
 | `openshell_home` | `/var/lib/openshell` | Home, configuration and state of that account. |
-| `openshell_log_dir` | `/var/log/openshell` | Structured log of allowed and refused actions. |
+| `openshell_log_dir` | `/var/log/openshell` | Structured log of the gateway's own events. |
 | `openshell_gateway_url` | `https://127.0.0.1:17670` | Address of the gateway. |
 
 ## Usage
 
 - A new kernel takes effect at the next boot. The role never reboots the host.
 - A changed package or configuration restarts the gateway. A restart stops the
-  running sandboxes and keeps their workspaces.
+  running sandboxes.
+- Work that must outlive a sandbox belongs in a named Docker volume with the
+  `openshell.ai/sandbox-attachable` label. Folders of the VM cannot be mounted.
 - The account is in the `docker` group, which gives it full control of the host.
