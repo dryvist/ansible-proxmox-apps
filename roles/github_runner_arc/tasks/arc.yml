@@ -94,16 +94,11 @@
       maxRunners: "{{ item.max_runners }}"
       # The chart's own Docker-in-Docker pod, written out as its values.yaml
       # documents: containerMode takes no arguments for the Docker daemon.
+      # It leaves out the chart's copy of the runner's externals folder, which
+      # only a job with its own `container:` needs.
       template:
         spec:
           initContainers:
-            - name: init-dind-externals
-              image: "{{ github_runner_arc_runner_image }}"
-              command: ["cp"]
-              args: ["-r", "/home/runner/externals/.", "/home/runner/tmpDir/"]
-              volumeMounts:
-                - name: dind-externals
-                  mountPath: /home/runner/tmpDir
             - name: dind
               image: "{{ github_runner_arc_dind_image }}"
               args: >-
@@ -128,8 +123,6 @@
                   mountPath: /home/runner/_work
                 - name: dind-sock
                   mountPath: /var/run
-                - name: dind-externals
-                  mountPath: /home/runner/externals
           containers:
             - name: runner
               image: "{{ github_runner_arc_runner_image }}"
@@ -170,10 +163,8 @@
           volumes:
             - name: dind-sock
               emptyDir: {}
-            - name: dind-externals
-              emptyDir: {}
             - name: work
-              emptyDir: {}
+              emptyDir: "{{ item.work_volume | default({}) }}"
   loop: "{{ github_runner_arc_scale_sets }}"
   loop_control:
     label: "{{ item.name }}"
