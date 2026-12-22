@@ -74,7 +74,7 @@ class LoopVikunja:
 
     LABELS = (
         "openhands", "openhands:ready", "dev-job", "dev-job:planned", "dev-job:validated", "dev-job:blocked", "review",
-        "coding:no", "check:stale",
+        "coding:no", "check:stale", "from:untrusted",
     )
 
     def __init__(self, *tasks):

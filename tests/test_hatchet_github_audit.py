@@ -22,8 +22,8 @@ def github_responses(monkeypatch, *, pull=None, checks=None, required=None, prot
             return next_pull if next_pull and calls.count(path) > 1 else current
         if "/rules/branches/" in path:
             return [{"type": "required_status_checks", "parameters": {"required_status_checks": required}}]
-        if "/protection/required_status_checks" in path:
-            return protection or {"contexts": [], "checks": []}
+        if "/branches/" in path:
+            return {"protection": {"required_status_checks": protection}} if protection else {"name": "develop"}
         page = int(path.rsplit("page=", 1)[1])
         if "/check-runs?" in path:
             return {"check_runs": checks[(page - 1) * 100:page * 100]}
@@ -120,23 +120,6 @@ def test_classic_required_status_is_checked(work_loop, monkeypatch):
     assert audit.pull_checks("o", "r", "3", "abc") == "pending"
 
 
-@pytest.mark.parametrize(("conclusion", "outcome"), [("success", "success"), ("failure", "failure")])
-def test_ruleset_required_checks_apply_when_classic_protection_is_absent(work_loop, monkeypatch, conclusion, outcome):
-    check = {"id": 1, "name": "ci", "status": "completed", "conclusion": conclusion, "app": {"id": 5}}
-    audit, _ = github_responses(monkeypatch, checks=[check])
-    reply = audit.github_json
-
-    def ruleset_only(path):
-        if path.endswith("/protection/required_status_checks"):
-            raise HTTPError(path, 404, "Not Found", {}, None)
-        if path == "o/r/branches/develop":
-            return {"name": "develop", "protected": True}
-        return reply(path)
-
-    monkeypatch.setattr(audit, "github_json", ruleset_only)
-    assert audit.pull_checks("o", "r", "3", "abc") == outcome
-
-
 @pytest.mark.parametrize("checks", [[], [{"id": 1, "name": "optional", "status": "completed", "conclusion": "failure"}]])
 def test_known_empty_required_checks_are_ready_regardless_of_optional_runs(work_loop, monkeypatch, checks):
     audit, calls = github_responses(monkeypatch, required=[], protection={"contexts": [], "checks": []}, checks=checks)
@@ -145,17 +128,21 @@ def test_known_empty_required_checks_are_ready_regardless_of_optional_runs(work_
 
 
 @pytest.mark.parametrize(("state", "outcome"), [(None, "pending"), ("failure", "failure"), ("success", "success")])
-def test_classic_context_from_branch_fallback_is_required_with_ruleset_checks(work_loop, monkeypatch, state, outcome):
+def test_a_classic_context_is_required_beside_the_ruleset_checks(work_loop, monkeypatch, state, outcome):
     statuses = [{"context": "legacy", "state": state}] if state else []
-    audit, _ = github_responses(monkeypatch, statuses=statuses)
-    reply = audit.github_json
-
-    def branch_fallback(path):
-        if path.endswith("/protection/required_status_checks"):
-            raise HTTPError(path, 404, "Not Found", {}, None)
-        if path == "o/r/branches/develop":
-            return {"protected": True, "protection": {"required_status_checks": {"contexts": ["legacy"]}}}
-        return reply(path)
-
-    monkeypatch.setattr(audit, "github_json", branch_fallback)
+    audit, _ = github_responses(monkeypatch, statuses=statuses, protection={"contexts": ["legacy"]})
     assert audit.pull_checks("o", "r", "3", "abc") == outcome
+
+
+@pytest.mark.parametrize(("left", "raised"), [("0", True), ("12", False)])
+def test_only_the_request_limit_of_github_is_an_error(work_loop, monkeypatch, left, raised):
+    def refuse(path):
+        raise HTTPError(path, 403, "rate limit exceeded", {"x-ratelimit-remaining": left}, None)
+
+    audit = sys.modules["github_audit"]
+    monkeypatch.setattr(audit, "github_json", refuse)
+    if raised:
+        with pytest.raises(HTTPError, match="rate limit exceeded"):
+            audit.pull_checks("o", "r", "3", "abc")
+    else:
+        assert audit.pull_checks("o", "r", "3", "abc") == "pending"

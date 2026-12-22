@@ -82,14 +82,14 @@ def patch(task_id: int, values: dict) -> None:
 
 
 def change(task_id: int, add=(), remove=(), values: dict | None = None, comment: str = "") -> None:
-    """Write labels, then fields, then the comment, so a comment that triggers something finds the finished task."""
+    """Write fields, then labels, then the comment: a failed write leaves the old labels, and a comment finds the finished task."""
+    if values:
+        patch(task_id, values)
     present = label_titles(api(f"v1/tasks/{task_id}"))
     for title in set(add) - set(present):
         api(f"v1/tasks/{task_id}/labels", {"label_id": label_id(title)}, "PUT")
     for title in set(remove) & set(present):
         api(f"v1/tasks/{task_id}/labels/{label_id(title)}", method="DELETE")
-    if values:
-        patch(task_id, values)
     if comment:
         api(f"v1/tasks/{task_id}/comments", {"comment": comment}, "PUT")
 

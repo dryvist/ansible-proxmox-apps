@@ -30,6 +30,7 @@ SETTINGS = {
 }
 DECISIONS = load_entries(HERE / "decisions", SETTINGS)
 FANOUTS = load_entries(HERE / "fanout", SETTINGS)
+MAX_IN_REVIEW = 5
 REPOS = [name.strip() for name in SETTINGS["repo_allowlist"].split(",") if name.strip()]
 DECISIONS["dev_plan"]["schema"]["properties"]["repo"]["enum"] = REPOS
 
@@ -73,13 +74,18 @@ def next_limit(limit: int, passed: int, reviewed: int) -> int:
 
 
 def dispatch_steps(ctx: Context, run: str) -> dict:
-    """Hand the highest-priority, then oldest, ready tasks to OpenHands while fewer runs than the limit are open."""
+    """Hand the highest-priority, then oldest, ready tasks to OpenHands while fewer runs than the limit are open.
+
+    Nothing starts while MAX_IN_REVIEW finished pull requests wait for a reader.
+    """
     running = [job["id"] for job in map(job_state, find("done = false && labels in {openhands}")) if is_running(job)]
     ready = [task for task in find("done = false && labels in {openhands:ready}") if task["id"] not in running]
     ready = [task for task in ready if "dev-job:blocked" not in label_titles(task)]
     ready.sort(key=lambda task: (-task["priority"], task["created"]))
+    in_review = len(find("done = false && labels in {review}"))
+    free = current_limit() - len(running) if in_review < MAX_IN_REVIEW else 0
     dispatched = []
-    for task in ready[: max(0, current_limit() - len(running))]:
+    for task in ready[: max(0, free)]:
         if paused():
             break
         change(
@@ -90,7 +96,7 @@ def dispatch_steps(ctx: Context, run: str) -> dict:
             comment=dispatch_comment(task["id"], uuid4().hex),
         )
         dispatched.append(task["id"])
-    return {"running": running, "ready": len(ready), "dispatched": dispatched}
+    return {"running": running, "ready": len(ready), "in_review": in_review, "dispatched": dispatched}
 
 
 def audit_steps(ctx: Context, run: str) -> dict:
@@ -101,7 +107,7 @@ def audit_steps(ctx: Context, run: str) -> dict:
     passed, reviewed = count_outcomes(pulls[:10], ctx)
     limit = next_limit(current_limit(), passed, reviewed)
     week_ago = f"{datetime.now(UTC) - timedelta(days=7):%Y-%m-%dT%H:%M:%SZ}"
-    stale = [job["id"] for job in jobs if not job["done"] and job.get("dispatch") and not job.get("result") and not is_running(job)]
+    stale = [job["id"] for job in jobs if not job["done"] and not job.get("result") and not is_running(job)]
     stale += [task["id"] for task in find("done = false && labels in {openhands:ready}") if task["updated"] < week_ago]
     question = "work-loop audit: stale, what blocks this?"
     for task_id in stale:

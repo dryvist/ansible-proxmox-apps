@@ -59,7 +59,9 @@ def pull_checks(owner: str, repo: str, number: str, expected_head: str = "", kno
     """Read readiness on one head; a changed head invalidates the result. A head known to be ready needs one request."""
     try:
         return _pull_checks(owner, repo, number, expected_head, known)
-    except (OSError, ValueError, KeyError):
+    except (OSError, ValueError, KeyError) as error:
+        if isinstance(error, HTTPError) and error.headers.get("x-ratelimit-remaining") == "0":
+            raise  # the job log then names GitHub's request limit
         return "pending"
 
 
@@ -87,20 +89,12 @@ def _pull_checks(owner: str, repo: str, number: str, expected_head: str, known: 
         for rule in rules if rule.get("type") == "required_status_checks"
         for check in rule.get("parameters", {}).get("required_status_checks", [])
     }
-    try:
-        protection = github_json(f"{owner}/{repo}/branches/{quote(pull['base']['ref'], safe='')}/protection/required_status_checks")
-    except HTTPError as error:
-        if error.code != 404:
-            raise
-        branch = github_json(f"{owner}/{repo}/branches/{quote(pull['base']['ref'], safe='')}")
-        classic = (branch.get("protection") or {}).get("required_status_checks") or {}
-        names = {name for name, _ in required}
-        required.update((name, None) for name in classic.get("contexts", []) if name not in names)
-    else:
-        checks = protection.get("checks", [])
-        required.update((check["context"], check.get("app_id")) for check in checks)
-        names = {name for name, _ in required}
-        required.update((name, None) for name in protection.get("contexts", []) if name not in names)
+    # The branch itself shows its classic required checks to every reader; the protection endpoint needs admin rights.
+    branch = github_json(f"{owner}/{repo}/branches/{quote(pull['base']['ref'], safe='')}")
+    classic = (branch.get("protection") or {}).get("required_status_checks") or {}
+    required.update((check["context"], check.get("app_id")) for check in classic.get("checks", []))
+    names = {name for name, _ in required}
+    required.update((name, None) for name in classic.get("contexts", []) if name not in names)
     runs = []
     page = 1
     while True:

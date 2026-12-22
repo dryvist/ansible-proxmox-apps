@@ -99,16 +99,16 @@ def test_the_limit_follows_the_last_ten_reviews(work_loop, monkeypatch, limit, p
 def test_audit_records_the_limit_and_asks_once_about_each_stale_task(loop, monkeypatch):
     monkeypatch.setattr(loop.module, "count_outcomes", lambda pulls, ctx: (len(pulls), len(pulls)))
     vikunja = LoopVikunja(
-        started(10, hours=3), started(11, hours=1), started(12, DONE.format(12), hours=3),
+        started(10, hours=3), {"id": 9, "project_id": 90, "labels": ["openhands"]}, started(11, hours=1), started(12, DONE.format(12), hours=3),
         ready(2, updated=utc(days=8)), ready(3),
     )
 
-    assert loop("audit", vikunja) == {"limit": 2, "passed": 1, "reviewed": 1, "stale": [10, 2]}
-    assert vikunja.texts(1) == ["work-loop audit: limit 2; passed 1 of 1 reviewed; stale 10, 2."]
+    assert loop("audit", vikunja) == {"limit": 2, "passed": 1, "reviewed": 1, "stale": [10, 9, 2]}
+    assert vikunja.texts(1) == ["work-loop audit: limit 2; passed 1 of 1 reviewed; stale 10, 9, 2."]
     loop("audit", vikunja)
 
     question = "work-loop audit: stale, what blocks this?"
-    assert [vikunja.texts(number).count(question) for number in (10, 11, 12, 2, 3)] == [1, 0, 0, 1, 0]
+    assert [vikunja.texts(number).count(question) for number in (10, 9, 11, 12, 2, 3)] == [1, 1, 0, 0, 1, 0]
 
 
 @pytest.mark.parametrize("workflow", ["dispatch", "audit", "dev_job_run"])
@@ -120,6 +120,25 @@ def test_the_pause_stops_every_loop_workflow_before_its_first_request(loop, monk
         raise AssertionError("a paused workflow sends no request")
 
     assert loop(workflow, no_request) == {}
+
+
+@pytest.mark.parametrize(("waiting", "started_runs"), [(4, 1), (5, 0)])
+def test_nothing_starts_while_five_pull_requests_wait_for_a_reader(loop, waiting, started_runs):
+    vikunja = LoopVikunja(ready(2), *({"id": number, "labels": ["review"]} for number in range(20, 20 + waiting)))
+    assert len(loop("dispatch", vikunja)["dispatched"]) == started_runs
+
+
+def test_a_dispatch_that_cannot_move_the_task_leaves_it_ready(loop):
+    vikunja = LoopVikunja(ready(2))
+
+    def api(path, body=None, method=None):
+        if method == "PATCH":
+            raise OSError("refused")
+        return vikunja(path, body, method)
+
+    with pytest.raises(OSError):
+        loop("dispatch", api)
+    assert vikunja.titles(2) == {"dev-job", "openhands:ready"} and vikunja.texts(2) == []
 
 
 def test_dispatch_stops_when_the_pause_starts_mid_run(loop, monkeypatch):
@@ -141,7 +160,7 @@ def test_each_run_logs_its_outcome_and_keeps_it_in_both_memory_banks(loop, monke
 
     loop("dispatch", LoopVikunja(ready(2)))
 
-    outcome = {"run": "dispatch-run-1", "running": [], "ready": 1, "dispatched": [2]}
+    outcome = {"run": "dispatch-run-1", "running": [], "ready": 1, "in_review": 0, "dispatched": [2]}
     event = json.loads(capsys.readouterr().out.splitlines()[-1])
     assert event == {"source": "hatchet-work-loop", "event": "dispatch", **outcome}
     assert [path for path, _body in kept] == ["work-loop-dispatch/memories", "shared-bank/memories"]
@@ -174,7 +193,7 @@ def test_a_filter_names_labels_by_title_and_lists_empty_fields_only_when_asked(w
     for name in ("coding", "triage"):
         module.list_ids(work_loop.FANOUTS[name], 50)
     coding, triage = listed
-    assert "labels+not+in+103%2C+108%2C+101" in coding and "filter_include_nulls=false" in coding
+    assert "labels+not+in+103%2C+108%2C+101%2C+110" in coding and "filter_include_nulls=false" in coding
     assert "filter_include_nulls=true" in triage
 
 
