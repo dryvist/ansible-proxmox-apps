@@ -174,4 +174,6 @@ class DevJobs:
                 emit(ctx, {"event": "dev_job_error", "run": run, "task": str(job.get("id")), "error": type(error).__name__})
                 outcomes[str(job.get("id"))] = "error"
         emit(ctx, {"event": "dev_job", "run": run, "outcomes": outcomes})
+        if failed := [task_id for task_id, outcome in outcomes.items() if outcome == "error"]:
+            raise RuntimeError(f"jobs that failed on an error: {failed}")
         return {"jobs": outcomes}

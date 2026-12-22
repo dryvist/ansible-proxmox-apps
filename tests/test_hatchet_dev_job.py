@@ -94,6 +94,22 @@ def test_dev_job_blocks_with_the_planners_reason_when_the_plan_is_empty(work_loo
     assert any("the planner refused: names no change" in text for text in router.requests(work_loop.CLERK))
 
 
+def test_a_failed_model_call_fails_the_run_after_the_other_jobs_finish(work_loop, monkeypatch):
+    monkeypatch.setitem(work_loop.SETTINGS, "repo_allowlist", "o/r")
+    jobs = [{**DEV_JOB, "description": "repo: o/r"}, {**DEV_JOB, "id": "8", "description": "repo: x/y"}]
+    router = FakeRouter({}, {"List open tasks labelled dev-job": {"status": "ok", "items": jobs}})
+    router.install(monkeypatch, work_loop)
+
+    def refused(entry, data):
+        raise OSError("HTTP Error 403")
+
+    monkeypatch.setattr(work_loop, "decide", refused)
+    with pytest.raises(RuntimeError, match="'7'"):
+        work_loop.dev_job_steps(FakeContext(), "refused", {}, {})
+    updates = [text for text in router.requests(work_loop.CLERK) if text.startswith("Update")]
+    assert len(updates) == 1 and "task 8" in updates[0]
+
+
 def test_dev_job_keeps_validated_jobs_active(work_loop, monkeypatch):
     finished = {**DEV_JOB, "labels": ["dev-job", "dev-job:planned", "dev-job:validated"], "description": "repo: o/r"}
     router = FakeRouter({}, {"List open tasks labelled dev-job": {"status": "ok", "items": [finished]}})
