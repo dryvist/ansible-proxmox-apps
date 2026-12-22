@@ -109,6 +109,16 @@
     ansible_facts['service_mgr'] == 'systemd' and
     (not ansible_check_mode or not (zot_registry_service.changed | default(false)))
 
+- name: Verify the registry is read-only for clients
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ zot_registry_port }}/v2/read-only-check/blobs/uploads/"
+    method: POST
+    status_code: 401
+  changed_when: false
+  when:
+    - ansible_facts['service_mgr'] == 'systemd'
+    - not ansible_check_mode
+
 - name: Display zot registry access information
   ansible.builtin.debug:
     msg:
