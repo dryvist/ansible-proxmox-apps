@@ -125,11 +125,12 @@ class DevJobs:
                 add = ["dev-job:blocked"]
             elif status == "ready":
                 add, remove = ["review", *(["dev-job:validated"] if validated else [])], ["dev-job:blocked"]
+            elif status == "merged":  # the task stays open: only its reader knows whether a rollout or a proof is missing
+                add = ["check:stale"]
             change(
                 job["id"],
                 add=add,
                 remove=remove,
-                values={"done": True} if status == "merged" else None,
                 comment=marker + status + (f" reason={reason}" if reason else ""),
             )
             return status
@@ -140,6 +141,8 @@ class DevJobs:
             return reconcile("blocked", "the result names no pull request")
         owner, repo = result["repo"].split("/")
         written = (job.get("reconcile") or "").removeprefix(marker).split(" ")[0]
+        if written == "merged":
+            return written
         checks = pull_checks(owner, repo, result["pr"], result["head"], known=written in ("ready", "blocked"))
         if checks != "success":
             return reconcile(checks, checks if checks in ("failure", "closed-unmerged") else "")

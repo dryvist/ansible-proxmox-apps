@@ -93,14 +93,16 @@ def test_green_checks_lead_to_one_verdict_per_head(loop, github, verdict, outcom
     assert vikunja.writes == [] and loop.model.asked == []
 
 
-def test_a_task_without_a_plan_is_ready_without_a_verdict_and_done_after_the_merge(loop, github):
+def test_a_task_without_a_plan_is_ready_without_a_verdict_and_stays_open_after_the_merge(loop, github):
     vikunja = LoopVikunja(job(DISPATCH, DONE, labels=("openhands", "dev-job:blocked")))
     github("success")
     assert loop("dev_job_run", vikunja) == {"jobs": {7: "ready"}}
     assert vikunja.titles(7) == {"openhands", "review"}
     github("merged")
     assert loop("dev_job_run", vikunja) == {"jobs": {7: "merged"}}
-    assert vikunja.tasks[7]["done"] is True
+    assert vikunja.tasks[7]["done"] is False and vikunja.titles(7) == {"openhands", "check:stale"}
+    github("closed-unmerged")
+    assert loop("dev_job_run", vikunja) == {"jobs": {7: "merged"}}
 
 
 @pytest.mark.parametrize("state", ["pending", "failure", "closed-unmerged", "head-changed"])

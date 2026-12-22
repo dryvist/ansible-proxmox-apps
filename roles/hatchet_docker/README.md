@@ -159,4 +159,5 @@ the workflow writes both into a comment and adds `dev-job:planned` and `openhand
 them for OpenHands, which implements the plan and opens a pull request. The loop never changes a task's description.
 The workflow then waits for every check on that pull request to pass, and the `dev_validate` judgment compares the
 diff with the plan. It ends the job with `dev-job:validated` or with `dev-job:blocked` and a comment that names the
-reason.
+reason. After the merge the task stays open with the label `check:stale`, because a rollout or its proof can still be
+missing.
