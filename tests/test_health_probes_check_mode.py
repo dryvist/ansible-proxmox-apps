@@ -173,14 +173,6 @@ PROBES = (
         "Wait for the Nautobot web UI to answer",
     ),
     ("roles/netmon/tasks/main.yml", "Verify the Telegraf container is running"),
-    (
-        "roles/network_quality/tasks/main.yml",
-        "Verify the smokeping_prober container is running",
-    ),
-    (
-        "roles/network_quality/tasks/main.yml",
-        "Verify smokeping_prober is serving metrics",
-    ),
     ("roles/ntfy_docker/tasks/main.yml", "Verify ntfy health endpoint"),
     ("roles/phpipam/tasks/main.yml", "Verify phpIPAM is responding"),
     (
@@ -251,8 +243,6 @@ FIRST_INSTALL_GUARDS = {
     ("roles/mcp_gateway/tasks/main.yml", "Wait for the gateway to answer its health endpoint"): "mcp_gateway_service",
     ("roles/nautobot/tasks/application_bringup.yml", "Wait for the Nautobot web UI to answer"): "nautobot_server_binary",
     ("roles/netmon/tasks/main.yml", "Verify the Telegraf container is running"): "netmon_compose",
-    ("roles/network_quality/tasks/main.yml", "Verify the smokeping_prober container is running"): "network_quality_compose",
-    ("roles/network_quality/tasks/main.yml", "Verify smokeping_prober is serving metrics"): "network_quality_compose",
     ("roles/ntfy_docker/tasks/main.yml", "Verify ntfy health endpoint"): "ntfy_docker_compose",
     ("roles/phpipam/tasks/main.yml", "Verify phpIPAM is responding"): "phpipam_compose",
     ("roles/prometheus_pve_exporter/tasks/main.yml", "Verify pve-exporter answers its health endpoint"): "prometheus_pve_exporter_compose",
@@ -291,11 +281,6 @@ REGISTERED_RESULTS = (
         "nautobot_server_binary",
     ),
     ("roles/netmon/tasks/main.yml", "Deploy netmon stack via docker compose", "netmon_compose"),
-    (
-        "roles/network_quality/tasks/main.yml",
-        "Deploy the network_quality stack via docker compose",
-        "network_quality_compose",
-    ),
     ("roles/ntfy_docker/tasks/main.yml", "Deploy ntfy via docker compose", "ntfy_docker_compose"),
     ("roles/phpipam/tasks/main.yml", "Deploy phpipam via docker compose", "phpipam_compose"),
     (
