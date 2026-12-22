@@ -152,7 +152,7 @@ class OpenHandsHostGroupVars(unittest.TestCase):
     def test_group_vars_enable_the_path_and_keep_zcode_web_off(self):
         raw = load(GROUP_VARS)
 
-        self.assertIs(raw[FLAG], True)
+        self.assertIs(load(GROUP_VARS.with_name("agent_sandbox_host.yml"))[FLAG], True)
         self.assertIs(raw["agent_sandbox_zcode_web_enabled"], False)
 
     def test_extra_domains_derive_cache_hosts_from_the_published_urls(self):
