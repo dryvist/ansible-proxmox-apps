@@ -73,6 +73,20 @@
         listenerAddr: "{{ github_runner_arc_metrics_addr }}"
         listenerEndpoint: "/metrics"
 
+- name: Deploy the script each runner starts before a job
+  kubernetes.core.k8s:
+    kubeconfig: /etc/rancher/k3s/k3s.yaml
+    state: present
+    definition:
+      apiVersion: v1
+      kind: ConfigMap
+      metadata:
+        name: runner-hooks
+        namespace: "{{ github_runner_arc_scale_set_namespace }}"
+      data:
+        job-started.sh: >-
+          {{ lookup('ansible.builtin.file', role_path ~ '/../_shared/files/runner-job-started.sh') }}
+
 - name: Install the ARC runner scale sets
   kubernetes.core.helm:
     kubeconfig: /etc/rancher/k3s/k3s.yaml
@@ -148,6 +162,8 @@
                 # Workflows read this address, as on the fixed runner slots.
                 - name: OPENBAO_ADDR
                   value: "{{ github_runner_bao_addr | default('', true) }}"
+                - name: ACTIONS_RUNNER_HOOK_JOB_STARTED
+                  value: /opt/hooks/job-started.sh
               resources:
                 requests:
                   cpu: "{{ item.cpu_request | default(github_runner_arc_runner_cpu_request, true) }}"
@@ -160,7 +176,13 @@
                   mountPath: /home/runner/_work
                 - name: dind-sock
                   mountPath: /var/run
+                - name: hooks
+                  mountPath: /opt/hooks
+                  readOnly: true
           volumes:
+            - name: hooks
+              configMap:
+                name: runner-hooks
             - name: dind-sock
               emptyDir: {}
             - name: work
