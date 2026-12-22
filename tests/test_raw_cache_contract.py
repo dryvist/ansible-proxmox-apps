@@ -21,6 +21,7 @@ def test_raw_cache_defaults_pin_nginx_and_configure_the_required_origins():
         {"name": "github_releases", "upstream": "https://github.com"},
         {"name": "hermes_assets", "upstream": "https://hermes-assets.nousresearch.com"},
         {"name": "nodejs_dist", "upstream": "https://nodejs.org"},
+        {"name": "nixos_cache", "upstream": "https://cache.nixos.org"},
     ]
 
 
