@@ -14,7 +14,7 @@ Deploy and configure the following application stacks:
 
 - **Cribl Edge**: Syslog ingestion and log processing with persistent queue
 - **Cribl Stream**: Central processing node for log pipeline
-- **HAProxy**: Syslog/netflow load balancer distributing traffic to Cribl nodes
+- **HAProxy**: Syslog/netflow load balancer, deployed from [ansible-networking](https://github.com/jpe-ansible/ansible-networking)
 
 Cribl Edge, Cribl Stream, and HAProxy run natively on LXC containers. Splunk runs
 on a VM. This repository handles application configuration on those hosts; it does
@@ -115,10 +115,6 @@ doppler run -- ansible-playbook \
 doppler run -- ansible-playbook \
   -i inventory/hosts.yml playbooks/site.yml --tags cribl_stream
 
-# Deploy HAProxy (load balancer on LXC container)
-doppler run -- ansible-playbook \
-  -i inventory/hosts.yml playbooks/site.yml --tags haproxy
-
 # Deploy all applications
 doppler run -- ansible-playbook \
   -i inventory/hosts.yml playbooks/site.yml
@@ -203,17 +199,6 @@ Deploy Cribl Stream as central processing node in the pipeline.
 - Mounts 100GB persistent queue disk at `/opt/cribl/data`
 
 See the README of `jacobpevans.observability.cribl_stream` for configuration options.
-
-### haproxy
-
-Production load balancer on a dedicated LXC container.
-
-- Installs HAProxy and Nginx Stream on the HAProxy LXC container
-- Forwards syslog traffic (TCP/UDP) to Cribl Edge LXC containers
-- Forwards netflow/IPFIX traffic (TCP/UDP) to Cribl Stream LXC containers
-- HAProxy stats dashboard available (port from `tofu_data.constants`)
-
-See the `haproxy` role of the [platform collection](https://github.com/jpe-ansible/ansible-collection-platform) for details.
 
 ### apt_cacher_ng
 
