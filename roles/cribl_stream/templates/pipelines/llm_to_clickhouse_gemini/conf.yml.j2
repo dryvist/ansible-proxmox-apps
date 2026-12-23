@@ -17,6 +17,7 @@ functions:
     filter: "!(datatype || '').startsWith('gemini-cli-')"
     disabled: false
     conf: {}
+{{ lookup('ansible.builtin.template', cribl_stream_role_dir ~ '/templates/pipelines/session_fields.yml.j2') }}
   - id: eval
     filter: "true"
     disabled: false
@@ -25,9 +26,9 @@ functions:
         - name: ch_event_time
           value: "Number.isFinite(Date.parse(timestamp)) ? Date.parse(timestamp) / 1000 : _time"
         - name: ch_session_id
-          value: "String(sessionId || session_id || '')"
+          value: "String(sessionId || session_id || ch_source)"
         - name: ch_message_id
-          value: "String(id || (message && message.id) || '')"
+          value: "String(id || (message && message.id) || C.Mask.md5(_raw))"
         - name: ch_role
           value: "String(type || (message && message.role) || '')"
         - name: ch_model
