@@ -94,7 +94,7 @@
 - name: Assert otel_traces parses as YAML and keeps the trace-only drop first
   ansible.builtin.assert:
     that:
-      - "(_cribl_stream_otel_traces | from_yaml).functions | length == 13"
+      - "(_cribl_stream_otel_traces | from_yaml).functions | length == 14"
       - "(_cribl_stream_otel_traces | from_yaml).functions[0].id == 'drop'"
       - "(_cribl_stream_otel_traces | from_yaml).output == 'langfuse_otlp'"
     fail_msg: >-
@@ -108,11 +108,11 @@
     _fns: "{{ (_cribl_stream_otel_traces | from_yaml).functions }}"
   ansible.builtin.assert:
     that:
-      - "_fns[4].id == 'code'"
-      - "_fns[4].filter == \"attributes.agent === 'unknown'\""
-      - "'C.Mask.md5(' in _fns[4].conf.code"
-      - "'start_time_unix_nano' in _fns[4].conf.code"
-      - "_fns[5].conf.add[0].name == \"attributes['langfuse.user.id']\""
+      - "_fns[5].id == 'code'"
+      - "_fns[5].filter == \"attributes.agent === 'unknown'\""
+      - "'C.Mask.md5(' in _fns[5].conf.code"
+      - "'start_time_unix_nano' in _fns[5].conf.code"
+      - "_fns[6].conf.add[0].name == \"attributes['langfuse.user.id']\""
     fail_msg: >-
       otel_traces retains agent trace IDs and buckets other qualifying spans
       by start-time hour, preserving original trace metadata and session grouping.
@@ -156,8 +156,8 @@
     that:
       - "'Date.now' not in _cribl_stream_otel_traces"
       - "'activity_window' not in (_cribl_stream_otel_traces | regex_replace('#.*', ''))"
-      - "'var session = original;' in (_cribl_stream_otel_traces | from_yaml).functions[4].conf.code"
-      - "'a[sessionKey] = session;' in (_cribl_stream_otel_traces | from_yaml).functions[4].conf.code"
+      - "'var session = original;' in (_cribl_stream_otel_traces | from_yaml).functions[5].conf.code"
+      - "'a[sessionKey] = session;' in (_cribl_stream_otel_traces | from_yaml).functions[5].conf.code"
     fail_msg: >-
       the Langfuse session must come from an emitted session attribute or the
       original trace id. The clock-hour bucket may re-key traceId, but it must

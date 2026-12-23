@@ -1,0 +1,16 @@
+{% if cribl_stream_router_text_cut_enabled %}
+  # The router's questions and answers stay off this leg; names, counts, times
+  # and ids pass. Shared by the Langfuse and Phoenix legs.
+  - id: code
+    filter: "(__e.resource && __e.resource.attributes || {})['service.name'] === '{{ cribl_stream_router_service_name }}'"
+    disabled: false
+    conf:
+      code: >-
+        var a = __e.attributes || {};
+        var text = {{ cribl_stream_router_text_attributes | to_json }};
+        var prefixes = {{ cribl_stream_router_text_prefixes | to_json }};
+        for (var k in a) {
+        var cut = text.includes(k);
+        for (var prefix of prefixes) { cut = cut || k.startsWith(prefix); }
+        if (cut) { delete a[k]; } }
+{% endif %}

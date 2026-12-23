@@ -274,5 +274,18 @@ class TraceContract(unittest.TestCase):
             self.assertTrue(any(step['id'] == 'mask' and step['conf']['rules'] for step in pipeline['functions']))
 
 
+class RouterTextCut(unittest.TestCase):
+    def test_storage_legs_lose_router_text_and_keep_everything_else(self):
+        text = {'gen_ai.input.messages': 'q', 'output.value': 'a', 'llm.input_messages.0.message.content': 'q'}
+        other = {'gen_ai.request.model': 'm', 'llm.token_count.prompt': 5}
+        for pipeline in ('otel_traces', 'otel_traces_phoenix'):
+            for service, kept in (('litellm', set()), ('another-sender', set(text))):
+                with self.subTest(pipeline=pipeline, service=service):
+                    result = enrich(pipeline, {**text, **other, 'agent': 'x'},
+                                    resource={'attributes': {'service.name': service}})
+                    self.assertEqual(set(text) & set(result['attributes']), kept)
+                    self.assertLessEqual(set(other), set(result['attributes']))
+
+
 if __name__ == '__main__':
     unittest.main(verbosity=2)
