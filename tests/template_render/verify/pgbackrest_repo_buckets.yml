@@ -92,15 +92,17 @@
         src: "{{ _fixture_dir }}/pgbackrest_repo_buckets.conf"
       register: _pgbr_buckets_raw
 
-    - name: Assert each repo renders its own bucket
+    - name: Assert each repo renders its own bucket and bundles small files
       ansible.builtin.assert:
         that:
           - "'repo1-s3-bucket=fixture-repo1' in (_pgbr_buckets_raw.content | b64decode)"
           - "'repo2-s3-bucket=fixture-repo2' in (_pgbr_buckets_raw.content | b64decode)"
           - "'repo2-s3-bucket=fixture-repo1' not in (_pgbr_buckets_raw.content | b64decode)"
+          - "'repo1-bundle=y' in (_pgbr_buckets_raw.content | b64decode)"
+          - "'repo2-bundle=y' in (_pgbr_buckets_raw.content | b64decode)"
         fail_msg: >-
           pgbackrest.conf.j2 must render repo1-s3-bucket and repo2-s3-bucket
-          from their own variables.
+          from their own variables, and turn on bundling for both.
 
     - name: Return repo2 to its default so later plays are unaffected
       ansible.builtin.set_fact:
