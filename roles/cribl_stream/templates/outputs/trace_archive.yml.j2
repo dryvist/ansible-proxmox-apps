@@ -1,0 +1,35 @@
+  # Raw trace archive, S3 API. Finished files wait in the staging directory on
+  # disk and are sent again until the store takes them, so an outage there
+  # delays files instead of losing them.
+  trace_archive:
+    id: trace_archive
+    type: s3
+    disabled: false
+    endpoint: "{{ cribl_stream_trace_archive_endpoint }}"
+    region: "{{ cribl_stream_trace_archive_region }}"
+    bucket: "'{{ cribl_stream_trace_archive_bucket }}'"
+    awsAuthenticationMethod: manual
+    awsApiKey: "{{ cribl_stream_trace_archive_access_key_id }}"
+    awsSecretKey: "{{ cribl_stream_trace_archive_secret_access_key }}"
+    signatureVersion: v4
+    # The key may only add files, so a look at the bucket itself is refused.
+    verifyPermissions: false
+    rejectUnauthorized: true
+    stagePath: "$CRIBL_HOME/state/outputs/staging"
+    addIdToStagePath: true
+    removeEmptyDirs: true
+{{ lookup('ansible.builtin.template', cribl_stream_role_dir ~ '/templates/outputs/s3_archive_path.yml.j2') }}
+    format: json
+    compress: gzip
+    maxFileSizeMB: {{ cribl_stream_trace_archive_file_mb }}
+    maxFileOpenTimeSec: {{ cribl_stream_trace_archive_file_seconds }}
+    maxFileIdleTimeSec: {{ cribl_stream_trace_archive_file_seconds }}
+    # One request per file, so a file is stored whole or not at all.
+    maxConcurrentFileParts: 1
+    maxOpenFiles: {{ cribl_stream_trace_archive_open_files }}
+    maxClosingFilesToBackpressure: 4200
+    onBackpressure: block
+    onDiskFullBackpressure: block
+    deadletterEnabled: false
+    # Nothing is added to the event.
+    systemFields: []
