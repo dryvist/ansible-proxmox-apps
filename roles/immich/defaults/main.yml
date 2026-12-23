@@ -34,6 +34,11 @@ immich_web_port: "{{ tofu_data.constants.service_ports.immich_web }}"
 immich_ml_port: "{{ tofu_data.constants.service_ports.immich_ml }}"
 immich_valkey_port: "{{ tofu_data.constants.service_ports.immich_valkey }}"
 immich_tz: "UTC"
+# Cores the server may use, which also limits how many files it reads at once.
+# The container counts the cores of the physical host, so the role names the
+# guest's own.
+immich_cpu_cores: >-
+  {{ ansible_facts['processor_vcpus'] | default(ansible_facts['processor_count'] | default(1)) }}
 
 # Server: external services and secrets, set in inventory/group_vars.
 immich_db_host: ""
@@ -82,6 +87,14 @@ immich_config:
   backup:
     database:
       enabled: false
+  # Weekly, in immich_tz. Immich runs the three checks one after the other.
+  integrityChecks:
+    missingFiles:
+      cronExpression: "7 17 * * 0"
+    untrackedFiles:
+      cronExpression: "7 17 * * 0"
+    checksumFiles:
+      cronExpression: "7 17 * * 0"
 
 # Test/orchestration toggle. When false (molecule) the role renders all config
 # but skips the live `docker compose up` and health check.

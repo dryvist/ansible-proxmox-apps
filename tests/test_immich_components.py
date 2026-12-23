@@ -22,6 +22,7 @@ BASE = {
     "immich_library_dir": "/var/lib/immich",
     "immich_cache_dir": "/var/cache/immich",
     "immich_tz": "UTC",
+    "immich_cpu_cores": 4,
     "immich_server_image": "server@sha256:" + "a" * 64,
     "immich_machine_learning_image": "ml@sha256:" + "b" * 64,
     "immich_machine_learning_cuda_image": "ml-cuda@sha256:" + "c" * 64,
@@ -69,6 +70,7 @@ def test_server_keeps_cache_on_its_own_mount_and_reads_the_config_file():
 def test_server_env_points_at_external_database_and_valkey():
     env = _render("env.j2", immich_component="server")
     assert "DB_HOSTNAME=db.example.test" in env
+    assert "CPU_CORES=4" in env.splitlines()
     assert "DB_PASSWORD=db-pw" in env
     assert "REDIS_HOSTNAME=valkey.example.test" in env
     assert "REDIS_PASSWORD=valkey-pw" in env
