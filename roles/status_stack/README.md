@@ -35,6 +35,11 @@ generic per-guest port map in this repo (`host_services` is not published).
 DNS query checks are out of scope — no existing Gatus/Prometheus DNS-check
 pattern exists to reuse.
 
+Every published package cache (`tofu_data.cache_proxy_urls` and the image
+registry) gets one real request per kind from `status_stack_package_cache_probes`,
+every `status_stack_package_cache_interval`. These endpoints alert on the first
+failed request, on the degraded topic.
+
 ## Alerting
 
 Both Gatus and AutoKuma alert to ntfy. Gatus fires the same alert for a

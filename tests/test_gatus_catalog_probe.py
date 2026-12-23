@@ -54,6 +54,7 @@ def render(services: list[dict], dashboard_catalog_services: list[dict] | None =
         ),
         status_stack_eval_health_probes=EVAL_HEALTH_PROBES,
         status_stack_guest_health_probes=GUEST_HEALTH_PROBES,
+        status_stack_package_cache_probes={},
         status_stack_deadman_endpoints=[],
     )
     return {ep["name"]: ep for ep in yaml.safe_load(text)["endpoints"]}
