@@ -85,8 +85,8 @@ class AgentSandboxCriblRoute(unittest.TestCase):
                 },
             },
         )["outputs"]
-        self.assertEqual({name: conf.get("onBackpressure") for name, conf in outputs.items()},
-                         dict.fromkeys(outputs, "queue"))
+        self.assertEqual({name: (conf.get("onBackpressure"), conf.get("pqMaxSize")) for name, conf in outputs.items()},
+                         dict.fromkeys(outputs, ("queue", "2 GB")))
         output = outputs["cribl_stream_s2s"]
 
         self.assertEqual(output["type"], "tcpjson")
