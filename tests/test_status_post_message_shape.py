@@ -14,14 +14,14 @@ REPORTS = ROOT / "playbooks/vars/status-posts.yml"
 DASH_BASE = "https://grafana.example.test"
 GPU_HOSTS = ("host-a", "host-b", "host-c")
 GPU_VALUES = {
-    "host-a": {"target": 26, "running": 4.2, "peak": 9, "slots": 16, "busy": 81, "evals": 38},
-    "host-b": {"target": 140, "running": 11, "peak": 15, "slots": 16, "busy": 97, "evals": 40},
-    "host-c": {"target": 100, "running": 8, "peak": 8, "slots": 8, "busy": 60, "evals": 0},
+    "host-a": {"target": 26, "running": 4.2, "peak": 9, "slots": 16, "share": 26, "idle": 19, "evals": 38},
+    "host-b": {"target": 140, "running": 11, "peak": 15, "slots": 16, "share": 69, "idle": 3, "evals": 40},
+    "host-c": {"target": 100, "running": 8, "peak": 8, "slots": 8, "share": 100, "idle": 0, "evals": 0},
 }
 GPU_LINES = [
-    "host-a: 4.2 running (peak 9 of 16) · busy 81% · evals 38%",
-    "host-b: 11.0 running (peak 15 of 16) · busy 97% · evals 40%",
-    "host-c: 8.0 running (peak 8 of 8) · busy 60% · evals 0%",
+    "host-a: 4.2 of 16 at once (26%), peak 9 · nothing running 19% · evals 38%",
+    "host-b: 11.0 of 16 at once (69%), peak 15 · nothing running 3% · evals 40%",
+    "host-c: 8.0 of 8 at once (100%), peak 8 · nothing running 0% · evals 0%",
 ]
 GPU_LINK = f"<{DASH_BASE}/d/local-llm-scoreboard|dashboard>"
 
@@ -81,7 +81,7 @@ def test_the_hourly_gpu_report_keeps_only_the_host_that_crossed_its_target(metri
     report = _report("gpu")
     rows = report["metrics"]
     instant = _reads(rows, {"host-a": GPU_VALUES["host-a"] | {"target": 130},
-                            "host-b": {"target": 60, "running": 1, "peak": 2, "slots": 16, "busy": 5, "evals": 4}})
+                            "host-b": {"target": 60, "running": 1, "peak": 2, "slots": 16, "share": 6, "idle": 95, "evals": 4}})
     previous = [_read(_series("host-a", 60), _series("host-b", 60))]
     lines = _message(report, rows, instant, scale=metric_scale, previous=previous).splitlines()
     assert lines == ["04:35", f"{marks(metric_scale)[-1]} {GPU_LINES[0]}", GPU_LINK]
@@ -105,11 +105,11 @@ def test_a_failed_first_read_lists_no_host(metric_scale):
 def test_an_idle_host_takes_the_worst_mark_in_the_daily_gpu_report(metric_scale):
     report = _report("gpu-daily")
     rows = report["metrics"]
-    instant = _reads(rows, {"host-a": {"target": 0, "running": 0, "peak": 0, "slots": 16, "busy": 0}})
+    instant = _reads(rows, {"host-a": {"target": 0, "running": 0, "peak": 0, "slots": 16, "share": 0, "idle": 100}})
     lines = _message(report, rows, instant, scale=metric_scale).splitlines()
     worst = marks(metric_scale)[0]
     assert worst != no_value_mark(metric_scale, "informational")
-    assert lines[1] == f"{worst} host-a: 0.0 running (peak 0 of 16) · busy 0% · evals no data"
+    assert lines[1] == f"{worst} host-a: 0.0 of 16 at once (0%), peak 0 · nothing running 100% · evals no data"
 
 
 def test_the_daily_gpu_report_prints_one_running_requests_line_per_host_and_one_link(metric_scale):
@@ -137,8 +137,8 @@ def test_an_absent_value_prints_no_data_instead_of_zero(metric_scale):
     instant[2] = {"status": -1}
     lines = _message(report, rows, instant, scale=metric_scale).splitlines()
     assert [line.split(" ", 1)[1] for line in lines[1:3]] == [
-        "host-a: 4.2 running (peak no data of 16) · busy 81% · evals no data",
-        "host-b: 11.0 running (peak no data of 16) · busy 97% · evals 40%",
+        "host-a: 4.2 of 16 at once (26%), peak no data · nothing running 19% · evals no data",
+        "host-b: 11.0 of 16 at once (69%), peak no data · nothing running 3% · evals 40%",
     ]
 
 

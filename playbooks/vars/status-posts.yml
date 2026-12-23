@@ -8,7 +8,8 @@ status_post_reports:
     timezone: America/New_York
     line_group: accelerator
     line_format: &gpu_line >-
-      %(group)s: %(running)s running (peak %(peak)s of %(slots)s) · busy %(busy)s · evals %(evals)s
+      %(group)s: %(running)s of %(slots)s at once (%(share)s), peak %(peak)s
+      · nothing running %(idle)s · evals %(evals)s
     metrics:
       # The first row sets the mark and picks the lines: share of the lane's target.
       - id: target
@@ -36,12 +37,22 @@ status_post_reports:
         query: max by (accelerator) (accelerator:serving_slots)
         by: accelerator
         decimals: 0
-      - id: busy
+      - id: share
         component: lanes
-        query: avg_over_time(accelerator:busy_percent:avg5m[1h])
+        query: >-
+          (100 * avg_over_time(sum by (accelerator) (llm:requests_running)[1h:1m])
+          / on (accelerator) max by (accelerator) (accelerator:serving_slots))
         by: accelerator
         unit: "%"
         decimals: 0
+      # Share of the time in which the lane ran no request at all.
+      - id: idle
+        component: lanes
+        query: 100 * avg_over_time((sum by (accelerator) (llm:requests_running) == bool 0)[1h:1m])
+        by: accelerator
+        unit: "%"
+        decimals: 0
+        higher_is_better: false
       - id: evals
         component: lanes
         query: >-
@@ -84,12 +95,22 @@ status_post_reports:
         query: max by (accelerator) (accelerator:serving_slots)
         by: accelerator
         decimals: 0
-      - id: busy
+      - id: share
         component: lanes
-        query: avg_over_time(accelerator:busy_percent:avg5m[24h])
+        query: >-
+          (100 * avg_over_time(sum by (accelerator) (llm:requests_running)[24h:1m])
+          / on (accelerator) max by (accelerator) (accelerator:serving_slots))
         by: accelerator
         unit: "%"
         decimals: 0
+      # Share of the time in which the lane ran no request at all.
+      - id: idle
+        component: lanes
+        query: 100 * avg_over_time((sum by (accelerator) (llm:requests_running) == bool 0)[24h:1m])
+        by: accelerator
+        unit: "%"
+        decimals: 0
+        higher_is_better: false
       - id: evals
         component: lanes
         query: >-
