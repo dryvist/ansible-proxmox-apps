@@ -170,6 +170,9 @@
     owner: root
     group: root
     mode: "0644"
+    validate: >-
+      docker run --rm --user 0:0 --volume %s:/config.yml:ro
+      {{ grafana_stack_vm_image }} -streamAggr.config=/config.yml -dryRun
   notify: Restart grafana stack
 
 - name: Render the vmauth quota-route config
@@ -179,6 +182,9 @@
     owner: root
     group: root
     mode: "0600"
+    validate: >-
+      docker run --rm --user 0:0 --volume %s:/config.yml:ro
+      {{ grafana_stack_vmauth_image }} -auth.config=/config.yml -dryRun
   when: grafana_stack_vmauth_enabled | bool
   no_log: true
   notify: Restart grafana stack
