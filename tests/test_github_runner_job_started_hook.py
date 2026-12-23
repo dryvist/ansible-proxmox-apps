@@ -1,4 +1,4 @@
-"""Every runner pod starts the shared job-started script, which masks the store's host."""
+"""Every runner starts the shared job-started script, which masks the store's host."""
 
 import subprocess
 from pathlib import Path
@@ -29,3 +29,9 @@ def test_pods_start_the_script_from_the_config_map_they_mount():
                   if t.get("kubernetes.core.k8s", {}).get("definition", {}).get("kind") == "ConfigMap")
     assert config["metadata"]["name"] == volume["configMap"]["name"]
     assert SCRIPT.name in config["data"][hook.name]
+
+
+def test_slots_start_the_script_from_the_file_they_mount():
+    unit = (ROLES / "github_runner" / "templates" / "github-runner@.service.j2").read_text(encoding="utf-8")
+    assert "--env ACTIONS_RUNNER_HOOK_JOB_STARTED={{ github_runner_job_started_mount }}" in unit
+    assert "--volume {{ github_runner_job_started_file }}:{{ github_runner_job_started_mount }}:ro" in unit
