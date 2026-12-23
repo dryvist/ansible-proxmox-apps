@@ -1,5 +1,24 @@
 # Changelog
 
+## [5.180.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.179.0...v5.180.0) (2026-12-23)
+
+
+### Features
+
+* **cribl_stream:** copy the telemetry labels to every step ([#4972](https://github.com/dryvist/ansible-proxmox-apps/issues/4972)) ([268adc2](https://github.com/dryvist/ansible-proxmox-apps/commit/268adc24726ce6225c45f8df528126f84d2ea12e))
+* **postgres:** back up both clusters to an encrypted offsite repository ([#4979](https://github.com/dryvist/ansible-proxmox-apps/issues/4979)) ([401cbcd](https://github.com/dryvist/ansible-proxmox-apps/commit/401cbcd1648e2d1cfb364a3e84b59939f51d397c))
+
+
+### Bug Fixes
+
+* **agent_sandbox:** queue records on disk while the pipeline is away ([#4980](https://github.com/dryvist/ansible-proxmox-apps/issues/4980)) ([5c53a4e](https://github.com/dryvist/ansible-proxmox-apps/commit/5c53a4e2427d0e86c48a62f4033bc5b5bd6d27df))
+* **cribl_stream:** cut the router's text in the Langfuse fields too ([#4978](https://github.com/dryvist/ansible-proxmox-apps/issues/4978)) ([8b285dc](https://github.com/dryvist/ansible-proxmox-apps/commit/8b285dc52626e7512155dafe42dc948459886581))
+* **cribl_stream:** mask credentials after escape sequences ([#4975](https://github.com/dryvist/ansible-proxmox-apps/issues/4975)) ([7b91b9f](https://github.com/dryvist/ansible-proxmox-apps/commit/7b91b9fa4c98777ab42cbb6c4e8ebdc0bb62b2ea))
+* **cribl_stream:** mask every credential format in use ([#4976](https://github.com/dryvist/ansible-proxmox-apps/issues/4976)) ([588f613](https://github.com/dryvist/ansible-proxmox-apps/commit/588f613882a1436927d322b4e818fd5e8adc7be3))
+* **cribl_stream:** store the third text vocabulary once in the raw copy ([#4977](https://github.com/dryvist/ansible-proxmox-apps/issues/4977)) ([295e6df](https://github.com/dryvist/ansible-proxmox-apps/commit/295e6dfb38682f972ef46d09dfeb389df0165a30))
+* **postgres:** keep the offsite repository off until it is reachable ([#4982](https://github.com/dryvist/ansible-proxmox-apps/issues/4982)) ([96a19b3](https://github.com/dryvist/ansible-proxmox-apps/commit/96a19b37fb7e9499420dd96539ddead0377c1766))
+* **upgrade:** update guests that already had a failed unit ([#4981](https://github.com/dryvist/ansible-proxmox-apps/issues/4981)) ([703f6bf](https://github.com/dryvist/ansible-proxmox-apps/commit/703f6bf5be797b77a729f39787bf039e7a191841))
+
 ## [5.179.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.178.0...v5.179.0) (2026-12-23)
 
 
