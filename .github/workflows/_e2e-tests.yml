@@ -18,12 +18,15 @@ permissions:
 # SPLUNK_PASSWORD / SPLUNK_HEC_TOKEN come from an env file the host's OpenBao
 # Agent renders from secret/apps/splunk (roles/github_runner). Nothing here
 # decrypts anything, and the only package the suite needs beyond the standard
-# library is pytest.
+# library is pytest. Only the host runners have these inputs; they are the
+# runner group `default`, so every job names it.
 
 jobs:
   smoke:
     name: Smoke tests (service health)
-    runs-on: [self-hosted, Linux]
+    runs-on:
+      group: default
+      labels: [self-hosted, Linux]
     timeout-minutes: 20
     steps:
       - name: Checkout code
@@ -44,7 +47,9 @@ jobs:
   suite:
     name: ${{ matrix.name }}
     needs: smoke
-    runs-on: [self-hosted, Linux]
+    runs-on:
+      group: default
+      labels: [self-hosted, Linux]
     timeout-minutes: 20
     strategy:
       fail-fast: false
