@@ -45,7 +45,8 @@
 # cache, and the runner role hands the cache pool to the jobs it hosts so the
 # Molecule containers can point apt at it too.
 - name: Configure apt proxy on LXC containers and docker VMs
-  hosts: lxc_containers:docker_vms:!apt_cacher_group:!download_vpn_group:!nixos_guests:!unmanaged_guests
+  hosts: "lxc_containers:docker_vms:!apt_cacher_group:!download_vpn_group:\
+    !nixos_guests:!unmanaged_guests:!group_repository_guests"
   become: true
   gather_facts: false
   tags:
@@ -165,7 +166,7 @@
 # =============================================================================
 
 - name: Configure NTP time synchronization baseline
-  hosts: all:!localhost:!nixos_guests:!unmanaged_guests
+  hosts: all:!localhost:!nixos_guests:!unmanaged_guests:!group_repository_guests
   become: true
   gather_facts: true
   tags:
@@ -183,7 +184,7 @@
 # =============================================================================
 
 - name: Install node_exporter on every guest
-  hosts: all:!localhost:!nixos_guests:!unmanaged_guests
+  hosts: all:!localhost:!nixos_guests:!unmanaged_guests:!group_repository_guests
   become: true
   gather_facts: true
   tags:
@@ -286,7 +287,7 @@
 # =============================================================================
 
 - name: Forward managed Linux guest logs to the syslog pipeline
-  hosts: managed_linux_guests
+  hosts: managed_linux_guests:!group_repository_guests
   become: true
   gather_facts: false
   tags:
@@ -336,21 +337,3 @@
     - storage
   roles:
     - role: object_storage
-
-# =============================================================================
-# Proxmox Backup Server
-# =============================================================================
-# gather_facts is true here, unlike the storage play above: the role selects
-# the apt suite from the distribution release fact and refuses a host whose
-# architecture the vendor does not publish for.
-
-- name: Deploy Proxmox Backup Server
-  hosts: pbs_group
-  become: true
-  gather_facts: true
-  tags:
-    - pbs
-    - backup
-    - storage
-  roles:
-    - role: jacobpevans.platform.proxmox_backup_server

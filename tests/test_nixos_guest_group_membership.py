@@ -21,6 +21,10 @@ SCRAPE_EXPRESSION = yaml.safe_load(
     (ROOT / "inventory/group_vars/prometheus_group/20-guest-exporters.yml").read_text(encoding="utf-8")
 )["guest_node_exporter_static_configs"]
 
+GROUP_REPOSITORY_TAGS = yaml.safe_load(
+    (ROOT / "inventory/group_vars/all/main.yml").read_text(encoding="utf-8")
+)["group_repository_tags"]
+
 
 def _render(expression, variables):
     templar = Templar(loader=DataLoader())
@@ -31,7 +35,11 @@ def _render(expression, variables):
 def _groups(container):
     return _render(
         GROUPS_EXPRESSION,
-        {"item": {"key": "guest", "value": container}, "tofu_data": {"containers": {"guest": container}}},
+        {
+            "item": {"key": "guest", "value": container},
+            "tofu_data": {"containers": {"guest": container}},
+            "group_repository_tags": GROUP_REPOSITORY_TAGS,
+        },
     )
 
 
@@ -69,6 +77,20 @@ class NixosGuestGroups(unittest.TestCase):
         self.assertIn("unmanaged_guests", groups)
         self.assertNotIn("managed_linux_guests", groups)
         self.assertNotIn("nixos_guests", groups)
+
+    def test_guest_of_a_group_repository_skips_the_baseline_but_stays_scraped(self):
+        for tag in GROUP_REPOSITORY_TAGS:
+            with self.subTest(tag=tag):
+                groups = _groups({"tags": [tag]})
+                self.assertIn("group_repository_guests", groups)
+                self.assertIn("managed_linux_guests", groups)
+        self.assertNotIn("group_repository_guests", _groups({"tags": ["docker"]}))
+
+    def test_tags_derive_their_groups(self):
+        self.assertIn("pbs_group", _groups({"tags": ["pbs"]}))
+        self.assertNotIn("pbs_group", _groups({"tags": ["docker"]}))
+        self.assertIn("llm_gpu_classify_group", _groups({"tags": ["gpu-passthrough", "llm-gpu-classify"]}))
+        self.assertNotIn("llm_gpu_classify_group", _groups({"tags": ["gpu-passthrough"]}))
 
     def test_nixos_guest_stays_in_scrape_set(self):
         self.assertEqual(_scraped(["debian-guest"], ["nixos-guest"]), ["debian-guest", "nixos-guest"])
