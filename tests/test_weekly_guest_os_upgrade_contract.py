@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PLAYS = yaml.safe_load((ROOT / "playbooks/upgrade.yml").read_text(encoding="utf-8"))
 UPGRADE_PLAYS = PLAYS[3:7]
 SHARED = yaml.safe_load((ROOT / "playbooks/tasks/guest-os-upgrade.yml").read_text(encoding="utf-8"))
+SNAPSHOT = yaml.safe_load((ROOT / "playbooks/tasks/guest-os-snapshot.yml").read_text(encoding="utf-8"))
 
 
 def _when(tasks, module):
@@ -69,6 +70,17 @@ class WeeklyGuestUpgradeContract(unittest.TestCase):
         ])
         states = [t["vars"]["guest_os_snapshot_state"] for t in SHARED if "ansible.builtin.include_tasks" in t]
         self.assertEqual(states, ["present", "expire"])
+
+    def test_a_fuse_container_is_stopped_for_its_snapshot_and_always_started_again(self):
+        take = next(t for t in SNAPSHOT[0]["block"] if t["name"] == "Take the snapshot")
+        commands = [t["ansible.builtin.command"]["cmd"].split()[1] for t in take["block"]]
+        self.assertEqual(commands, ["shutdown", "snapshot"])
+        start = take["always"][0]
+        self.assertEqual(start["ansible.builtin.command"]["cmd"].split()[1], "start")
+        self.assertEqual(start["when"], take["block"][0]["when"])
+        self.assertIn("fuse=1", start["when"])
+        self.assertNotIn("when", take["block"][1])
+        self.assertIn("ansible.builtin.wait_for_connection", SNAPSHOT[-1])
 
     def test_shared_steps_end_unowned_hosts_then_upgrade(self):
         ends = _when(SHARED, "ansible.builtin.meta")

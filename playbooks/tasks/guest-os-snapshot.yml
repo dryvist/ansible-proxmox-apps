@@ -31,12 +31,41 @@
         and 'does not exist' not in guest_os_snapshot_removed.stderr
       when: guest_os_snapshot_state == 'present'
 
-    - name: Take the snapshot
+    - name: Read whether the container uses FUSE
       ansible.builtin.command:
-        cmd: pct snapshot {{ guest_vmid }} {{ guest_os_upgrade_snapshot_name }}
-      register: guest_os_snapshot_taken
-      changed_when: true
+        cmd: pct config {{ guest_vmid }}
+      register: guest_os_snapshot_config
+      changed_when: false
+      check_mode: false
       when: guest_os_snapshot_state == 'present'
+
+    # Proxmox freezes a running container for a snapshot and then syncs its
+    # mounts. A frozen FUSE mount cannot answer, so a container with FUSE is
+    # stopped for the snapshot.
+    - name: Take the snapshot
+      when: guest_os_snapshot_state == 'present'
+      block:
+        - name: Stop a container that uses FUSE
+          ansible.builtin.command:
+            cmd: pct shutdown {{ guest_vmid }} --timeout 300
+          changed_when: true
+          when: "'fuse=1' in guest_os_snapshot_config.stdout | default('')"
+
+        - name: Create the snapshot
+          ansible.builtin.command:
+            cmd: pct snapshot {{ guest_vmid }} {{ guest_os_upgrade_snapshot_name }}
+          register: guest_os_snapshot_taken
+          changed_when: true
+      always:
+        - name: Start the container again
+          ansible.builtin.command:
+            cmd: pct start {{ guest_vmid }}
+          register: guest_os_snapshot_started
+          changed_when: guest_os_snapshot_started.rc == 0
+          failed_when:
+            - guest_os_snapshot_started.rc != 0
+            - "'already running' not in guest_os_snapshot_started.stderr"
+          when: "'fuse=1' in guest_os_snapshot_config.stdout | default('')"
 
     # The caller ignores a lost connection, so a node that did not answer ends here.
     - name: Require the snapshot before the upgrade goes on
@@ -55,3 +84,11 @@
           pct delsnapshot {{ guest_vmid }} {{ guest_os_upgrade_snapshot_name }}
       changed_when: true
       when: guest_os_snapshot_state == 'expire'
+
+- name: Wait until the container answers again
+  ansible.builtin.wait_for_connection:
+    timeout: 120
+  when:
+    - guest_os_snapshot_state == 'present'
+    - "'fuse=1' in guest_os_snapshot_config.stdout | default('')"
+    - not ansible_check_mode
