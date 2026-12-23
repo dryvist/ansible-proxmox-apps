@@ -213,17 +213,14 @@ vikunja_dispatch_queue_permissions:
 # Each Hermes agent gets its OWN Vikunja user, an explicit project-share list,
 # and a token scoped to an EXACT permission table (not the blanket RO/RW split
 # above) — published to that identity's own OpenBao field, never the shared
-# secret/ai/mcp/vikunja path. Onboarding the next identity is one new list
-# entry below; nothing else in this file or the tasks it drives changes.
+# secret/ai/mcp/vikunja path. A new identity is one new list entry below.
 #
 # Inert by default, same shape as vikunja_token_publish_openbao above: enable
 # with -e '{"vikunja_hermes_bridge_publish_openbao": true}' once the converge
 # identity's OpenBao policy grants write on every identity's own openbao_path
 # below — see the per-identity exact-path exceptions in dryvist.secrets_management/roles/openbao/
-# templates/ansible-converge-policy.hcl.j2. This flag is deliberately its OWN
-# gate rather than a reuse of vikunja_token_publish_openbao, so enabling that
-# one for the existing svc-mcp-ro/rw tokens can never also attempt this
-# separately-gated write.
+# templates/ansible-converge-policy.hcl.j2. A gate of its own, so enabling
+# vikunja_token_publish_openbao never also attempts this write.
 vikunja_hermes_bridge_publish_openbao: false
 
 # Usernames from vikunja_hermes_bridge_identities to provision; empty means
@@ -250,11 +247,7 @@ vikunja_hermes_intake_permissions: >-
 
 vikunja_hermes_bridge_identities:
   - username: donna
-    # Assumed owner: project 66 "Donna" is a Hermes-automation board, and
-    # svc-mcp-rw already owns project 64 "Hermes" (see the comment on
-    # vikunja_operator_share_owner_usernames above). Correct this if wrong —
-    # the share grant fails loudly (403/404), never silently, since only a
-    # project's own owner/admin may share it.
+    # Project 66 is owned by svc-mcp-rw; a wrong owner makes the share grant fail loudly (403/404).
     project_shares:
       - project_id: 66
         owner_username: svc-mcp-rw
@@ -279,6 +272,16 @@ vikunja_hermes_bridge_identities:
     openbao_mount: secret
     openbao_path: ai/hermes
     kv_field: HERMES_VIKUNJA_API_TOKEN
+  - username: j_vizzy
+    # J Vizzy's own board, owned by svc-mcp-rw, is the only project it can reach.
+    project_shares:
+      - project_id: 122
+        owner_username: svc-mcp-rw
+        permission: 1
+    token_permissions: "{{ vikunja_hermes_intake_permissions }}"
+    openbao_mount: secret
+    openbao_path: ai/j-vizzy
+    kv_field: J_VIZZY_VIKUNJA_API_TOKEN
 
 # AI Jobs dispatcher identity -> secret/apps/open-llm: its own list and gate.
 # Its token holds the create-task route only, and the probe below verifies it.
