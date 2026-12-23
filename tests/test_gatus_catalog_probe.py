@@ -20,7 +20,6 @@ GUEST_HEALTH_PROBES = yaml.safe_load(DEFAULTS.read_text())["status_stack_guest_h
 
 
 def render(services: list[dict], dashboard_catalog_services: list[dict] | None = None,
-           dashboard_catalog_base_domain: str = "example.test",
            monitor_targets: dict | None = None) -> dict[str, dict]:
     # If dashboard_catalog_services not specified, default to services for backward compatibility.
     if dashboard_catalog_services is None:
@@ -33,7 +32,6 @@ def render(services: list[dict], dashboard_catalog_services: list[dict] | None =
         ansible_managed="managed",
         dashboard_catalog_services=dashboard_catalog_services,
         dashboard_catalog_services_monitor=services,
-        dashboard_catalog_base_domain=dashboard_catalog_base_domain,
         dashboard_catalog_group_titles={"apps": "Apps", "media": "Media", "other": "Other"},
         status_stack_interval="60s",
         status_stack_catalog_status_overrides={},
@@ -69,12 +67,12 @@ class GatusCatalogProbe(unittest.TestCase):
         self.assertIn("[STATUS] < 500", ep["conditions"])
         self.assertIn("[CERTIFICATE_EXPIRATION] > 240h", ep["conditions"])
 
-    def test_apex_row_uses_the_service_name_subdomain(self):
+    def test_apex_row_uses_the_catalog_url(self):
         ep = render(services=[{
             "name": "proxmox", "fqdn": "example.test",
-            "url": "http://example.test:8006/", "probe_url": "https://node:8006",
+            "url": "https://example.test", "probe_url": "https://node:8006",
         }])["proxmox"]
-        self.assertEqual(ep["url"], "https://proxmox.example.test/")
+        self.assertEqual(ep["url"], "https://example.test")
 
     def test_public_row_keeps_the_public_url_and_cert_check(self):
         ep = render(services=[{"name": "pub", "sso": False, "url": "https://pub.example.test",
