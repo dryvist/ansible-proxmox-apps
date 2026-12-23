@@ -20,12 +20,17 @@ SNAPSHOT_TASKS = yaml.safe_load((ROOT / "playbooks/tasks/guest-health-snapshot.y
 VARS = yaml.safe_load((ROOT / "inventory/group_vars/all/guest_os_upgrade.yml").read_text(encoding="utf-8"))
 
 
-def window_open(moment):
-    """Render the window expression with the controller clock fixed at `moment` (UTC)."""
+def window_open(moment, first_night=True, check_mode=False):
+    """Render a guest's window expression with the controller clock fixed at `moment` (UTC)."""
     expression = WINDOW_TASKS[0]["ansible.builtin.set_fact"]["guest_os_upgrade_window_open"]
     env = jinja2.Environment()
     env.globals["now"] = lambda utc=False, fmt=None: moment
-    return env.from_string(expression).render(**VARS).strip() == "True"
+    env.filters["intersect"] = lambda a, b: [x for x in a if x in b]
+    groups = VARS["guest_os_upgrade_first_night_groups"][:1] if first_night else []
+    weekday = env.from_string(VARS["guest_os_upgrade_weekday"]).render(**VARS, group_names=groups)
+    rendered = env.from_string(expression).render(
+        **{**VARS, "guest_os_upgrade_weekday": weekday, "ansible_check_mode": check_mode})
+    return rendered.strip() == "True"
 
 
 def render_shell(task):
@@ -49,10 +54,12 @@ class WindowGate(unittest.TestCase):
         self.assertFalse(window_open(datetime.datetime(2026, 12, 20, 8)))  # Sunday
         self.assertFalse(window_open(datetime.datetime(2026, 12, 18, 8)))  # Friday
 
-    def test_a_host_outside_the_window_is_ended_not_failed(self):
-        end = WINDOW_TASKS[-1]
-        self.assertEqual(end["ansible.builtin.meta"], "end_host")
-        self.assertEqual(end["when"], "not guest_os_upgrade_window_open | bool")
+    def test_every_other_guest_has_the_same_hours_on_the_next_day(self):
+        self.assertTrue(window_open(datetime.datetime(2026, 12, 20, 6), first_night=False))
+        self.assertFalse(window_open(datetime.datetime(2026, 12, 19, 8), first_night=False))
+
+    def test_a_check_run_is_never_outside_the_window(self):
+        self.assertTrue(window_open(datetime.datetime(2026, 12, 16, 2), check_mode=True))
 
 
 class HealthVerify(unittest.TestCase):

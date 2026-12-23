@@ -108,25 +108,19 @@ sops exec-env secrets.enc.yaml 'ansible-playbook \
 # output and are not covered by the run.
 ansible-playbook playbooks/verify-approle-ttls.yml
 
-# Weekly Debian guest OS upgrade. Semaphore splits the Saturday run into waves,
-# one task per upgrade_wave_<n> group (at most 12 LXC containers each). Every
-# run upgrades the guests it targets, but only inside the window declared in
-# inventory/group_vars/all/guest_os_upgrade.yml (UTC): a run that starts late, or
-# reaches a host after the window closes, skips it. Stateless containers upgrade
-# in batches of a tenth of the targeted hosts. Stateful and user-facing
-# containers (the groups named in playbooks/upgrade.yml) and every VM upgrade one
-# at a time, each between a health snapshot (failed units, listening sockets,
-# running containers) and a health check that must see the same afterwards. A
-# failed host stops the run before the next batch. The apt upgrade runs with
-# service restarts held; the restart is a step of its own after the packages
-# are in place. Guests with another upgrade path (the groups in
-# guest_os_upgrade_left_out_groups, for example GPU guests) are left out, and
-# the run names each one with its reason at the end. Rerun one wave with the
-# comma form of
-# --limit; do not join group names with ':'. Under a wave limit the VM and
-# execution-plane plays match no hosts and skip.
+# Weekly Debian guest OS upgrade. inventory/group_vars/all/guest_os_upgrade.yml
+# declares the window (UTC), the groups of the first night and the groups a run
+# leaves out; every other guest belongs to the night after. Each guest upgrades
+# between a health record (failed units, listening sockets, running containers)
+# and a health check that must see the same afterwards, and a container gets a
+# snapshot on its node first, which the node removes a day after a good check.
+# A failed guest does not stop the others; inside a cluster it holds back the
+# members still to come. The run names every guest it leaves out, and it is red
+# when a guest failed or when no guest was upgraded. With --check it changes
+# nothing and covers both nights at any time. Join --limit names with a comma,
+# not with ':'.
 ansible-playbook -i inventory/hosts.yml playbooks/upgrade.yml \
-  --limit upgrade_wave_1,localhost
+  --limit lxc_containers,localhost
 
 # Feed Homebox from Nautobot (one-way CSV import, standalone, never part of
 # site.yml). Without the flag it only renders the feed and logs its size: no

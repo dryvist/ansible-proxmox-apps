@@ -1,0 +1,54 @@
+---
+# One guest of playbooks/upgrade.yml, from the window check to the health check.
+# A failure stays with its guest: it is recorded, the other guests go on, and the
+# last play of the run names it and fails the run. Inside a cluster it also
+# holds back the members that are not upgraded yet, so a run never takes down
+# two members of one cluster.
+- name: Check the upgrade window
+  ansible.builtin.import_tasks: guest-os-upgrade-window.yml
+
+- name: Hold back a cluster member after a failure in its cluster
+  ansible.builtin.set_fact:
+    guest_os_upgrade_left_out: "{{ inventory_hostname }}: {{ _failed_peers | join(', ') }} failed in the same cluster"
+  vars:
+    _failed_peers: >-
+      {{ guest_os_upgrade_cluster_groups | intersect(group_names) | map('extract', groups) | flatten | unique
+         | map('extract', hostvars) | selectattr('site_isolated_failures', 'defined')
+         | map(attribute='inventory_hostname') | list }}
+  when: _failed_peers | length > 0
+
+- name: End the left out host
+  ansible.builtin.meta: end_host
+  when: guest_os_upgrade_left_out is defined
+
+# An unreachable guest would end the play for every guest when it is alone in
+# its batch, so a lost connection is ignored here and caught by the assertion.
+- name: Upgrade the guest and keep a failure on it
+  ignore_unreachable: true
+  block:
+    # Turns a guest that does not answer into a failed task the rescue catches.
+    - name: Wait for the guest to answer
+      ansible.builtin.wait_for_connection:
+        timeout: 60
+
+    - name: Upgrade the guest
+      ansible.builtin.import_tasks: guest-os-upgrade.yml
+
+    - name: Require the health check to have passed
+      ansible.builtin.assert:
+        that: guest_health_verify.rc | default(1) == 0
+        fail_msg: "{{ inventory_hostname }} did not pass the health check after the upgrade."
+        quiet: true
+
+    - name: Record that the guest was upgraded
+      ansible.builtin.set_fact:
+        guest_os_upgrade_done: true
+  rescue:
+    - name: Record the failure
+      ansible.builtin.include_tasks: record_isolated_failure.yml
+      vars:
+        _isolated_play_name: Guest OS upgrade
+
+- name: End the failed host
+  ansible.builtin.meta: end_host
+  when: site_isolated_failures is defined
