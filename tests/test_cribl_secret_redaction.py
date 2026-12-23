@@ -30,8 +30,8 @@ class SecretRedaction(unittest.TestCase):
         functions = render('trace_archive_sessions')['functions']
         self.rules = next(f for f in functions if f['id'] == 'mask')['conf']['rules']
 
-    def mask(self, texts):
-        result = subprocess.run(['node', '-e', APPLY], input=json.dumps([self.rules, texts]),
+    def mask(self, texts, rules=None):
+        result = subprocess.run(['node', '-e', APPLY], input=json.dumps([rules or self.rules, texts]),
                                 capture_output=True, text=True, check=True)
         return json.loads(result.stdout)
 
@@ -49,6 +49,13 @@ class SecretRedaction(unittest.TestCase):
 
     def test_other_text_is_kept(self):
         self.assertEqual(self.mask(PLAIN), PLAIN)
+
+    def test_email_mask_keeps_stored_json_valid(self):
+        functions = render('llm_to_clickhouse_claude')['functions']
+        rules = [rule for f in functions if f['id'] == 'mask' for rule in f['conf']['rules']]
+        texts = ['read\n@AGENTS.md', 'mail\nuser@example.com', 'caf\u00e9user@example.com', 'to user@example.com.']
+        masked = [json.loads(line) for line in self.mask([json.dumps(text) for text in texts], rules)]
+        self.assertEqual(masked, ['read\n@AGENTS.md', 'mail\n*', 'caf\u00e9*', 'to *.'])
 
 
 if __name__ == '__main__':
