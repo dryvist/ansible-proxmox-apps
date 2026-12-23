@@ -1,5 +1,17 @@
 # Changelog
 
+## [5.177.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.176.0...v5.177.0) (2026-12-23)
+
+
+### Features
+
+* **postgres:** bundle small files in pgBackRest backups ([#4960](https://github.com/dryvist/ansible-proxmox-apps/issues/4960)) ([d9e2e9e](https://github.com/dryvist/ansible-proxmox-apps/commit/d9e2e9e5a57f6747d0f4950b60f3fccf9cb035aa))
+
+
+### Bug Fixes
+
+* **cribl_stream:** parse session lines before mapping them to ClickHouse ([#4958](https://github.com/dryvist/ansible-proxmox-apps/issues/4958)) ([6ea0c96](https://github.com/dryvist/ansible-proxmox-apps/commit/6ea0c965f1b7195416d6bdb41156814b5413393b))
+
 ## [5.176.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.175.0...v5.176.0) (2026-12-23)
 
 
