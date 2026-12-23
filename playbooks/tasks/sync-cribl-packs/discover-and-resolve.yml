@@ -17,11 +17,11 @@
     label: "{{ cribl_packs_list_org }}"
 
 # Full names (<org>/<repo>) so the release lookup below needs no separate org.
-- name: Flatten discovered repo names, filtered to the cc- pack prefix
+- name: Flatten discovered repo names, filtered to the pack prefixes
   ansible.builtin.set_fact:
     cribl_packs_repo_names: >-
       {{ cribl_packs_org_names.values() | list | flatten
-         | select('match', '^[^/]+/cc-')
+         | select('match', '^[^/]+/(cc|vct)-')
          | unique | sort | list }}
 
 - name: Fail loudly if repo discovery came back empty
@@ -29,7 +29,7 @@
     that:
       - cribl_packs_repo_names | length > 0
     fail_msg: >-
-      No cc-* repos were discovered in {{ cribl_packs_github_orgs | join(', ') }}
+      No cc-* or vct-* repos were discovered in {{ cribl_packs_github_orgs | join(', ') }}
       — either the orgs have none (unlikely) or the GitHub API call failed
       silently. Check the preceding GitHub listing tasks.
     quiet: true
