@@ -38,7 +38,7 @@ functions:
         Object.assign(__e, metric);
   # The collector re-reads completed runs and jobs for two hours. Suppression
   # deduplicates run attempts before counter aggregation and completed jobs
-  # before publishing one queue/duration sample; workerAffinity keeps a
+  # before publishing one queue and one duration sample; workerAffinity keeps a
   # collector's tasks together.
   - id: suppress
     filter: "__e.metric === 'github_actions_runs_completed_total'"
@@ -54,7 +54,7 @@ functions:
       || __e.metric === 'github_actions_job_duration_seconds'
     disabled: false
     conf:
-      keyExpr: "`${org}:${repo}:${job_id}`"
+      keyExpr: "`${metric}:${org}:${repo}:${job_id}`"
       numAllowed: 1
       suppressPeriodSec: {{ cribl_stream_github_actions_lookback_seconds }}
       dropEvents: true
