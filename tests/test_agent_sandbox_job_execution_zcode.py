@@ -76,7 +76,7 @@ def test_zcode_refresh_noise_does_not_satisfy_first_response(sources, tmp_path, 
     )
     result = bash(
         script, tmp_path, timeout=8, PATH=f"{path}:{os.environ['PATH']}", AGENT_PROMPT="fixture",
-        AGENT_ZCODE_REFRESH_STALL_SECONDS="2", AGENT_ZCODE_FIRST_RESPONSE_SECONDS="2",
+        AGENT_ZCODE_REFRESH_STALL_SECONDS="30", AGENT_ZCODE_FIRST_RESPONSE_SECONDS="2",
     )
 
     assert result.returncode == 76
