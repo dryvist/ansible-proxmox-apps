@@ -101,7 +101,7 @@ class TraceContract(unittest.TestCase):
             for trace_id in trace_ids
             for span in range(2)
         ]
-        pipeline = render('otel_traces_phoenix')
+        pipeline = render('otel_traces_phoenix', cribl_stream_phoenix_trace_keep_one_in=4)
         decisions = kept_events(events, pipeline)
         keep_by_trace = decisions[::2]
 
