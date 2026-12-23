@@ -203,6 +203,14 @@ groups:
           summary: "Disk usage on {{ '{{' }} $labels.instance {{ '}}' }} ({{ '{{' }} $labels.mountpoint {{ '}}' }}) above {{ disk.pct }}%."
 {% endfor %}
 
+{# Free space that two series share fires once: a guest's own view stands for the node's view of the same
+   dataset, and a dataset without a limit of its own is left out while its parent fires. #}
+{% macro _projected(sel) -%}
+predict_linear(node_filesystem_avail_bytes{ {{- sel -}} }[{{ grafana_stack_alert_disk_fill.window }}], {{ grafana_stack_alert_disk_fill.horizon_days * 86400 }}) and node_filesystem_size_bytes{ {{- sel -}} } > {{ grafana_stack_alert_disk_fill.min_size_bytes }}
+{%- endmacro %}
+{% set _zfs = _fs ~ ', fstype="zfs"' %}
+{% set _zfs_node = _zfs ~ ', job="pve_node_exporter"' %}
+{% set _zfs_guest = _zfs ~ ', job="guest_node_exporter"' %}
       - uid: disk-fill-projected
         title: Disk projected full within {{ grafana_stack_alert_disk_fill.horizon_days }} days
         condition: B
@@ -212,8 +220,12 @@ groups:
             datasourceUid: prometheus
             model:
               expr: >-
-                predict_linear(node_filesystem_avail_bytes{ {{- _fs -}} }[{{ grafana_stack_alert_disk_fill.window }}], {{ grafana_stack_alert_disk_fill.horizon_days * 86400 }})
-                and node_filesystem_size_bytes{ {{- _fs -}} } > {{ grafana_stack_alert_disk_fill.min_size_bytes }}
+                {{ _projected(_fs) }}
+                unless (node_filesystem_avail_bytes{ {{- _zfs_node -}} } and on (pve_node, device) (({{ _projected(_zfs_guest) }}) < 0))
+                unless ignoring (parent) (
+                label_replace(node_filesystem_avail_bytes{ {{- _zfs -}} }, "parent", "$1", "device", "(.+)/[^/]+")
+                >= on (pve_node, parent) group_left () 0.99 * max by (pve_node, parent) (
+                label_replace(node_filesystem_avail_bytes{ {{- _zfs_node -}} } and (({{ _projected(_zfs_node) }}) < 0), "parent", "$1", "device", "(.+)")))
               instant: true
               refId: A
           - refId: B
