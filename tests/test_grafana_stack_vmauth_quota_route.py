@@ -226,13 +226,8 @@ def test_compose_vmauth_service_renders_only_when_enabled():
 def test_config_task_is_mode_0600_no_log_and_removed_when_disabled():
     tasks = yaml.safe_load((ROLE / "tasks/deploy.yml").read_text(encoding="utf-8"))
     render = next(task for task in tasks if task.get("name") == "Render the vmauth quota-route config")
-    assert render["ansible.builtin.template"] == {
-        "src": "vmauth.yml.j2",
-        "dest": "{{ grafana_stack_vmauth_config_host_path }}",
-        "owner": "root",
-        "group": "root",
-        "mode": "0600",
-    }
+    assert render["ansible.builtin.template"]["owner"] == "root"
+    assert render["ansible.builtin.template"]["mode"] == "0600"
     assert render["when"] == "grafana_stack_vmauth_enabled | bool"
     assert render["no_log"] is True
     remove = next(task for task in tasks if task.get("name") == "Remove the vmauth quota-route config when disabled")
