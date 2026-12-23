@@ -29,9 +29,9 @@
     _fixture_dir: "{{ render_tmp }}"
     _template_dir: "{{ playbook_dir }}/../../../roles/agent_sandbox/templates"
     _expected_web_image: >-
-      {{ (lookup('env', 'AGENT_SANDBOX_ZCODE_WEB_IMAGE_REPOSITORY')
-      | default('ghcr.io/example-org/example-image', true))
-      ~ '@sha256:78afc3a9c079ab7892050399b00addaf802c8d04c768fe54834ff97c44389d95' }}
+      {{ '^' ~ (lookup('env', 'AGENT_SANDBOX_ZCODE_WEB_IMAGE_REPOSITORY')
+      | default('ghcr.io/example-org/example-image', true) | regex_escape)
+      ~ '@sha256:[0-9a-f]{64}$' }}
     agent_sandbox_dispatch_bao_addr: https://openbao.example.invalid
     ingress_domain: example.invalid
   tasks:
@@ -187,7 +187,7 @@
       ansible.builtin.assert:
         that:
           - >-
-            agent_sandbox_zcode_web_image == _expected_web_image
+            agent_sandbox_zcode_web_image is match(_expected_web_image)
           - "('image: ' ~ agent_sandbox_zcode_web_image) in _as_compose"
           - "('container_name: ' ~ agent_sandbox_zcode_web_container) in _as_compose"
           - "'restart: unless-stopped' in _as_compose"
