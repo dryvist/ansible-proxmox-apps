@@ -1,0 +1,57 @@
+---
+# The way back of one container: guest_os_snapshot_state "present" takes the
+# snapshot before the upgrade, "expire" lets the node remove it after
+# guest_os_upgrade_snapshot_keep. Only a guest that passed its health check
+# expires its snapshot; the next upgrade replaces one that is still there.
+- name: Take or expire the snapshot on the node
+  delegate_to: "{{ guest_node_host }}"
+  vars:
+    ansible_connection: ssh
+    ansible_user: root
+    ansible_become: false
+    ansible_ssh_private_key_file: "{{ lookup('env', 'PROXMOX_SSH_KEY_PATH') }}"
+    _unit: "{{ guest_os_upgrade_snapshot_name }}-{{ guest_vmid }}"
+  block:
+    - name: Stop a removal that is still scheduled
+      ansible.builtin.systemd_service:
+        name: "{{ _unit }}.timer"
+        state: stopped
+      register: guest_os_snapshot_timer
+      failed_when:
+        - guest_os_snapshot_timer is failed
+        - "'Could not find the requested service' not in guest_os_snapshot_timer.msg | default('')"
+
+    - name: Remove the snapshot of an earlier upgrade
+      ansible.builtin.command:
+        cmd: pct delsnapshot {{ guest_vmid }} {{ guest_os_upgrade_snapshot_name }}
+      register: guest_os_snapshot_removed
+      changed_when: guest_os_snapshot_removed.rc == 0
+      failed_when: >-
+        guest_os_snapshot_removed.rc != 0
+        and 'does not exist' not in guest_os_snapshot_removed.stderr
+      when: guest_os_snapshot_state == 'present'
+
+    - name: Take the snapshot
+      ansible.builtin.command:
+        cmd: pct snapshot {{ guest_vmid }} {{ guest_os_upgrade_snapshot_name }}
+      register: guest_os_snapshot_taken
+      changed_when: true
+      when: guest_os_snapshot_state == 'present'
+
+    # The caller ignores a lost connection, so a node that did not answer ends here.
+    - name: Require the snapshot before the upgrade goes on
+      ansible.builtin.assert:
+        that: guest_os_snapshot_taken.rc | default(1) == 0
+        fail_msg: "{{ inventory_hostname }} has no snapshot, so it is not upgraded."
+        quiet: true
+      when:
+        - guest_os_snapshot_state == 'present'
+        - not ansible_check_mode
+
+    - name: Schedule the removal of the snapshot
+      ansible.builtin.command:
+        cmd: >-
+          systemd-run --collect --unit={{ _unit }} --on-active={{ guest_os_upgrade_snapshot_keep }}
+          pct delsnapshot {{ guest_vmid }} {{ guest_os_upgrade_snapshot_name }}
+      changed_when: true
+      when: guest_os_snapshot_state == 'expire'

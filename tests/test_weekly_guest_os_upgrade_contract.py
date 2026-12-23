@@ -10,6 +10,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 PLAYS = yaml.safe_load((ROOT / "playbooks/upgrade.yml").read_text(encoding="utf-8"))
+UPGRADE_PLAYS = PLAYS[3:7]
 SHARED = yaml.safe_load((ROOT / "playbooks/tasks/guest-os-upgrade.yml").read_text(encoding="utf-8"))
 
 
@@ -28,28 +29,26 @@ class WeeklyGuestUpgradeContract(unittest.TestCase):
         self.assertEqual(PLAYS[1]["import_playbook"], "site/00-load-and-telemetry.yml")
 
     def test_every_run_upgrades_no_play_skips_a_schedule(self):
-        self.assertFalse(any(p.get("hosts") == "localhost" for p in PLAYS))
+        self.assertFalse(any(p["hosts"] == "localhost" for p in UPGRADE_PLAYS))
         self.assertFalse(any("guest_os_upgrade_skip" in t.get("when", "") for t in SHARED))
 
     def test_targets_and_batch_sizes(self):
-        stateless, guarded, vm, plane = PLAYS[2:6]
+        stateless, guarded, vm, plane = UPGRADE_PLAYS
         for play in (stateless, guarded, vm):
-            self.assertIn("!windows_group", play["hosts"])
-            self.assertIn("!llm_vllm_group", play["hosts"])
-            self.assertEqual(play["max_fail_percentage"], 0)
-        self.assertEqual(stateless["serial"], "10%")
+            self.assertIn("!guest_os_upgrade_left_out", play["hosts"])
+        self.assertEqual(stateless["serial"], [1, 1, 10])
         self.assertEqual(guarded["serial"], 1)
         self.assertEqual(vm["serial"], 1)
         self.assertIn("inventory_hostname == plane_host", _when(vm["tasks"], "ansible.builtin.meta"))
         self.assertIn("inventory_hostname != plane_host", _when(plane["tasks"], "ansible.builtin.meta"))
         for play in (stateless, guarded, vm, plane):
             self.assertIn(
-                "tasks/guest-os-upgrade.yml",
+                "tasks/guest-os-upgrade-isolated.yml",
                 [t.get("ansible.builtin.import_tasks") for t in play["tasks"]],
             )
 
     def test_stateful_guests_are_in_their_own_serial_play_and_out_of_the_batches(self):
-        stateless, guarded, _vm, _plane = PLAYS[2:6]
+        stateless, guarded, _vm, _plane = UPGRADE_PLAYS
         named = [g for g in guarded["hosts"].split(":") if g and g[0] not in "&!"]
         self.assertGreaterEqual(len(named), 5)
         for group in ("zammad_group", "authelia_group", "openbao_group", "llm_router_group", "postgres_group"):
@@ -61,31 +60,19 @@ class WeeklyGuestUpgradeContract(unittest.TestCase):
         )
         self.assertIn("&lxc_containers", guarded["hosts"])
 
-    def test_health_check_wraps_the_serial_plays_only(self):
-        stateless, guarded, vm, plane = PLAYS[2:6]
-        for play in (guarded, vm):
-            self.assertIs(play["vars"]["guest_os_upgrade_health_check"], True)
-        for play in (stateless, plane):
-            self.assertNotIn("guest_os_upgrade_health_check", play.get("vars", {}))
-        imports = {t["name"]: t for t in SHARED if "ansible.builtin.import_tasks" in t}
-        self.assertEqual(imports["Record what the guest serves"]["ansible.builtin.import_tasks"], "guest-health-snapshot.yml")
-        self.assertEqual(
-            imports["Check that the guest serves what it served before"]["ansible.builtin.import_tasks"],
-            "guest-health-verify.yml",
-        )
-        for task in imports.values():
-            self.assertIn("guest_os_upgrade_health_check", task["when"])
-        reboot_verify = [t for t in vm["tasks"] if t.get("ansible.builtin.import_tasks") == "tasks/guest-health-verify.yml"]
-        self.assertEqual(len(reboot_verify), 1)
-
-    def test_every_play_starts_with_the_window_gate(self):
-        for play in PLAYS[2:6]:
-            self.assertEqual(play["tasks"][0]["ansible.builtin.import_tasks"], "tasks/guest-os-upgrade-window.yml")
+    def test_every_guest_upgrades_between_a_health_record_a_snapshot_and_a_health_check(self):
+        steps = [t.get("ansible.builtin.import_tasks") or t.get("ansible.builtin.include_tasks")
+                 or ("upgrade" if "block" in t else None) for t in SHARED]
+        self.assertEqual([step for step in steps if step], [
+            "guest-health-snapshot.yml", "guest-os-snapshot.yml", "upgrade",
+            "guest-health-verify.yml", "guest-os-snapshot.yml",
+        ])
+        states = [t["vars"]["guest_os_snapshot_state"] for t in SHARED if "ansible.builtin.include_tasks" in t]
+        self.assertEqual(states, ["present", "expire"])
 
     def test_shared_steps_end_unowned_hosts_then_upgrade(self):
         ends = _when(SHARED, "ansible.builtin.meta")
         self.assertIn("ansible_facts.os_family != 'Debian'", ends)
-        self.assertIn("guest_os_upgrade_nvidia_driver.stat.exists", ends)
         _block, apt = _apt_task()
         self.assertEqual(apt["ansible.builtin.apt"]["upgrade"], "dist")
 
@@ -94,7 +81,7 @@ class WeeklyGuestUpgradeContract(unittest.TestCase):
         self.assertEqual(apt["ansible.builtin.apt"], {
             "update_cache": True, "upgrade": "dist", "autoremove": True,
         })
-        self.assertEqual(apt["async"], 1800)
+        self.assertEqual(apt["async"], "{{ ansible_check_mode | ternary(0, 1800) }}")
         self.assertEqual(apt["poll"], 0)
         self.assertEqual(apt["register"], "guest_os_upgrade_job")
         wait = block["block"][block["block"].index(apt) + 1]
@@ -102,7 +89,7 @@ class WeeklyGuestUpgradeContract(unittest.TestCase):
                          "{{ guest_os_upgrade_job.ansible_job_id }}")
         self.assertEqual(wait["register"], "guest_os_upgrade_status")
         self.assertEqual(wait["until"], "guest_os_upgrade_status.finished")
-        self.assertGreaterEqual(wait["retries"] * wait["delay"], apt["async"])
+        self.assertGreaterEqual(wait["retries"] * wait["delay"], 1800)
         self.assertEqual(apt["environment"]["DEBIAN_FRONTEND"], "noninteractive")
         self.assertEqual(wait["environment"], {"DEBIAN_FRONTEND": "noninteractive"})
 
@@ -122,7 +109,7 @@ class WeeklyGuestUpgradeContract(unittest.TestCase):
         self.assertGreater(SHARED.index(restart), SHARED.index(block))
 
     def test_only_vms_reboot_and_the_plane_reboot_is_deferred(self):
-        stateless, guarded, vm, plane = PLAYS[2:6]
+        stateless, guarded, vm, plane = UPGRADE_PLAYS
         self.assertFalse(any("ansible.builtin.reboot" in t for t in stateless["tasks"] + guarded["tasks"]))
         self.assertTrue(any("ansible.builtin.reboot" in t for t in vm["tasks"]))
         shutdown = next(t for t in plane["tasks"] if "ansible.builtin.command" in t)

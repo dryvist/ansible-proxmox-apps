@@ -1,43 +1,39 @@
 ---
-# Shared steps of playbooks/upgrade.yml: end the hosts this upgrade does not
-# own (non-Debian and NVIDIA-driver guests), then apply the Debian distribution
-# upgrade with service restarts held and run afterwards.
+# Shared steps of playbooks/upgrade.yml: end the non-Debian guests, then apply
+# the Debian distribution upgrade with service restarts held and run afterwards.
 - name: Gather minimal guest facts
   ansible.builtin.setup:
     gather_subset:
       - min
 
-# NixOS and other non-Debian guests have their own update path.
+- name: Leave out a non-Debian guest
+  ansible.builtin.set_fact:
+    guest_os_upgrade_left_out: "{{ inventory_hostname }}: {{ ansible_facts.distribution }} is not Debian"
+  when: ansible_facts.os_family != 'Debian'
+
 - name: End the host on non-Debian guests
   ansible.builtin.meta: end_host
   when: ansible_facts.os_family != 'Debian'
-
-- name: Check for an NVIDIA driver
-  ansible.builtin.stat:
-    path: /proc/driver/nvidia/version
-  register: guest_os_upgrade_nvidia_driver
-
-# GPU-driver guests are upgraded by the AI serving and benchmark flow.
-- name: End the host on NVIDIA driver guests
-  ansible.builtin.meta: end_host
-  when: guest_os_upgrade_nvidia_driver.stat.exists
 
 - name: Wait for package locks and recover incomplete dpkg state
   ansible.builtin.import_role:
     name: apt_recovery
 
-# A play that sets guest_os_upgrade_health_check wraps the upgrade in a health
-# check: the guest is recorded before and must serve the same afterwards.
+# The guest is recorded before the upgrade and must serve the same afterwards.
 - name: Record what the guest serves
   ansible.builtin.import_tasks: guest-health-snapshot.yml
-  when: guest_os_upgrade_health_check | default(false) | bool
+
+- name: Take the snapshot to go back to
+  ansible.builtin.include_tasks: guest-os-snapshot.yml
+  vars:
+    guest_os_snapshot_state: present
 
 # The upgrade holds every service restart: policy-rc.d makes invoke-rc.d and
 # deb-systemd-invoke refuse the start and restart requests of maintainer
 # scripts, and needrestart is told to list only. The restart is the explicit
-# step after the packages are in place, so a play that wraps this file in a
-# health check sees it. A policy-rc.d left behind by an interrupted run is
-# removed first, because it would block package-driven service starts.
+# step after the packages are in place, so the health check sees it. A
+# policy-rc.d left behind by an interrupted run is removed first, because it
+# would block package-driven service starts.
 - name: Remove a stale service restart hold
   ansible.builtin.file:
     path: /usr/sbin/policy-rc.d
@@ -58,7 +54,8 @@
         update_cache: true
         upgrade: dist
         autoremove: true
-      async: 1800
+      # Ansible refuses async in check mode.
+      async: "{{ ansible_check_mode | ternary(0, 1800) }}"
       poll: 0
       register: guest_os_upgrade_job
       environment:
@@ -71,6 +68,7 @@
         jid: "{{ guest_os_upgrade_job.ansible_job_id }}"
       register: guest_os_upgrade_status
       until: guest_os_upgrade_status.finished
+      when: not ansible_check_mode
       retries: 180
       delay: 10
       environment:
@@ -98,7 +96,11 @@
 
 - name: Check that the guest serves what it served before
   ansible.builtin.import_tasks: guest-health-verify.yml
-  when: guest_os_upgrade_health_check | default(false) | bool
+
+- name: Let the snapshot expire after a good health check
+  ansible.builtin.include_tasks: guest-os-snapshot.yml
+  vars:
+    guest_os_snapshot_state: expire
 
 - name: Check whether a reboot is required
   ansible.builtin.stat:

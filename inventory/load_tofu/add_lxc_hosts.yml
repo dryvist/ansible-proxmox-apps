@@ -167,9 +167,7 @@
     # node-derived branch, on the pct_remote transport below — never left
     # half-flipped onto a transport nothing has confirmed is ready.
     ansible_host: >-
-      {{ item.value.fqdn if _ssh_ready else
-         ((tofu_data.nodes[_node] | default({})).role
-          | default(_node, true) ~ '.' ~ tofu_data.domain) }}
+      {{ item.value.fqdn if _ssh_ready else _node_host }}
     # PCT guests use the upstream connection. SSH is selected only after its
     # readiness probe succeeds.
     ansible_connection: >-
@@ -177,6 +175,9 @@
          'community.proxmox.proxmox_pct_remote' }}
     ansible_user: root
     ansible_ssh_private_key_file: "{{ lookup('env', 'PROXMOX_SSH_KEY_PATH') }}"
+    # Where the node acts on the guest (a snapshot), on either connection.
+    guest_node_host: "{{ _node_host }}"
+    guest_vmid: "{{ item.value.vmid }}"
     # NOTE: no `hostname:` here — add_host treats it as an alias of `name`
     # and silently consumes it (it never becomes a hostvar). The hostname
     # fact is set for every guest by the propagate task at the bottom.
@@ -191,6 +192,9 @@
     host_tags: "{{ item.value.tags | default([]) }}"
   vars:
     _node: "{{ add_lxc_hosts_live_node[item.value.vmid | string] | default(item.value.node) }}"
+    _node_host: >-
+      {{ (tofu_data.nodes[_node] | default({})).role
+         | default(_node, true) ~ '.' ~ tofu_data.domain }}
     # The contract declares ssh AND the readiness probe above confirmed it —
     # every ansible_host/ansible_connection/proxmox_vmid branch above reads
     # this one flag rather than the declared ansible_connection directly.

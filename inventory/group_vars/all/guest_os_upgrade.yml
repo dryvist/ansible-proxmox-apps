@@ -1,16 +1,69 @@
 ---
 # Weekly guest OS upgrade (playbooks/upgrade.yml). Times are UTC, read from the
-# controller clock. Semaphore starts the run on Saturday at 06:45 to 06:51, and
-# a run that waits in the queue past the window upgrades nothing: each host is
-# skipped once the clock is outside [start_hour, end_hour) on the weekday.
+# controller clock. The window opens on two nights in a row, the first one on this
+# weekday; Semaphore starts the run on the first night. A host is skipped once the
+# clock is outside [start_hour, end_hour) of its own night.
 # 06:00 UTC on Saturday is 01:00 US Eastern standard time, the night from Friday
 # to Saturday.
 guest_os_upgrade_window_weekday: 6 # ISO weekday, 6 is Saturday
 guest_os_upgrade_window_start_hour: 6
 guest_os_upgrade_window_end_hour: 13
 
-# Stateful and user-facing guests upgrade one at a time, each between a health
-# snapshot and a health verification. The verification waits this long for the
-# guest to serve again what it served before: retries x delay seconds.
+# First night: small guests nothing else depends on. Every other guest belongs to
+# the second night.
+guest_os_upgrade_first_night_groups:
+  - glance_group
+  - homarr_group
+  - homebox_group
+  - homepage_group
+  - idrac_kvm_group
+  - status_group
+  - unifi_metrics_group
+  - wall_group
+guest_os_upgrade_weekday: >-
+  {{ guest_os_upgrade_window_weekday
+     if guest_os_upgrade_first_night_groups | intersect(group_names)
+     else guest_os_upgrade_window_weekday % 7 + 1 }}
+
+# A failed member holds back the members of its cluster that are still to come.
+guest_os_upgrade_cluster_groups:
+  - llm_router_group
+  - openbao_group
+  - postgres_ai_group
+  - postgres_group
+  - technitium_dns_group
+  - traefik_group
+
+# The snapshot each container gets before its upgrade. Its node removes it this
+# long after a good health check (systemd time span).
+guest_os_upgrade_snapshot_name: weekly-upgrade
+guest_os_upgrade_snapshot_keep: 1d
+
+# Every guest upgrades between a health record and a health check. The check
+# waits this long for the guest to serve again what it served before: retries x
+# delay seconds.
 guest_os_upgrade_health_retries: 30
 guest_os_upgrade_health_delay: 10
+
+# Guests the weekly upgrade leaves out: inventory group and the reason the run
+# prints. A GPU guest is one the inventory gives a GPU, not one that can see its
+# node's driver.
+guest_os_upgrade_left_out_groups:
+  nvidia_gpu_group: GPU guest, upgraded with the AI serving stack
+  windows_group: Windows guest
+  nixos_guests: NixOS guest, upgraded by its own configuration
+  unmanaged_guests: not managed by Ansible
+  vms: virtual machine, the run takes no snapshot of one
+  docker_vms: virtual machine, the run takes no snapshot of one
+  splunk_vms: virtual machine, the run takes no snapshot of one
+  media_group: its host directory rules out a snapshot
+  openbao_group: core guest, upgraded by its own plan
+  haproxy_group: core guest, upgraded by its own plan
+  traefik_group: core guest, upgraded by its own plan
+  technitium_dns_group: core guest, upgraded by its own plan
+  object_storage_group: core guest, upgraded by its own plan
+  postgres_group: core guest, upgraded by its own plan
+  postgres_ai_group: core guest, upgraded by its own plan
+  clickhouse_group: core guest, upgraded by its own plan
+  mssql_group: core guest, upgraded by its own plan
+  pbs_group: core guest, upgraded by its own plan

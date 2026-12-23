@@ -1,22 +1,18 @@
 ---
-# Ends each host outside the weekly upgrade window. The controller clock is the
-# only clock, so every host sees the same window, and a host reached after the
-# window closes is skipped instead of upgraded late.
+# Leaves a host out when the clock is outside its night of the weekly upgrade.
+# The controller clock is the only clock, so every host sees the same window, and
+# a host reached after the window closes is skipped instead of upgraded late. A
+# check run changes nothing and covers the guests of both nights at any time.
 - name: Check the upgrade window
   ansible.builtin.set_fact:
     guest_os_upgrade_window_open: >-
-      {{ now(utc=true).isoweekday() == guest_os_upgrade_window_weekday
-         and guest_os_upgrade_window_start_hour <= now(utc=true).hour < guest_os_upgrade_window_end_hour }}
+      {{ ansible_check_mode
+         or (now(utc=true).isoweekday() == guest_os_upgrade_weekday | int
+             and guest_os_upgrade_window_start_hour <= now(utc=true).hour < guest_os_upgrade_window_end_hour) }}
 
-- name: Say why the host is skipped
-  ansible.builtin.debug:
-    msg: >-
-      Outside the upgrade window (ISO weekday {{ guest_os_upgrade_window_weekday }},
-      {{ guest_os_upgrade_window_start_hour }}:00 to {{ guest_os_upgrade_window_end_hour }}:00 UTC);
-      nothing is upgraded.
-  run_once: true
-  when: not guest_os_upgrade_window_open | bool
-
-- name: End the host outside the upgrade window
-  ansible.builtin.meta: end_host
+- name: Leave out a host outside its upgrade window
+  ansible.builtin.set_fact:
+    guest_os_upgrade_left_out: >-
+      {{ inventory_hostname }}: its window is ISO weekday {{ guest_os_upgrade_weekday }},
+      {{ guest_os_upgrade_window_start_hour }}:00 to {{ guest_os_upgrade_window_end_hour }}:00 UTC
   when: not guest_os_upgrade_window_open | bool
