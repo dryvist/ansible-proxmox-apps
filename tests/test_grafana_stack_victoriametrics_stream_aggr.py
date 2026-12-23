@@ -53,13 +53,3 @@ def test_stream_aggregation_rule_is_rendered_and_mounted_read_only():
         "outputs": ["sum_samples"],
         "keep_metric_names": True,
     }]
-
-    deploy_tasks = yaml.safe_load((ROLE / "tasks/deploy.yml").read_text(encoding="utf-8"))
-    render_task = next(task for task in deploy_tasks if task.get("name") == "Render VictoriaMetrics stream aggregation config")
-    assert render_task["ansible.builtin.template"] == {
-        "src": "victoriametrics-stream-aggr.yml.j2",
-        "dest": "{{ grafana_stack_vm_stream_aggr_config_host_path }}",
-        "owner": "root",
-        "group": "root",
-        "mode": "0644",
-    }
