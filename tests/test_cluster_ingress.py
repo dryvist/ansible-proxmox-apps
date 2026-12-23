@@ -7,6 +7,7 @@ import unittest
 import yaml
 from ansible.template import trust_as_template
 
+from health_probes_check_mode_support import role_file
 from test_openbao_denied_vs_absent_writes import _all, _find, _render
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -168,7 +169,7 @@ class ClusterIngress(unittest.TestCase):
         self.assertLess(names.index(task["name"]), names.index("Delete existing Proxmox endpoint apex A records"))
 
     def test_real_acme_default_selects_discovery_only_for_multizone(self):
-        defaults = yaml.safe_load((ROOT / "roles/traefik/defaults/main.yml").read_text())
+        defaults = yaml.safe_load(role_file("roles/traefik/defaults/main.yml").read_text())
         expression = defaults["traefik_acme_route53_discovery"]
         variables = {"traefik_base_domain": "pve.example.com", "traefik_ingress_routes": self.variables["tofu_data"]["ingress"]}
         self.assertTrue(_render(expression, variables, wrap=False))
