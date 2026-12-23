@@ -69,6 +69,20 @@
           to ansible_connection: ssh containers — it must stay zero-cost for
           every container that keeps the default pct_remote transport.
 
+    - name: Assert the readiness probe also runs in a dry run
+      ansible.builtin.assert:
+        that:
+          - _probe.check_mode is false
+        fail_msg: >-
+          add_lxc_hosts.yml's SSH readiness probe is skipped under --check, so a
+          dry run would reach ssh-declared containers over another connection
+          than the real run.
+      vars:
+        _probe: >-
+          {{ _add_lxc_hosts_source | from_yaml
+             | selectattr('name', 'equalto', 'Probe SSH readiness for containers whose contract declares ssh')
+             | first }}
+
     - name: Assert every add_host branch gates on probe-readiness, not the declared connection alone
       ansible.builtin.assert:
         that:
