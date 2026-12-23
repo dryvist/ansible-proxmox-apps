@@ -27,7 +27,8 @@
     postgres_backup_repo2_s3_uri_style: path
     postgres_backup_repo2_s3_access_key_id: fixture-key-2
     postgres_backup_repo2_s3_secret_access_key: fixture-secret-2
-    postgres_pgbackrest_repo2_retention_full: 4
+    postgres_pgbackrest_repo2_retention_full_type: time
+    postgres_pgbackrest_repo2_retention_full: 14
     postgres_pgbackrest_archive_async: false
     postgres_pgbackrest_spool_path: /var/spool/pgbackrest
     postgres_pgbackrest_queue_max: 4GiB
@@ -44,17 +45,17 @@
         file: "../../../roles/postgres/defaults/main/02-pgbackrest.yml"
         name: _pgbr_bucket_defaults
 
-    - name: Assert the repo1 default is empty without a credential record
+    - name: Assert both defaults are empty without a credential record
       ansible.builtin.assert:
         that:
           - _pgbr_bucket_defaults.postgres_backup_s3_bucket | length == 0
-          - _pgbr_bucket_defaults.postgres_backup_repo2_s3_bucket == 'example-pgbackrest-repo2'
-          - _pgbr_bucket_defaults.postgres_backup_repo2_s3_bucket is match('example-')
+          - _pgbr_bucket_defaults.postgres_backup_repo2_s3_bucket | length == 0
         fail_msg: >-
-          Without a credential record repo1's bucket must be empty, and repo2's
-          default must be the example-pgbackrest-repo2 placeholder.
+          Without a credential record both bucket names must be empty, so the
+          role's bucket assert stops an enabled repo.
       vars:
         bao_postgres_backup_s3_secrets: {}
+        bao_postgres_backup_b2_secrets: {}
 
     - name: Assert the repo1 default reads BUCKET from the credential record
       ansible.builtin.assert:
@@ -79,7 +80,7 @@
       ansible.builtin.assert:
         that:
           - postgres_backup_s3_bucket | length > 0
-          - not (postgres_backup_repo2_s3_bucket is match('example-'))
+          - postgres_backup_repo2_s3_bucket | length > 0
 
     - name: Render pgbackrest.conf with repo2 enabled
       ansible.builtin.template:
@@ -103,6 +104,26 @@
         fail_msg: >-
           pgbackrest.conf.j2 must render repo1-s3-bucket and repo2-s3-bucket
           from their own variables, and turn on bundling for both.
+
+    - name: Render the backup service with repo2 enabled
+      ansible.builtin.template:
+        src: "../../../roles/postgres/templates/pgbackrest-backup@.service.j2"
+        dest: "{{ _fixture_dir }}/pgbackrest_repo_buckets.service"
+        mode: "0600"
+      vars:
+        postgres_cluster_version: "17"
+        postgres_cluster_name: main
+
+    - name: Read the rendered backup service
+      ansible.builtin.slurp:
+        src: "{{ _fixture_dir }}/pgbackrest_repo_buckets.service"
+      register: _pgbr_service_raw
+
+    - name: Assert the service also backs up to repo2
+      ansible.builtin.assert:
+        that:
+          - (_pgbr_service_raw.content | b64decode) is search('ExecStart=.* --repo=2 .*backup')
+        fail_msg: pgBackRest backs up to repo1 only unless a second run names repo2.
 
     - name: Return repo2 to its default so later plays are unaffected
       ansible.builtin.set_fact:
