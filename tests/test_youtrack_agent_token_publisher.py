@@ -210,6 +210,7 @@ def test_youtrack_users_are_validated_and_created_before_token_minting():
             "full_name": "{{ youtrack_agent_account.full_name }}",
             "roles": "{{ youtrack_agent_account.roles }}",
             "exclusive": "{{ youtrack_agent_account.exclusive | default(false) | bool }}",
+            "teams": "{{ youtrack_agent_account.teams | default([]) }}",
         }
     ]
     assert ensure_users["when"] == "youtrack_agent_account.ensure_user | default(false) | bool"
