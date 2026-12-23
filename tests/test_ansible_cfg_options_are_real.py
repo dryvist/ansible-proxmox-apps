@@ -63,9 +63,8 @@ def declared_connection_ini_options():
 
 def _connection_plugin_files():
     roots = [Path(ansible.__file__).parent / "plugins" / "connection"]
-    collections = os.environ.get("ANSIBLE_COLLECTIONS_PATH") or str(
-        Path.home() / ".ansible" / "collections"
-    )
+    home = Path(os.environ.get("ANSIBLE_HOME") or Path.home() / ".ansible")
+    collections = os.environ.get("ANSIBLE_COLLECTIONS_PATH") or str(home / "collections")
     for root in collections.split(os.pathsep):
         roots.extend(Path(root).glob("ansible_collections/*/*/plugins/connection"))
     for root in roots:
