@@ -13,11 +13,6 @@ PROBES = (
         "Fetch the CA public key from OpenBao",
         "ansible.builtin.uri",
     ),
-    (
-        "roles/technitium_install/tasks/main.yml",
-        "Check for the Technitium DNS systemd unit",
-        "ansible.builtin.stat",
-    ),
 )
 
 
@@ -32,15 +27,6 @@ class ReadProbesCheckMode(unittest.TestCase):
                 self.assertIn(module, task)
                 self.assertIs(task.get("check_mode"), False)
 
-    def test_technitium_unit_probe_runs_in_every_mode(self):
-        tasks = yaml.safe_load(
-            (REPO / "roles/technitium_install/tasks/main.yml").read_text(encoding="utf-8")
-        )
-        task_name = "Check for the Technitium DNS systemd unit"
-        task = next((task for task in tasks if task.get("name") == task_name), None)
-
-        self.assertIsNotNone(task, f"Task not found: {task_name}")
-        self.assertNotIn("when", task)
 
 
 if __name__ == "__main__":

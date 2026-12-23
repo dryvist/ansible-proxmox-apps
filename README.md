@@ -14,7 +14,7 @@ Deploy and configure the following application stacks:
 
 - **Cribl Edge**: Syslog ingestion and log processing with persistent queue
 - **Cribl Stream**: Central processing node for log pipeline
-- **HAProxy**: Syslog/netflow load balancer, deployed from [ansible-networking](https://github.com/jpe-ansible/ansible-networking)
+- **HAProxy and Technitium DNS**: Load balancer and name service, deployed from [ansible-networking](https://github.com/jpe-ansible/ansible-networking)
 
 Cribl Edge, Cribl Stream, and HAProxy run natively on LXC containers. Splunk runs
 on a VM. This repository handles application configuration on those hosts; it does
@@ -209,10 +209,6 @@ Deploy Microsoft SQL Server as a Docker container.
 ### ntfy_docker
 
 Deploy ntfy push notification service as a Docker container.
-
-### technitium_dns
-
-Deploy Technitium DNS server container for local DNS resolution and blocking.
 
 ## Architecture
 
