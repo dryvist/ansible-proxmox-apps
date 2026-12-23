@@ -77,6 +77,7 @@ sources instead of S3 URIs.
 | `TOFU_APPS_INGRESS_S3_URI` | Legacy single Apps inventory object URI, used when the plural input is empty | env (optional) |
 | `BAO_ADDR` | Secret store API used by the inventory resolver | env |
 | `BAO_TOKEN` | Secret-zero token allowed to read the object-storage path | env |
+| `WALL_REPO_GRAPH_REPO` | `owner/repo` whose latest release holds the repository graph page; unset = keep the installed page | env (optional) |
 | `PROXMOX_VE_NODE` | Proxmox node name | SOPS |
 | `PROXMOX_VE_GATEWAY` | Network gateway (for IP derivation) | env / SOPS |
 | `PROXMOX_DOMAIN` | Internal DNS domain | env / SOPS |

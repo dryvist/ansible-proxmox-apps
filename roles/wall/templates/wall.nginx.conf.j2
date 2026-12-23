@@ -38,3 +38,37 @@ server {
         try_files $uri $uri/ =404;
     }
 }
+
+# The repository graph names private repositories, so every request needs an
+# Authelia session, also one that reaches this port without the proxy.
+server {
+    listen {{ wall_port | trim }};
+    listen [::]:{{ wall_port | trim }};
+    server_name {{ wall_repo_graph_fqdn }};
+
+    absolute_redirect off;
+    root {{ wall_repo_graph_dir }}/current;
+    index index.html;
+    auth_request /authelia;
+
+    # Authelia judges the fixed URL, never a host or address the client sent.
+    location = /authelia {
+        internal;
+        proxy_pass {{ wall_repo_graph_auth_url }};
+        proxy_ssl_server_name on;
+        proxy_ssl_verify on;
+        # The certificate's chain has two intermediates; nginx follows one by default.
+        proxy_ssl_verify_depth 3;
+        proxy_ssl_trusted_certificate /etc/ssl/certs/ca-certificates.crt;
+        proxy_pass_request_body off;
+        proxy_set_header Content-Length "";
+        proxy_set_header X-Original-Method GET;
+        proxy_set_header X-Original-URL https://{{ wall_repo_graph_fqdn }}/;
+        proxy_set_header X-Forwarded-For "";
+    }
+
+    location / {
+        add_header Cache-Control "private, no-cache" always;
+        try_files $uri $uri/ =404;
+    }
+}

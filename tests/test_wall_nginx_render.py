@@ -39,6 +39,9 @@ def render(template: Path = TEMPLATE, **overrides) -> str:
         "wall_clickhouse_password": DUMMY_PASSWORD,
         "wall_site_dir": "/var/lib/wall/site/latest",
         "wall_config_dir": "/etc/wall",
+        "wall_repo_graph_dir": "/var/lib/wall/repo-graph",
+        "wall_repo_graph_fqdn": "repo-graph.test",
+        "wall_repo_graph_auth_url": "https://authelia.test/api/authz/auth-request",
     }
     ctx.update(overrides)
     return env.from_string(template.read_text()).render(**ctx)
@@ -82,6 +85,20 @@ class WallNginxConfig(unittest.TestCase):
         auth = render(AUTH_TEMPLATE, wall_clickhouse_password="")
         self.assertIn("return 503;", auth)
         self.assertNotIn("proxy_set_header", auth)
+
+    def test_repo_graph_asks_authelia_about_every_request(self):
+        # At server scope the check covers every location. The URL Authelia
+        # judges is fixed, so no client header can pick a hostname it bypasses.
+        _, _, server = render().partition("server_name repo-graph.test;")
+        scope, _, locations = server.partition("location ")
+        self.assertIn("auth_request /authelia;", scope)
+        self.assertNotIn("auth_request off", locations)
+        self.assertIn("proxy_set_header X-Original-URL https://repo-graph.test/;", locations)
+        self.assertIn('proxy_set_header X-Forwarded-For "";', locations)
+
+    def test_wall_pages_do_not_serve_the_repo_graph(self):
+        wall, _, _ = render().partition("server_name repo-graph.test;")
+        self.assertNotIn("/var/lib/wall/repo-graph", wall)
 
 
 if __name__ == "__main__":
