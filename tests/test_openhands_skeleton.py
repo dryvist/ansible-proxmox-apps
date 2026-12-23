@@ -200,7 +200,7 @@ class OpenHandsRoleContract(unittest.TestCase):
         meta = _load(ROLE / "meta" / "main.yml")
         self.assertEqual(
             meta["dependencies"],
-            [{"role": "docker_engine", "docker_engine_configure_daemon_json": True}],
+            [{"role": "jacobpevans.platform.docker_engine", "docker_engine_configure_daemon_json": True}],
         )
 
 

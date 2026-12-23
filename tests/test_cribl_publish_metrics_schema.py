@@ -1,10 +1,10 @@
 """Publish Metrics functions use the keys Cribl's publish_metrics schema defines."""
 
 import re
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
-PIPELINES = sorted((ROOT / "roles/cribl_stream/templates/pipelines").glob("*/conf.yml.j2"))
+from health_probes_check_mode_support import role_file
+
+PIPELINES = sorted((role_file("roles/cribl_stream/templates/pipelines")).glob("*/conf.yml.j2"))
 FUNCTION = re.compile(r"^  - id: (\S+)\s*$")
 METRIC_LIST = re.compile(r"^      (metrics|fields):\s*$")
 ITEM_KEY = re.compile(r"^ {8}(?:- | {2})?([A-Za-z_]+):")

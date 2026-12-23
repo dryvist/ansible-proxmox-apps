@@ -4,9 +4,9 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 
-const root = `${__dirname}/..`;
-const defaultsPath = `${root}/roles/cribl_stream/defaults/main/41-agent-telemetry.yml`;
-const templatePath = `${root}/roles/cribl_stream/templates/pipelines/ai_stamp/conf.yml.j2`;
+const role = require('./collection_roles.cjs').observabilityRole('cribl_stream');
+const defaultsPath = `${role}/defaults/main/41-agent-telemetry.yml`;
+const templatePath = `${role}/templates/pipelines/ai_stamp/conf.yml.j2`;
 const defaults = fs.readFileSync(defaultsPath, 'utf8');
 const template = fs.readFileSync(templatePath, 'utf8');
 

@@ -1,10 +1,11 @@
 """docker_engine fails fast when its LXC lacks the keyctl/fuse features Docker needs."""
 
-from pathlib import Path
 
 import yaml
 
-TASKS = Path(__file__).resolve().parents[1] / "roles/docker_engine/tasks/main.yml"
+from health_probes_check_mode_support import role_file
+
+TASKS = role_file("roles/docker_engine/tasks/main.yml")
 LXC = "ansible_facts['virtualization_type'] | default('') == 'lxc'"
 GATE_TASKS = (
     "Check for /dev/fuse inside the container",

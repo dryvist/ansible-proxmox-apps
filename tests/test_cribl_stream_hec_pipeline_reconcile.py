@@ -3,9 +3,10 @@ import unittest
 
 import yaml
 
+from health_probes_check_mode_support import role_file
 
-ROOT = Path(__file__).resolve().parents[1]
-OUTPUT_TASKS = ROOT / "roles" / "cribl_stream" / "tasks" / "outputs.yml"
+
+OUTPUT_TASKS = role_file("roles/cribl_stream") / "tasks" / "outputs.yml"
 
 
 def _task_named(name: str, source: Path = OUTPUT_TASKS):

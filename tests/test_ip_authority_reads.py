@@ -27,6 +27,8 @@ import re
 import unittest
 from pathlib import Path
 
+from health_probes_check_mode_support import role_file
+
 ROOT = Path(__file__).resolve().parents[1]
 SCAN_ROOTS = ("roles", "inventory", "playbooks")
 SUFFIXES = {".yml", ".yaml", ".j2", ".py"}
@@ -77,6 +79,8 @@ READS = {
     "roles/agent_sandbox/defaults/main/00-runtime.yml": 2,
     "roles/cribl_stream/defaults/main/44-clickhouse-llm.yml": 1,
     "roles/grafana_stack/defaults/main/00-core.yml": 1,
+    "roles/haproxy/templates/haproxy.cfg.j2": 6,
+    "roles/haproxy/templates/nginx-stream.conf.j2": 3,
     "roles/keepalived/defaults/main.yml": 1,
     "roles/keepalived/tasks/main.yml": 1,
     "roles/netmon/defaults/main.yml": 1,
@@ -93,24 +97,34 @@ def is_comment(line):
     return stripped.startswith("#") or stripped.startswith("{#")
 
 
+def scanned_files():
+    """Every file below SCAN_ROOTS, and the roles in READS that an installed collection holds."""
+    for top in SCAN_ROOTS:
+        for path in sorted((ROOT / top).rglob("*")):
+            yield path.relative_to(ROOT).as_posix(), path
+    for role in sorted({"/".join(rel.split("/")[:2]) for rel in READS if rel.startswith("roles/")}):
+        if not (ROOT / role).is_dir():
+            directory = role_file(role)
+            for path in sorted(directory.rglob("*")):
+                yield f"{role}/{path.relative_to(directory).as_posix()}", path
+
+
 def scan():
     """Address-reading line counts per file, and every reserved_ip line."""
     counts, reserved = {}, []
-    for top in SCAN_ROOTS:
-        for path in sorted((ROOT / top).rglob("*")):
-            if path.suffix not in SUFFIXES or not path.is_file():
+    for rel, path in scanned_files():
+        if path.suffix not in SUFFIXES or not path.is_file():
+            continue
+        lines = path.read_text(errors="replace").splitlines()
+        for number, line in enumerate(lines, 1):
+            if is_comment(line):
                 continue
-            rel = path.relative_to(ROOT).as_posix()
-            lines = path.read_text(errors="replace").splitlines()
-            for number, line in enumerate(lines, 1):
-                if is_comment(line):
-                    continue
-                if RESERVED.search(line):
-                    reserved.append("%s:%d" % (rel, number))
-                if rel.startswith(PRODUCER) or rel.startswith(tuple(EXEMPT)):
-                    continue
-                if ADDRESS_READ.search(line):
-                    counts[rel] = counts.get(rel, 0) + 1
+            if RESERVED.search(line):
+                reserved.append("%s:%d" % (rel, number))
+            if rel.startswith(PRODUCER) or rel.startswith(tuple(EXEMPT)):
+                continue
+            if ADDRESS_READ.search(line):
+                counts[rel] = counts.get(rel, 0) + 1
     return counts, reserved
 
 

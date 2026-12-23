@@ -4,6 +4,7 @@ Cribl's Aggregations engine and remote-write histogram encoding need live proof.
 """
 import json
 import subprocess
+from pathlib import Path
 
 import pytest
 import yaml
@@ -201,7 +202,7 @@ def test_remote_write_has_no_label_filter_or_post_processing_pipeline():
 
 
 def test_ansible_render_assertions_evaluate_without_local_rpc():
-    tasks = yaml.safe_load((ROLE.parents[1] / "tests/template_render/verify/cribl_stream/"
+    tasks = yaml.safe_load((Path(__file__).parent / "template_render/verify/cribl_stream/"
                             "assertions_span_metrics.yml").read_text())
     variables = {
         "_cribl_stream_span_metrics": render(PIPELINE),

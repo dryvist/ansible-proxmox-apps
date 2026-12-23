@@ -5,12 +5,13 @@
   gather_facts: false
 
   vars_files:
+    - ../../collection_roles.yml
     - cribl_stream/telemetry_vars.yml
 
   vars:
     ansible_become: false
     _fixture_dir: "{{ render_tmp }}"
-    _template_dir: "../../../roles/cribl_stream/templates"
+    _template_dir: "{{ observability_roles_dir }}/cribl_stream/templates"
     # Remaining vars are fixture scaffolding, not under test.
     cribl_stream_victoriametrics_rw_url: "http://grafana.example.invalid:8428/api/v1/write"
     cribl_stream_victoriametrics_otlp_endpoint: "http://victoriametrics.example.invalid:8428/opentelemetry"
@@ -102,7 +103,7 @@
     # wrong. The harness now supplies a reserved placeholder.)
     - name: Find the cribl_stream role defaults files
       ansible.builtin.find:
-        paths: ../../../roles/cribl_stream/defaults/main
+        paths: "{{ observability_roles_dir }}/cribl_stream/defaults/main"
         patterns: "*.yml"
       register: _cribl_stream_defaults_files
 
@@ -120,7 +121,7 @@
         that:
           - "'/v1/traces' not in _cribl_stream_defaults_text"
         fail_msg: >-
-          An OTLP destination URL in roles/cribl_stream/defaults/main/
+          An OTLP destination URL in jacobpevans.observability.cribl_stream defaults/main/
           carries a per-signal path. The open_telemetry destination appends
           that path itself, so every span goes to /v1/traces/v1/traces and the
           backend answers 404 while the input, the pipeline and the converge

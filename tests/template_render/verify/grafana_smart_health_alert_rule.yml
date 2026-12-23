@@ -3,12 +3,13 @@
   hosts: localhost
   gather_facts: false
   vars_files:
-    - ../../../roles/grafana_stack/defaults/main/00-core.yml
-    - ../../../roles/grafana_stack/defaults/main/25-alert-smart.yml
+    - ../../collection_roles.yml
+    - "{{ observability_roles_dir }}/grafana_stack/defaults/main/00-core.yml"
+    - "{{ observability_roles_dir }}/grafana_stack/defaults/main/25-alert-smart.yml"
   vars:
     ansible_become: false
     _rules_template: >-
-      {{ playbook_dir }}/../../../roles/grafana_stack/templates/alerting/rules-smart-health.yml.j2
+      {{ observability_roles_dir }}/grafana_stack/templates/alerting/rules-smart-health.yml.j2
   tasks:
     - name: Render the drive health alert group
       ansible.builtin.set_fact:
@@ -91,5 +92,5 @@
             in lookup('ansible.builtin.file', _template_aggregator)
         fail_msg: The SMART rule must be rendered and its contract must run in verify_templates.yml.
       vars:
-        _provisioning_tasks: "{{ playbook_dir }}/../../../roles/grafana_stack/tasks/provisioning.yml"
+        _provisioning_tasks: "{{ observability_roles_dir }}/grafana_stack/tasks/provisioning.yml"
         _template_aggregator: "{{ playbook_dir }}/../verify_templates.yml"

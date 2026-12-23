@@ -5,6 +5,8 @@ import unittest
 
 import yaml
 
+from health_probes_check_mode_support import role_file
+
 REPO = Path(__file__).resolve().parents[1]
 
 
@@ -21,7 +23,7 @@ class GrafanaAlertStatusTag(unittest.TestCase):
         self.assertEqual(call["when"], "'grafana_alert_status' in ansible_run_tags")
 
     def test_tasks_only_read_and_hide_the_password(self):
-        tasks = yaml.safe_load((REPO / "roles/grafana_stack/tasks/alert_status.yml").read_text())
+        tasks = yaml.safe_load((role_file("roles/grafana_stack/tasks/alert_status.yml")).read_text())
         for task in tasks:
             uri = task.get("ansible.builtin.uri")
             if uri:

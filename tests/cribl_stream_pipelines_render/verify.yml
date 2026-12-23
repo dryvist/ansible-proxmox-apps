@@ -1,5 +1,5 @@
 ---
-# Verifies roles/cribl_stream/tasks/pipelines.yml: rendering the full
+# Verifies jacobpevans.observability.cribl_stream tasks/pipelines.yml: rendering the full
 # cribl_stream_pipelines set must produce exactly one conf.yml per pipeline,
 # byte-identical to what a direct per-item ansible.builtin.template render
 # of the same template and vars would produce, and a second invocation
@@ -26,9 +26,11 @@
   gather_facts: false
   become: true # the role owns these files as cribl:cribl; matches a real converge
 
+  vars_files:
+    - ../collection_roles.yml
   vars:
     ansible_become: true
-    # include_role would also import roles/cribl_stream/handlers/main.yml
+    # include_role would also import jacobpevans.observability.cribl_stream handlers/main.yml
     # into this play, and its handler is named identically to the fixture
     # handler below ("Restart cribl stream") — the REAL systemd restart fired
     # instead of the fixture stub when this test used include_role. A bare
@@ -36,16 +38,16 @@
     # handlers: block is the only "Restart cribl stream" in scope; it needs
     # the role's directory itself, via the same cribl_stream_role_dir var
     # pipelines.yml already reads instead of the role_path magic variable
-    # (roles/cribl_stream/defaults/main/00-install.yml) — a bare include_tasks
+    # (jacobpevans.observability.cribl_stream defaults/main/00-install.yml) — a bare include_tasks
     # never sets role_path, and it is read-only besides.
-    cribl_stream_role_dir: "{{ (playbook_dir ~ '/../../roles/cribl_stream') | realpath }}"
+    cribl_stream_role_dir: "{{ (observability_roles_dir ~ '/cribl_stream') | realpath }}"
     cribl_stream_otel_run_tags: "{{ _cribl_stream_defaults.cribl_stream_otel_run_tags }}"
     cribl_stream_hermes_cron_suppress_seconds: "{{ _cribl_stream_defaults.cribl_stream_hermes_cron_suppress_seconds }}"
     # The role default reads ingress_domain, which this fixture never sets.
     cribl_stream_alerts_splunk_search_url: https://splunk.example.invalid/en-US/app/search/search
     # Overrides for the two pipeline vars whose role defaults need
     # tofu_data/hostvars this fixture never gathers
-    # (roles/cribl_stream/defaults/main/00-install.yml, 20-splunk-hec-routing.yml).
+    # (jacobpevans.observability.cribl_stream defaults/main/00-install.yml, 20-splunk-hec-routing.yml).
     # Everything else the pipeline templates use (the otel_traces enrichment
     # lists, cribl_stream_pipelines itself) comes from the role's own
     # defaults unmodified below, so restating it here can never let the two
@@ -175,7 +177,7 @@
           Rendered {{ _rendered_files.files | length }} pipeline configs,
           expected {{ cribl_stream_pipelines | length }} — the pipeline list
           or the render task drifted from
-          roles/cribl_stream/defaults/main/00-install.yml.
+          jacobpevans.observability.cribl_stream defaults/main/00-install.yml.
 
     - name: Stat every pipeline directory
       ansible.builtin.stat:
@@ -234,7 +236,7 @@
         cribl_stream_direct_render_contents: >-
           {{ (cribl_stream_direct_render_contents | default({}))
              | combine({item: lookup('ansible.builtin.template',
-                                      playbook_dir ~ '/../../roles/cribl_stream/templates/pipelines/'
+                                      observability_roles_dir ~ '/cribl_stream/templates/pipelines/'
                                       ~ item ~ '/conf.yml.j2')}) }}
       loop: "{{ cribl_stream_pipelines }}"
       loop_control:

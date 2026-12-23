@@ -1,13 +1,13 @@
 """Check-mode behavior for pinned Grafana community dashboard downloads."""
 
-from pathlib import Path
 import unittest
 
 import yaml
 
+from health_probes_check_mode_support import role_file
 
-REPO = Path(__file__).resolve().parents[1]
-TASKS = "roles/grafana_stack/tasks/provisioning.yml"
+
+TASKS = role_file("roles/grafana_stack/tasks/provisioning.yml")
 PREVIEW_TASK = "Preview pinned community dashboard downloads"
 DOWNLOAD_TASK = "Fetch pinned community dashboards from grafana.com"
 REPLACE_TASK = "Point the community dashboards at the provisioned datasource"
@@ -16,7 +16,7 @@ REPLACE_TASK = "Point the community dashboards at the provisioned datasource"
 class GrafanaStackDashboardCheckMode(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.tasks = yaml.safe_load((REPO / TASKS).read_text(encoding="utf-8"))
+        cls.tasks = yaml.safe_load(TASKS.read_text(encoding="utf-8"))
         cls.tasks_by_name = {task["name"]: task for task in cls.tasks}
 
     def test_preview_reads_destinations_and_predicts_missing_files(self):

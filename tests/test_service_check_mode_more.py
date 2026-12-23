@@ -2,7 +2,7 @@
 
 import yaml
 
-from health_probes_check_mode_support import REPO, _tasks_in
+from health_probes_check_mode_support import REPO, _tasks_in, role_file
 
 
 def _task(tasks, name):
@@ -15,7 +15,7 @@ def _conditions(task):
 
 
 def _role_yaml(role, path):
-    return yaml.safe_load((REPO / "roles" / role / path).read_text(encoding="utf-8"))
+    return yaml.safe_load(role_file(f"roles/{role}/{path}").read_text(encoding="utf-8"))
 
 
 def test_nautobot_service_consumers_skip_unwritten_units():
@@ -146,7 +146,7 @@ def test_docker_daemon_play_skips_hosts_without_dockerd_in_both_modes():
 
     daemon_tasks = _role_yaml("docker_engine", "tasks/daemon_json.yml")
     directory_probe = _task(daemon_tasks, "Check whether the Docker configuration directory exists")
-    assert directory_probe["ansible.builtin.stat"]["path"] == "/etc/docker"
+    assert directory_probe["ansible.builtin.stat"]["path"] == "{{ docker_engine_daemon_json_path | dirname }}"
     config_write = _task(daemon_tasks, "Configure Docker daemon JSON")
     assert config_write["when"] == (
         "not (ansible_check_mode and not docker_engine_config_directory.stat.exists)"

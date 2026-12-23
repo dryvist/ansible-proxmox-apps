@@ -2,7 +2,6 @@
 read-only query paths, and refuses everything else."""
 
 import json
-from pathlib import Path
 
 import jinja2
 from jinja2 import meta
@@ -11,9 +10,10 @@ from ansible.template import Templar, trust_as_template
 import pytest
 import yaml
 
+from health_probes_check_mode_support import role_file
 
-ROOT = Path(__file__).resolve().parents[1]
-ROLE = ROOT / "roles/grafana_stack"
+
+ROLE = role_file("roles/grafana_stack")
 QUERY = '{__name__=~"agent_quota_.*"}'
 SAMPLE_TOKEN = "fixture-quota-reader-token"
 SAMPLE_WRITE_TOKEN = "fixture-quota-writer-token"

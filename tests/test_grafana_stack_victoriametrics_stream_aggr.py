@@ -1,14 +1,14 @@
 """VictoriaMetrics combines only the declared Cribl metric deltas per minute."""
 
-from pathlib import Path
 
 import jinja2
 from jinja2 import meta
 import yaml
 
+from health_probes_check_mode_support import role_file
 
-ROOT = Path(__file__).resolve().parents[1]
-ROLE = ROOT / "roles/grafana_stack"
+
+ROLE = role_file("roles/grafana_stack")
 
 
 def _defaults():

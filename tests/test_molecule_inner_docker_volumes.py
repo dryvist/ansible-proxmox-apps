@@ -18,6 +18,7 @@ from pathlib import Path
 import unittest
 
 import yaml
+from ansible import constants as C
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -36,13 +37,24 @@ def _load_selector():
     return module
 
 
+def _engine_roles():
+    """docker_engine, and each collection role that depends on it."""
+    return {"docker_engine"} | {
+        meta.parents[1].name
+        for entry in C.COLLECTIONS_PATHS
+        for meta in Path(entry).expanduser().glob("ansible_collections/jacobpevans/*/roles/*/meta/main.yml")
+        if "docker_engine" in meta.read_text(encoding="utf-8")
+    }
+
+
 def _nesting_scenarios():
     selector = _load_selector()
-    known = selector.roles_on_disk()
+    engine_roles = _engine_roles()
+    known = selector.roles_on_disk() | engine_roles
     return sorted(
         scenario
         for scenario, roles in selector.scenario_roles(known).items()
-        if "docker_engine" in roles
+        if roles & engine_roles
     )
 
 

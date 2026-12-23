@@ -58,7 +58,7 @@ with the shared bearer token (`bao_monitoring_secrets.GATUS_EXTERNAL_TOKEN`)
 and `GET /api/push/<token>?status=up|down&msg=…` to Kuma, where the push token
 is `sha256("<gatus token>:<endpoint name>")[:20]`; a pusher silent for longer than its
 `heartbeat` goes unhealthy in both and alerts on ntfy. The
-pushers are `roles/service_deadman` (this repo) and the media stack's validators.
+pushers are `jacobpevans.observability.service_deadman` and the media stack's validators.
 
 | Endpoint source | Name | Heartbeat |
 | --- | --- | --- |

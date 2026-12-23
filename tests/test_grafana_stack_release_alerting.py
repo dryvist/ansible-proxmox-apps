@@ -1,7 +1,6 @@
 """The pinned grafana-dashboards release holds every alerting file the role installs."""
 
 import io
-from pathlib import Path
 import re
 import tarfile
 import unittest
@@ -10,8 +9,10 @@ import urllib.request
 import jinja2
 import yaml
 
+from health_probes_check_mode_support import role_file
 
-DEFAULTS = Path(__file__).resolve().parents[1] / "roles/grafana_stack/defaults/main/40-release.yml"
+
+DEFAULTS = role_file("roles/grafana_stack/defaults/main/40-release.yml")
 ALERTING = "provisioning/alerting/"
 CONTACT_POINT = "critical-slack-contact-point.yml"
 
