@@ -85,7 +85,7 @@ READS = {
     "roles/prometheus_stack/defaults/main/00-core.yml": 7,
     "roles/traefik/tasks/dashboard_auth.yml": 1,
     "roles/unifi_metrics/defaults/main.yml": 1,
-    "roles/wall/defaults/main.yml": 2,
+    "roles/wall/defaults/main.yml": 3,
     "roles/zot_registry/tasks/main.yml": 1,
 }
 
