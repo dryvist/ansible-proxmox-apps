@@ -1,0 +1,43 @@
+---
+# Install one apt package and keep it on its declared version. `package=version`
+# limits only the install itself; the preferences file also limits every later
+# distribution upgrade. Priority 1001 lets apt go back to the declared version.
+- name: Pin the package to its declared version
+  ansible.builtin.copy:
+    dest: "/etc/apt/preferences.d/{{ apt_pinned_package_name }}.pref"
+    content: |
+      Package: {{ apt_pinned_package_name }}
+      Pin: version {{ apt_pinned_package_version }}
+      Pin-Priority: 1001
+    owner: root
+    group: root
+    mode: "0644"
+  when: apt_pinned_package_version | length > 0
+
+- name: Remove the pin of a package without a declared version
+  ansible.builtin.file:
+    path: "/etc/apt/preferences.d/{{ apt_pinned_package_name }}.pref"
+    state: absent
+  when: apt_pinned_package_version | length == 0
+
+- name: Install the package
+  ansible.builtin.apt:
+    name: >-
+      {{ apt_pinned_package_name }}{{
+      ('=' ~ apt_pinned_package_version) if apt_pinned_package_version | length > 0 else '' }}
+    default_release: "{{ apt_pinned_package_default_release | default(omit, true) }}"
+    state: present
+    update_cache: true
+    allow_downgrade: "{{ apt_pinned_package_version | length > 0 }}"
+    allow_change_held_packages: "{{ apt_pinned_package_version | length > 0 }}"
+  register: apt_pinned_package_install
+
+# The pin alone decides the version. dpkg_selections fails on a package that is
+# not installed, which is the state after a first install under --check.
+- name: Release a hold on the pinned package
+  ansible.builtin.dpkg_selections:
+    name: "{{ apt_pinned_package_name }}"
+    selection: install
+  when:
+    - apt_pinned_package_version | length > 0
+    - not (ansible_check_mode and apt_pinned_package_install is changed)
