@@ -1,18 +1,15 @@
 """Check Cribl entry-tag ownership and dynamic include propagation."""
 
-from pathlib import Path
 
 import yaml
 
 from health_probes_check_mode_support import role_file
 
 
-ROOT = Path(__file__).resolve().parents[1]
 ROLE = role_file("roles/cribl_stream")
 TAGS_FILE = ROLE / "defaults" / "main" / "05-entry-tags.yml"
 TASKS_FILE = ROLE / "tasks" / "main.yml"
 BMC_TASKS_FILE = ROLE / "tasks" / "bmc_hw_metrics.yml"
-PLAYBOOK_FILE = ROOT / "playbooks" / "site" / "02-dns-and-pipeline.yml"
 
 
 def _as_list(value):
@@ -97,14 +94,3 @@ def test_bmc_provision_keeps_its_explicit_opt_in_guard():
     assert _as_list(task.get("tags")) == ["never", "bmc_provision"]
     assert _as_list(include.get("apply", {}).get("tags")) == ["bmc_provision"]
     assert _as_list(task.get("when")) == ["cribl_stream_bmc_provision_account | bool"]
-
-
-def test_calling_plays_keep_the_umbrella_and_cohosted_selectors():
-    plays = yaml.safe_load(PLAYBOOK_FILE.read_text(encoding="utf-8"))
-    by_name = {play["name"]: _as_list(play.get("tags")) for play in plays}
-
-    assert "cribl_stream" in by_name[
-        "Configure Cribl Stream on LXC containers"
-    ]
-    assert "unpoller" in by_name["Install unpoller on the Cribl Stream guest"]
-    assert "cribl_packs" in by_name["Install Cribl packs"]

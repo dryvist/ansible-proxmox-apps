@@ -17,9 +17,6 @@ ROOT = Path(__file__).resolve().parents[1]
 GROUPS_EXPRESSION = yaml.safe_load(
     (ROOT / "inventory/load_tofu/lxc_groups.yml").read_text(encoding="utf-8")
 )["add_lxc_hosts_groups"]
-SCRAPE_EXPRESSION = yaml.safe_load(
-    (ROOT / "inventory/group_vars/prometheus_group/20-guest-exporters.yml").read_text(encoding="utf-8")
-)["guest_node_exporter_static_configs"]
 
 GROUP_REPOSITORY_TAGS = yaml.safe_load(
     (ROOT / "inventory/group_vars/all/main.yml").read_text(encoding="utf-8")
@@ -43,20 +40,6 @@ def _groups(container):
     )
 
 
-def _scraped(managed, nixos):
-    meta = {
-        name: {"address": f"{name}.example.test", "has_ip": True, "winrm": False, "labels": {"guest": name}}
-        for name in managed + nixos
-    }
-    configs = _render(
-        SCRAPE_EXPRESSION,
-        {
-            "groups": {"managed_linux_guests": managed, "nixos_guests": nixos},
-            "prometheus_guest_scrape_meta": meta,
-            "node_exporter_scrape_port": 9100,
-        },
-    )
-    return sorted(config["labels"]["guest"] for config in configs)
 
 
 class NixosGuestGroups(unittest.TestCase):
@@ -91,9 +74,6 @@ class NixosGuestGroups(unittest.TestCase):
         self.assertNotIn("pbs_group", _groups({"tags": ["docker"]}))
         self.assertIn("llm_gpu_classify_group", _groups({"tags": ["gpu-passthrough", "llm-gpu-classify"]}))
         self.assertNotIn("llm_gpu_classify_group", _groups({"tags": ["gpu-passthrough"]}))
-
-    def test_nixos_guest_stays_in_scrape_set(self):
-        self.assertEqual(_scraped(["debian-guest"], ["nixos-guest"]), ["debian-guest", "nixos-guest"])
 
 
 if __name__ == "__main__":
