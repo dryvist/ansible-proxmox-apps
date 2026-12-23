@@ -298,9 +298,8 @@ inputs:
       - output: victoriametrics_rw
     pqEnabled: {{ cribl_stream_pq_enabled | lower }}
 {% include "inputs/open_telemetry.yml.j2" %}{{ '\n' }}{# Jinja strips the included file's final newline #}
-  # Cribl's own built-in internal source (fixed ids CriblLogs/CriblMetrics —
-  # cannot be renamed or duplicated). The internal telemetry pack routes logs
-  # to cribl_internal and metrics to host_metrics in Splunk.
+  # Cribl's own built-in internal logs source. The internal telemetry pack
+  # routes the logs to cribl_internal in Splunk.
   cribl:CriblLogs:
     id: CriblLogs
     type: cribl
@@ -315,21 +314,16 @@ inputs:
       - output: splunk_hec
         pipeline: "pack:cc-stream-cribl-internal-telemetry"
 {% endif %}
-  cribl:CriblMetrics:
+  # Cribl's own built-in metrics source, under its fixed id. The shipped
+  # cribl_metrics_rollup pipeline sums the samples to 30 seconds. They arrive in
+  # VictoriaMetrics as cribl_logstream_*, for example
+  # cribl_logstream_total_dropped_events{output="..."}.
+  CriblMetrics:
     id: CriblMetrics
-    type: cribl
+    type: criblmetrics
     disabled: false
+    pipeline: cribl_metrics_rollup
+    fullFidelity: false
     sendToRoutes: false
     connections:
-{% if (cribl_stream_hec_namespace | default('')) | length > 0 %}
-      - output: splunk_hec_host_metrics
-        pipeline: "pack:cc-stream-cribl-internal-telemetry"
-{% else %}
-      - output: splunk_hec
-        pipeline: "pack:cc-stream-cribl-internal-telemetry"
-{% endif %}
-{# Second leg, metrics only (CriblLogs above stays Splunk-only: logs don't
-   fit a Prometheus sink). CriblMetrics events are native metrics
-   (__criblMetrics), so they fan to victoriametrics_rw too, same pattern as
-   in_prometheus_rw/in_unpoller. This leg stays a bare pass-through. #}
       - output: victoriametrics_rw

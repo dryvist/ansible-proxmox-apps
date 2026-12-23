@@ -5,23 +5,18 @@
   ansible.builtin.assert:
     that:
       - "'cribl:CriblLogs' in _cribl_stream_inputs"
-      - "'cribl:CriblMetrics' in _cribl_stream_inputs"
       - "'id: CriblLogs' in _cribl_stream_inputs"
-      - "'id: CriblMetrics' in _cribl_stream_inputs"
-      - "_cribl_stream_inputs.count('type: cribl') == 2"
+      - "_rendered_internal_inputs.inputs.CriblMetrics.id == 'CriblMetrics'"
+      - "_rendered_internal_inputs.inputs.CriblMetrics.type == 'criblmetrics'"
       - >-
         _rendered_internal_inputs.inputs['cribl:CriblLogs'].connections[0].pipeline
-        == 'pack:cc-stream-cribl-internal-telemetry'
-      - >-
-        _rendered_internal_inputs.inputs['cribl:CriblMetrics'].connections[0].pipeline
         == 'pack:cc-stream-cribl-internal-telemetry'
       - "'splunk_hec_cribl_internal' in _cribl_stream_outputs_pi"
       - "'splunk_hec_host_metrics' in _cribl_stream_outputs_pi"
     fail_msg: >-
-      inputs.yml.j2 must declare Cribl's built-in CriblLogs and CriblMetrics
-      sources (type: cribl, fixed ids) wired via the internal telemetry pack
-      to their dedicated Splunk outputs, so the workers' own process logs
-      and metrics reach Splunk like every other source
+      inputs.yml.j2 must declare Cribl's built-in CriblLogs source (type cribl),
+      wired via the internal telemetry pack to its dedicated Splunk output, and
+      the built-in CriblMetrics source (type criblmetrics)
 
 - name: Assert pack connections and per-index destinations render on inputs
   vars:
@@ -49,16 +44,13 @@
         == [{'output': 'splunk_hec_cribl_internal',
              'pipeline': 'pack:cc-stream-cribl-internal-telemetry'}]
       - >-
-        _rendered_per_index_inputs.inputs['cribl:CriblMetrics'].connections
-        == [{'output': 'splunk_hec_host_metrics',
-             'pipeline': 'pack:cc-stream-cribl-internal-telemetry'},
-            {'output': 'victoriametrics_rw'}]
+        _rendered_per_index_inputs.inputs.CriblMetrics.connections
+        == [{'output': 'victoriametrics_rw'}]
     fail_msg: >-
       The namespaced inputs render must bind the MLX and internal telemetry
       packs to their existing destinations, route MacMon through its
       allow-listed and index-stamped Prometheus pipeline
-      to Splunk, route CriblMetrics to splunk_hec_host_metrics, and leave its
-      VictoriaMetrics leg unprocessed
+      to Splunk, and route CriblMetrics to VictoriaMetrics only
 
 # Every Splunk destination, base and per-index, must carry the post-processing
 # pipeline, either directly or through the llm index guard, which chains to it
