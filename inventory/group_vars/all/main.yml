@@ -92,25 +92,6 @@ openbao_ca_path: >-
 # renovate: datasource=github-releases depName=prometheus/node_exporter
 node_exporter_version: "1.13.1"
 
-# Single org-wide unpoller version, same shape as node_exporter_version above:
-# one Renovate-managed edit, no literal in the role. jacobpevans.observability.unpoller stages the
-# release tarball once on the controller and copies it to the guest; the
-# checksum is derived at run time from the release's own checksums.txt
-# (unpoller_checksums_url in jacobpevans.observability.unpoller defaults/main.yml).
-# renovate: datasource=github-releases depName=unpoller/unpoller
-unpoller_version: "5.12.0"
-
-# PVE API targets use commissioned nodes from tofu_data. This shared inventory
-# variable lets the scrape config and Grafana alert use the same target list.
-pve_exporter_scrape_targets: >-
-  {%- set out = [] -%}
-  {%- for name, node in (hostvars['localhost']['tofu_data']['nodes'] | default({})) | dictsort -%}
-  {%- if node.commissioned | default(true) -%}
-  {%- set _ = out.append(name ~ '.' ~ hostvars['localhost']['tofu_data']['domain']) -%}
-  {%- endif -%}
-  {%- endfor -%}
-  {{ out }}
-
 # Cribl Edge HEC input listener port for the netmon Telegraf push path
 # (jacobpevans.observability.netmon -> roles/cribl_edge). Reuses the standard Splunk-HEC port from
 # the tofu constants so the value stays DRY across both roles; falls back to

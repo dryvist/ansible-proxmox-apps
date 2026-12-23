@@ -111,10 +111,6 @@ dev shell for break-glass or local work.
 doppler run -- ansible-playbook \
   -i inventory/hosts.yml playbooks/site.yml --tags cribl_edge
 
-# Deploy Cribl Stream (netflow/IPFIX processing on LXC containers)
-doppler run -- ansible-playbook \
-  -i inventory/hosts.yml playbooks/site.yml --tags cribl_stream
-
 # Deploy all applications
 doppler run -- ansible-playbook \
   -i inventory/hosts.yml playbooks/site.yml
@@ -189,16 +185,6 @@ Deploy Cribl Edge log processor with syslog listeners and Splunk HEC output.
 The role is shared with `ansible-proxmox` and ships in the `dryvist.homelab`
 collection from [homelab-contracts](https://github.com/jpe-ansible/homelab-contracts);
 see `ansible/roles/cribl_edge/README.md` there for detailed configuration.
-
-### cribl_stream
-
-Deploy Cribl Stream as central processing node in the pipeline.
-
-- Installs Cribl Stream from official packages
-- Configures as processing node (not leader)
-- Mounts 100GB persistent queue disk at `/opt/cribl/data`
-
-See the README of `jacobpevans.observability.cribl_stream` for configuration options.
 
 ### apt_cacher_ng
 
@@ -286,13 +272,7 @@ ansible-proxmox-apps/
 ├── playbooks/
 │   └── site.yml                 Main playbook (all roles)
 └── roles/
-    ├── cribl_edge/
-    │   ├── README.md
-    │   ├── defaults/main.yml
-    │   ├── tasks/main.yml
-    │   ├── handlers/main.yml
-    │   └── templates/
-    └── cribl_stream/
+    └── cribl_edge/
         ├── README.md
         ├── defaults/main.yml
         ├── tasks/main.yml

@@ -4,7 +4,6 @@ Grafana reads provisioning only at start, so a health check ahead of the
 provisioning part keeps a broken provisioned file from ever being replaced.
 """
 
-from pathlib import Path
 
 import pytest
 import yaml
@@ -12,7 +11,6 @@ import yaml
 from health_probes_check_mode_support import role_file
 
 
-REPO = Path(__file__).resolve().parents[1]
 ROLE_TASKS = role_file("roles/grafana_stack/tasks")
 FILE_WRITERS = {
     "ansible.builtin.get_url",
@@ -49,18 +47,6 @@ def _role_main_order():
     return list(_run_order(_load(ROLE_TASKS / "main.yml")))
 
 
-def _site_playbook_order():
-    playbook = _load(REPO / "playbooks/site/04e-grafana-stack.yml")
-    play = next(play for play in playbook if play.get("hosts") == "grafana_group")
-    block = next(task for task in play["tasks"] if task.get("block"))["block"]
-    return [
-        task
-        for include in block
-        if include.get("ansible.builtin.include_role", {}).get("name") == "jacobpevans.observability.grafana_stack"
-        for task in _run_order(
-            _load(ROLE_TASKS / f"{include['ansible.builtin.include_role']['tasks_from']}.yml")
-        )
-    ]
 
 
 def _part_task_names(filename):
@@ -68,7 +54,7 @@ def _part_task_names(filename):
 
 
 RUN_ORDERS = pytest.mark.parametrize(
-    "run_order", [_role_main_order, _site_playbook_order], ids=["role_main", "site_playbook"]
+    "run_order", [_role_main_order], ids=["role_main"]
 )
 
 

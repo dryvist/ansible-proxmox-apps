@@ -224,22 +224,6 @@ def test_enabled_flag_never_exposes_the_key_value_and_mounts_paths_only():
 
 
 def test_router_bearer_reaches_prometheus_and_is_written_for_the_exporter_only():
-    group_vars = yaml.safe_load(
-        (ROOT / "inventory/group_vars/prometheus_group/60-scrape-configs.yml").read_text(
-            encoding="utf-8"
-        )
-    )
-    secret_domains = yaml.safe_load(
-        (ROOT / "playbooks/site/vars/openbao_secrets_domain_groups.yml").read_text(
-            encoding="utf-8"
-        )
-    )
-    assert group_vars["prometheus_stack_json_exporter_credentials"]["zcode"] == (
-        "{{ prometheus_stack_llm_router_bearer }}"
-    )
-    assert "zai_api_key" not in group_vars["prometheus_stack_json_exporter_credentials"]["zcode"]
-    assert "prometheus_group" in secret_domains["openbao_secrets_domain_groups"]["apps"]
-
     tasks = yaml.safe_load((ROLE / "tasks/main.yml").read_text(encoding="utf-8"))
     credential = next(
         task

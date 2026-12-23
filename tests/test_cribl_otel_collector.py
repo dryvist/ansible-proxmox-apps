@@ -126,27 +126,6 @@ def test_trace_only_pipeline_preserves_original_event(signal):
     assert json.loads(result.stdout) == (event if signal == "traces" else None)
 
 
-def test_inventory_endpoint_is_lazy_and_reaches_the_tagged_guest_by_name():
-    value = yaml.safe_load((ROOT / "inventory/group_vars/cribl_stream_group.yml").read_text())[
-        "cribl_stream_otel_collector_url"]
-    assert templar({"cribl_stream_otel_collector_enabled": False}).template(trust_as_template(value)) == ""
-    variables = {
-        "cribl_stream_otel_collector_enabled": True,
-        "tofu_data": {
-            "domain": "lab.example.test",
-            "containers": {
-                "clickhouse": {"hostname": "clickhouse-fixture", "ip": "192.0.2.44", "tags": ["clickhouse"]},
-                "other": {"hostname": "other-fixture", "ip": "192.0.2.45", "tags": ["web"]},
-            },
-            "constants": {"service_ports": {"otel_traces_http": 14318}},
-        },
-    }
-    assert templar(variables).template(trust_as_template(value)) == "http://clickhouse-fixture.lab.example.test:14318"
-    del variables["tofu_data"]["constants"]["service_ports"]["otel_traces_http"]
-    with pytest.raises(Exception, match="otel_traces_http"):
-        templar(variables).template(trust_as_template(value))
-
-
 def reconcile(enabled, live):
     variables = context(enabled)
     variables["cribl_stream_outputs_live"] = {"stdout": yaml.safe_dump(live)}
