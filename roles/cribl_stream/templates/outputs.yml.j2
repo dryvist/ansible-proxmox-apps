@@ -152,6 +152,12 @@ outputs:
     authType: basic
     username: "{{ cribl_stream_langfuse_public_key }}"
     password: "{{ cribl_stream_langfuse_secret_key }}"
+    # Cribl repeats 5xx answers by itself, but drops a request that times out.
+    timeoutRetrySettings:
+      timeoutRetry: true
+      initialBackoff: 1000
+      backoffRate: 2
+      maxBackoff: 60000
     # Every trace goes through the disk queue, so a slow or absent Langfuse
     # delays traces instead of losing them. Only a full queue drops new events,
     # so this secondary sink never gates in_otel admission.
