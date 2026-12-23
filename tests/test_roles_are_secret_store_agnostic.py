@@ -20,9 +20,9 @@ about where a role tells you to PUT A CREDENTIAL, not about what it installs.
 from __future__ import annotations
 
 import re
-from pathlib import Path
 
-ROLES = Path(__file__).resolve().parent.parent / "roles"
+from health_probes_check_mode_support import role_roots
+
 SUFFIXES = {".yml", ".yaml"}
 EXEMPT_PREFIXES = ("openbao",)  # the store is this role's payload, not its advice
 
@@ -66,17 +66,17 @@ def _messages(text):
 
 
 def _offenders():
-    for path in sorted(ROLES.rglob("*")):
+    for root, path in ((root, path) for root in role_roots() for path in sorted(root.rglob("*"))):
         if path.suffix not in SUFFIXES or not path.is_file():
             continue
-        if path.relative_to(ROLES).parts[0].startswith(EXEMPT_PREFIXES):
+        if path.relative_to(root).parts[0].startswith(EXEMPT_PREFIXES):
             continue
         text = path.read_text(encoding="utf-8", errors="ignore")
         for offset, body in _messages(text):
             hit = STORE.search(body)
             if hit:
                 line = text.count("\n", 0, offset) + 1
-                yield f"{path.relative_to(ROLES.parent)}:{line} names '{hit.group(0).strip()}'"
+                yield f"{path}:{line} names '{hit.group(0).strip()}'"
 
 
 def test_no_role_message_names_a_secret_store():
@@ -126,7 +126,7 @@ def test_the_scan_can_actually_see_a_block_scalar_violation():
 def test_scan_reaches_a_representative_number_of_messages():
     """A scan that suddenly sees almost no messages is broken, not clean."""
     seen = 0
-    for path in ROLES.rglob("*"):
+    for path in (path for root in role_roots() for path in root.rglob("*")):
         if path.suffix in SUFFIXES and path.is_file():
             seen += len(list(_messages(path.read_text(encoding="utf-8", errors="ignore"))))
     assert seen >= 25, f"only {seen} operator-facing messages scanned; the scan is broken"

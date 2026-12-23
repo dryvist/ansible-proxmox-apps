@@ -83,7 +83,7 @@ def test_unarchive_skips_only_when_check_mode_simulates_a_required_input(
         producer_tasks = {
             task["name"]: task
             for task in _tasks_in(
-                yaml.safe_load((REPO / "roles/grafana_stack/tasks/deploy.yml").read_text(encoding="utf-8"))
+                yaml.safe_load((role_file("roles/grafana_stack/tasks/deploy.yml")).read_text(encoding="utf-8"))
             )
         }
     for producer_name, result_name in producers:

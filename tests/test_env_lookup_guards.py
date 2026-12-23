@@ -31,9 +31,9 @@ them and makes a partial sweep look complete.
 from __future__ import annotations
 
 import re
-from pathlib import Path
 
-ROLES = Path(__file__).resolve().parent.parent / "roles"
+from health_probes_check_mode_support import role_roots
+
 SUFFIXES = {".yml", ".yaml", ".j2"}
 
 # An env lookup, then anything up to the `mandatory` filter, across newlines.
@@ -46,7 +46,7 @@ DEAD_GUARD = re.compile(
 
 
 def _sites():
-    for path in sorted(ROLES.rglob("*")):
+    for path in (path for root in role_roots() for path in sorted(root.rglob("*"))):
         if path.suffix not in SUFFIXES or not path.is_file():
             continue
         text = path.read_text(encoding="utf-8", errors="ignore")
@@ -58,7 +58,7 @@ def _sites():
 def test_no_env_lookup_relies_on_mandatory_alone():
     """Every `mandatory` on an env lookup must be preceded by `default(undef(...), true)`."""
     offenders = [
-        f"{path.relative_to(ROLES.parent)}:{line} {var}"
+        f"{path}:{line} {var}"
         for path, line, var, between in _sites()
         if "undef(" not in between
     ]

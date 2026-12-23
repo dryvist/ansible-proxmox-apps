@@ -5,8 +5,10 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from health_probes_check_mode_support import role_file
+
 ROOT = Path(__file__).resolve().parents[1]
-PIPELINE_TEMPLATES = ROOT / "roles/cribl_stream/templates/pipelines"
+PIPELINE_TEMPLATES = role_file("roles/cribl_stream/templates/pipelines")
 UNSUPPORTED = re.compile(r"\?\?|\?\.|\b(?<!Number\.)(?:parseInt|parseFloat|isNaN|BigInt)\b")
 
 

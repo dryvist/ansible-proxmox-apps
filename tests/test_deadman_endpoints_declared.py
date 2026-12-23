@@ -15,6 +15,8 @@ from ansible.template import Templar, trust_as_template
 from ansible.vars.hostvars import HostVars
 from ansible.vars.manager import VariableManager
 
+from health_probes_check_mode_support import role_file
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -72,7 +74,7 @@ def test_deadman_endpoints_follow_host_checks_and_pusher_urls(tmp_path, monkeypa
     for host in inventory.get_hosts("docker_vms"):
         host_variables = manager.get_vars(host=host)
         host_variables.update(loader.load_from_file(
-            str(ROOT / "roles/service_deadman/defaults/main.yml"), trusted_as_template=True,
+            str(role_file("roles/service_deadman/defaults/main.yml")), trusted_as_template=True,
         ))
         host_variables.update({
             "ansible_managed": "test fixture", "ingress_domain": "example.test",
@@ -83,7 +85,7 @@ def test_deadman_endpoints_follow_host_checks_and_pusher_urls(tmp_path, monkeypa
         })
         host_templar = Templar(loader=loader, variables=host_variables)
         script = host_templar.template(trust_as_template(
-            (ROOT / "roles/service_deadman/templates/service-deadman-validate.sh.j2").read_text(),
+            (role_file("roles/service_deadman/templates/service-deadman-validate.sh.j2")).read_text(),
         ))
         (tmp_path / f"{host.name}.sh").write_text(script)
         # Run the rendered report function with a local curl recorder. Probes

@@ -202,7 +202,7 @@ Deploy Cribl Stream as central processing node in the pipeline.
 - Configures as processing node (not leader)
 - Mounts 100GB persistent queue disk at `/opt/cribl/data`
 
-See `roles/cribl_stream/README.md` for configuration options.
+See the README of `jacobpevans.observability.cribl_stream` for configuration options.
 
 ### haproxy
 

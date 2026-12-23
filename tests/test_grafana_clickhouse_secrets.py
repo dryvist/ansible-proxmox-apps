@@ -9,6 +9,7 @@ from ansible.parsing.dataloader import DataLoader
 from ansible.template import Templar, trust_as_template
 
 from secrets_collection_support import HOMELAB_ROLES, SECRETS_DOMAIN_CATALOG
+from health_probes_check_mode_support import role_file
 
 ROOT = Path(__file__).resolve().parents[1]
 TASKS = ROOT / "playbooks/tasks"
@@ -16,7 +17,7 @@ SCOPE = TASKS / "scope_grafana_clickhouse_secrets.yml"
 FILTER = TASKS / "filter_grafana_clickhouse_secrets.yml"
 MAP = ROOT / "playbooks/site/vars/openbao_secrets_domain_groups.yml"
 PREFETCH = ROOT / "playbooks/site/00-resource-domain-secrets-prefetch.yml"
-TEMPLATE = ROOT / "roles/grafana_stack/templates/datasource.yml.j2"
+TEMPLATE = role_file("roles/grafana_stack/templates/datasource.yml.j2")
 
 
 def _yaml(path):
@@ -165,7 +166,7 @@ def test_prefetch_orders_scoping_before_reads_and_filtering_before_publication()
 
 
 def _datasource_variables(enabled, prices):
-    defaults = _yaml(ROOT / "roles/grafana_stack/defaults/main/00-core.yml")
+    defaults = _yaml(role_file("roles/grafana_stack/defaults/main/00-core.yml"))
     defaults.update(_yaml(ROOT / "inventory/group_vars/grafana_group.yml"))
     variables = {k: trust_as_template(v) if isinstance(v, str) else v for k, v in defaults.items()}
     variables.update({
@@ -195,7 +196,7 @@ def test_clickhouse_endpoint_uses_the_tagged_guest_name_and_published_port():
             }},
         },
     })
-    defaults = _yaml(ROOT / "roles/grafana_stack/defaults/main/00-core.yml")
+    defaults = _yaml(role_file("roles/grafana_stack/defaults/main/00-core.yml"))
     variables.update({k: trust_as_template(defaults[k]) for k in (
         "grafana_stack_clickhouse_host", "grafana_stack_clickhouse_port",
     )})
@@ -207,7 +208,7 @@ def test_clickhouse_endpoint_uses_the_tagged_guest_name_and_published_port():
 
 def test_clickhouse_endpoint_requires_the_published_guest_domain():
     variables = _datasource_variables(True, True)
-    defaults = _yaml(ROOT / "roles/grafana_stack/defaults/main/00-core.yml")
+    defaults = _yaml(role_file("roles/grafana_stack/defaults/main/00-core.yml"))
     variables["grafana_stack_clickhouse_host"] = trust_as_template(defaults["grafana_stack_clickhouse_host"])
     variables["tofu_data"] = {"containers": {"analytics": {
         "hostname": "analytics", "tags": ["clickhouse"],
@@ -218,7 +219,7 @@ def test_clickhouse_endpoint_requires_the_published_guest_domain():
 
 def test_disabled_clickhouse_renders_with_empty_inventory():
     variables = _datasource_variables(False, True)
-    defaults = _yaml(ROOT / "roles/grafana_stack/defaults/main/00-core.yml")
+    defaults = _yaml(role_file("roles/grafana_stack/defaults/main/00-core.yml"))
     variables.update({k: trust_as_template(defaults[k]) for k in (
         "grafana_stack_clickhouse_host", "grafana_stack_clickhouse_port",
     )})

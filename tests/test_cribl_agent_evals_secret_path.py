@@ -1,16 +1,15 @@
 """Cribl Agent Evals reads its existing HEC field through a valid arrangement."""
 
 from importlib.util import module_from_spec, spec_from_file_location
-from pathlib import Path
 
 import yaml
 
 from secrets_collection_support import HOMELAB_ROLES
+from health_probes_check_mode_support import role_file
 
 
-ROOT = Path(__file__).resolve().parents[1]
-DEFAULTS = ROOT / "roles/cribl_stream/defaults/main/21-agent-evals-hec.yml"
-TASKS = ROOT / "roles/cribl_stream/tasks/agent_evals_hec.yml"
+DEFAULTS = role_file("roles/cribl_stream/defaults/main/21-agent-evals-hec.yml")
+TASKS = role_file("roles/cribl_stream/tasks/agent_evals_hec.yml")
 
 
 def test_agent_evals_hec_secret_path_and_stored_field():

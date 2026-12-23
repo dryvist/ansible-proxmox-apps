@@ -13,9 +13,11 @@ import yaml
 from ansible.parsing.dataloader import DataLoader
 from ansible.template import Templar, trust_as_template
 
+from health_probes_check_mode_support import role_file
+
 ROOT = Path(__file__).resolve().parents[1]
 PIPELINE_TEMPLATE = (
-    ROOT / "roles/cribl_stream/templates/pipelines/hermes_cron_to_metrics/conf.yml.j2"
+    role_file("roles/cribl_stream/templates/pipelines/hermes_cron_to_metrics/conf.yml.j2")
 )
 
 # One sanitized Hermes log line per row; '#' rows are comments.
@@ -259,7 +261,7 @@ def test_sanitized_hermes_lines_produce_contract_events_after_native_suppress():
 
 def test_every_template_key_expression_is_a_javascript_template_literal():
     """Cribl evaluates keyExpr as JavaScript, so a ${field} key needs backticks or the function fails to load."""
-    pipelines = ROOT / "roles/cribl_stream/templates/pipelines"
+    pipelines = role_file("roles/cribl_stream/templates/pipelines")
     keys = [
         (path.parent.name, line.split("keyExpr:", 1)[1].strip().strip("\"'"))
         for path in pipelines.glob("*/conf.yml.j2")

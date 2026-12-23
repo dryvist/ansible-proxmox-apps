@@ -3,9 +3,10 @@
   hosts: localhost
   gather_facts: false
   vars_files:
-    - ../../../roles/grafana_stack/defaults/main/00-core.yml
-    - ../../../roles/grafana_stack/defaults/main/05-plugins.yml
-    - ../../../roles/grafana_stack/defaults/main/10-vmauth.yml
+    - ../../collection_roles.yml
+    - "{{ observability_roles_dir }}/grafana_stack/defaults/main/00-core.yml"
+    - "{{ observability_roles_dir }}/grafana_stack/defaults/main/05-plugins.yml"
+    - "{{ observability_roles_dir }}/grafana_stack/defaults/main/10-vmauth.yml"
   vars:
     ansible_become: false
     grafana_hostname: grafana
@@ -13,7 +14,7 @@
     grafana_stack_oidc_issuer: https://authelia.example.test
     grafana_stack_oidc_client_secret: fixture-oidc-client-secret
     grafana_stack_vm_port: 8428
-    _grafana_plugin_compose_template: "{{ playbook_dir }}/../../../roles/grafana_stack/templates/docker-compose.yml.j2"
+    _grafana_plugin_compose_template: "{{ observability_roles_dir }}/grafana_stack/templates/docker-compose.yml.j2"
     _grafana_plugin_expected_entries:
       - >-
         grafana-polystat-panel@2.1.0@{{ grafana_stack_plugin_mirror_base_url }}/grafana-polystat-panel.zip
@@ -43,7 +44,7 @@
             sha256: "2222222222222222222222222222222222222222222222222222222222222222"
 
     - name: Build the mirrored plugin preinstall list
-      ansible.builtin.include_tasks: ../../../roles/grafana_stack/tasks/plugins.yml
+      ansible.builtin.include_tasks: "{{ observability_roles_dir }}/grafana_stack/tasks/plugins.yml"
 
     - name: Assert only available plugins install at pinned versions in configured order
       ansible.builtin.assert:
@@ -78,7 +79,7 @@
         grafana_stack_plugin_manifest: {}
 
     - name: Build the preinstall list from an empty manifest
-      ansible.builtin.include_tasks: ../../../roles/grafana_stack/tasks/plugins.yml
+      ansible.builtin.include_tasks: "{{ observability_roles_dir }}/grafana_stack/tasks/plugins.yml"
 
     - name: Assert an empty manifest installs no plugins
       ansible.builtin.assert:

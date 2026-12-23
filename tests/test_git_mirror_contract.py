@@ -6,6 +6,8 @@ import unittest
 from jinja2 import Environment
 import yaml
 
+from health_probes_check_mode_support import role_file
+
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -69,12 +71,12 @@ class GitMirrorContract(unittest.TestCase):
         self.assertIn("git_mirror_sync_last_success_timestamp_seconds", script)
         self.assertIn("Probe the public tree without credentials", task_text)
         self.assertIn("Probe the all tree with HTTP basic authentication", task_text)
-        self.assertIn("http_401_tls", (ROOT / "roles/prometheus_stack/defaults/main/00-core.yml").read_text())
+        self.assertIn("http_401_tls", (role_file("roles/prometheus_stack/defaults/main/00-core.yml")).read_text())
 
     def test_grafana_git_mirror_alerts_check_freshness_and_sync_status(self):
-        defaults = yaml.safe_load((ROOT / "roles/grafana_stack/defaults/main/00-core.yml").read_text())
+        defaults = yaml.safe_load((role_file("roles/grafana_stack/defaults/main/00-core.yml")).read_text())
         template = Environment().from_string(
-            (ROOT / "roles/grafana_stack/templates/alerting/rules-git-mirror.yml.j2").read_text()
+            (role_file("roles/grafana_stack/templates/alerting/rules-git-mirror.yml.j2")).read_text()
         )
         render_vars = {
             "grafana_stack_alert_folder": "Alerting",
@@ -94,7 +96,7 @@ class GitMirrorContract(unittest.TestCase):
             )
 
         rules_config = render_rules({"git_mirror_group": ["git-mirror-101"]})
-        grafana_tasks = yaml.safe_load((ROOT / "roles/grafana_stack/tasks/provisioning.yml").read_text())
+        grafana_tasks = yaml.safe_load((role_file("roles/grafana_stack/tasks/provisioning.yml")).read_text())
         alert_task = next(
             task for task in grafana_tasks if task["name"] == "Render grafana unified-alerting provisioning"
         )

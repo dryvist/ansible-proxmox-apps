@@ -8,12 +8,14 @@ from pathlib import Path
 
 import yaml
 
+from health_probes_check_mode_support import role_file
+
 ROOT = Path(__file__).resolve().parent.parent
 ALL_VARS = ROOT / "inventory" / "group_vars" / "all" / "main.yml"
 CRIBL_EDGE_VARS = ROOT / "inventory" / "group_vars" / "cribl_edge.yml"
 CRIBL_STREAM_VARS = ROOT / "inventory" / "group_vars" / "cribl_stream_group.yml"
-CRIBL_STREAM_DEFAULTS = ROOT / "roles" / "cribl_stream" / "defaults" / "main" / "00-install.yml"
-CRIBL_DOCKER_STACK_DEFAULTS = ROOT / "roles" / "cribl_docker_stack" / "defaults" / "main.yml"
+CRIBL_STREAM_DEFAULTS = role_file("roles/cribl_stream") / "defaults" / "main" / "00-install.yml"
+CRIBL_DOCKER_STACK_DEFAULTS = role_file("roles/cribl_docker_stack") / "defaults" / "main.yml"
 OBJECT_STORAGE_DEFAULTS = ROOT / "roles" / "object_storage" / "defaults" / "main" / "00-core.yml"
 RENOVATE_JSON = ROOT / "renovate.json"
 
@@ -35,12 +37,12 @@ def _non_comment_lines(path: Path):
 class CriblNoLiteralVersionOrHash(unittest.TestCase):
     def test_no_literal_version_hash_or_sha_under_cribl_stream_or_docker_stack(self):
         for role_dir in ("cribl_stream", "cribl_docker_stack"):
-            for path in sorted((ROOT / "roles" / role_dir).rglob("*.yml")):
+            for path in sorted(role_file(f"roles/{role_dir}").rglob("*.yml")):
                 for line in _non_comment_lines(path):
                     self.assertNotRegex(
                         line,
                         _LITERAL_VERSION_HASH_RE,
-                        f"{path.relative_to(ROOT)} hardcodes a version/hash/sha256 "
+                        f"{path} hardcodes a version/hash/sha256 "
                         f"literal ({line.strip()!r}) -- read cribl_version instead "
                         "of declaring a role-local pin.",
                     )

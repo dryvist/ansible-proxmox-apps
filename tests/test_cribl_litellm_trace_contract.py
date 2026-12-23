@@ -1,6 +1,5 @@
 """Execute the rendered trace enrichment expressions, without sink I/O."""
 import json
-from pathlib import Path
 import subprocess
 import unittest
 import uuid
@@ -8,7 +7,9 @@ import uuid
 from jinja2 import Environment, FileSystemLoader, StrictUndefined
 import yaml
 
-ROLE = Path(__file__).resolve().parents[1] / 'roles' / 'cribl_stream'
+from health_probes_check_mode_support import REPO, role_file
+
+ROLE = role_file('roles/cribl_stream')
 NODE = r"""
 const fs = require('fs');
 const input = JSON.parse(fs.readFileSync(0, 'utf8'));
@@ -44,10 +45,11 @@ process.stdout.write(JSON.stringify(result));
 
 
 def fixture_vars(name):
-    verify_dir = ROLE.parents[1] / 'tests/template_render/verify'
+    verify_dir = REPO / 'tests/template_render/verify'
     play = yaml.safe_load((verify_dir / f'{name}.yml').read_text())[0]
     variables = dict(play['vars'])
     for vars_file in play.get('vars_files', []):
+        vars_file = vars_file.replace('{{ observability_roles_dir }}', str(ROLE.parent))
         variables.update(yaml.safe_load((verify_dir / vars_file).read_text()))
     return variables
 

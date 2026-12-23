@@ -263,7 +263,7 @@ def test_untagged_status_stack_still_contains_every_component():
         "Build the combined AutoKuma monitor list from monitor_targets",
         "Ship and extract the AutoKuma monitor set in one transfer",
     } <= all_names
-    assert _read(ROLE_META)["dependencies"] == [{"role": "docker_engine"}]
+    assert _read(ROLE_META)["dependencies"] == [{"role": "jacobpevans.platform.docker_engine"}]
 
 
 def _list_tasks(playbook, tags=None):

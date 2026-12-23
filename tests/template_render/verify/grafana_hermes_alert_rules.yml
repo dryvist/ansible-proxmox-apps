@@ -1,15 +1,16 @@
 ---
-# Renders roles/grafana_stack/templates/alerting/rules-hermes.yml.j2 with the
+# Renders jacobpevans.observability.grafana_stack templates/alerting/rules-hermes.yml.j2 with the
 # role defaults and checks the Hermes Agent gateway/cron alert rules.
 - name: Render and verify the Grafana Hermes alert rules
   hosts: localhost
   connection: local
   gather_facts: false
   vars_files:
-    - ../../../roles/grafana_stack/defaults/main/00-core.yml
+    - ../../collection_roles.yml
+    - "{{ observability_roles_dir }}/grafana_stack/defaults/main/00-core.yml"
   vars:
     ansible_become: false
-    _rules_template: "{{ playbook_dir }}/../../../roles/grafana_stack/templates/alerting/rules-hermes.yml.j2"
+    _rules_template: "{{ observability_roles_dir }}/grafana_stack/templates/alerting/rules-hermes.yml.j2"
     _expected_uids:
       - hermes-gateway-down
       - hermes-metrics-absent
@@ -134,7 +135,7 @@
       vars:
         _provisioning_tasks: >-
           {{ lookup('ansible.builtin.file',
-             playbook_dir ~ '/../../../roles/grafana_stack/tasks/provisioning.yml') | from_yaml }}
+             observability_roles_dir ~ '/grafana_stack/tasks/provisioning.yml') | from_yaml }}
         _render_task: >-
           {{ _provisioning_tasks
              | selectattr('name', 'equalto', 'Render grafana unified-alerting provisioning')

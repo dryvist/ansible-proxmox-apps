@@ -26,18 +26,18 @@ import yaml
 from ansible.parsing.dataloader import DataLoader
 from ansible.template import Templar, trust_as_template
 
+from health_probes_check_mode_support import role_file
+
 ROOT = Path(__file__).resolve().parents[1]
 SITE = ROOT / "playbooks" / "site" / "01-baseline-infra.yml"
-# The Docker daemon play (registry mirror, storage driver, DNS) lives in its
-# own file, split out of SITE once the DNS block grew SITE past the site/
-# token-limit gate.
+# The Docker daemon play (registry mirror, storage driver, DNS) has its own file.
 DOCKER_DAEMON_SITE = ROOT / "playbooks" / "site" / "01a-docker-daemon.yml"
 MOLECULE = ROOT / "molecule"
 SHARED_TASK = "../resources/tasks/apt_proxy.yml"
 BOOT_WAIT = "../resources/tasks/wait_for_boot.yml"
 RUNNER = ROOT / "roles" / "github_runner"
 RUNNER_DEFAULTS = RUNNER / "defaults" / "main" / "10-registration-and-e2e.yml"
-DOCKER_ENGINE = ROOT / "roles" / "docker_engine"
+DOCKER_ENGINE = role_file("roles/docker_engine")
 PACKAGE_CACHES = yaml.safe_load(
     (ROOT / "inventory" / "group_vars" / "all" / "package_caches.yml").read_text()
 )

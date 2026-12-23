@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The Cribl Stream upgrade never leaves the node stopped.
 
-roles/cribl_stream/tasks/upgrade.yml stops the service, replaces the binary
+jacobpevans.observability.cribl_stream tasks/upgrade.yml stops the service, replaces the binary
 and starts it again. Two guarantees, checked structurally:
 
 1. Both downloads (tarball and .sha256) are HEAD-checked before the stop, so
@@ -11,12 +11,12 @@ and starts it again. Two guarantees, checked structurally:
 """
 
 import unittest
-from pathlib import Path
 
 import yaml
 
-ROOT = Path(__file__).resolve().parent.parent
-UPGRADE = ROOT / "roles" / "cribl_stream" / "tasks" / "upgrade.yml"
+from health_probes_check_mode_support import role_file
+
+UPGRADE = role_file("roles/cribl_stream") / "tasks" / "upgrade.yml"
 
 
 def _module(task):

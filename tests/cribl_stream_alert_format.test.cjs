@@ -6,9 +6,10 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 
 const root = `${__dirname}/..`;
+const role = require('./collection_roles.cjs').observabilityRole('cribl_stream');
 const renderedOutputsPath = process.argv[2];
 assert.ok(renderedOutputsPath, 'pass the rendered outputs.yml fixture path');
-const pipelinePath = `${root}/roles/cribl_stream/templates/pipelines/grafana_alerts_ntfy/conf.yml.j2`;
+const pipelinePath = `${role}/templates/pipelines/grafana_alerts_ntfy/conf.yml.j2`;
 const pipeline = fs.readFileSync(pipelinePath, 'utf8');
 const codeMarker = '      code: |\n';
 const formatterOffset = pipeline.indexOf('        const byteLength =');
@@ -45,7 +46,7 @@ assert.ok(unrollSource && unrollDestination, 'Unroll source and destination fiel
 assert.ok(!unrollSource.startsWith('__') && !unrollDestination.startsWith('__'),
   'the Unroll srcExpr and dstField use no __-prefixed fields');
 
-const pipelineTemplatesDirectory = `${root}/roles/cribl_stream/templates/pipelines`;
+const pipelineTemplatesDirectory = `${role}/templates/pipelines`;
 const pipelineTemplates = fs.readdirSync(pipelineTemplatesDirectory, { withFileTypes: true })
   .filter((entry) => entry.isDirectory())
   .map((entry) => `${pipelineTemplatesDirectory}/${entry.name}/conf.yml.j2`)
@@ -87,7 +88,7 @@ function classifierCode(source) {
 }
 
 const slackPipeline = fs.readFileSync(
-  `${root}/roles/cribl_stream/templates/pipelines/grafana_alerts_slack/conf.yml.j2`, 'utf8');
+  `${role}/templates/pipelines/grafana_alerts_slack/conf.yml.j2`, 'utf8');
 const ntfyClassifier = classifierCode(pipeline);
 assert.equal(classifierCode(slackPipeline), ntfyClassifier,
   'direct Slack and ntfy pipelines select the same Grafana alerts');
@@ -215,7 +216,7 @@ assert.equal(unknown[0].priority, 4, 'unknown severity uses conservative priorit
 const info = format({ status: 'firing', alerts: [{ labels: { alertname: 'Informational', severity: 'info' }, annotations: {} }] });
 assert.equal(info[0].priority, 3, 'informational severity remains on the noncritical ntfy priority');
 
-const inputTemplate = fs.readFileSync(`${root}/roles/cribl_stream/templates/inputs.yml.j2`, 'utf8');
+const inputTemplate = fs.readFileSync(`${role}/templates/inputs.yml.j2`, 'utf8');
 assert.match(inputTemplate, /output: ntfy_grafana_alerts[\s\S]*?pipeline: grafana_alerts_ntfy/);
 assert.match(inputTemplate, /output: slack_grafana_alerts[\s\S]*?pipeline: grafana_alerts_slack/);
 assert.equal((inputTemplate.match(/output: slack_grafana_alerts/g) || []).length, 1,
@@ -234,11 +235,11 @@ assert.match(nautobotPipeline, /sourcetype === 'grafana:alert'/,
   'Grafana remains on its current direct delivery by default');
 assert.match(nautobotPipeline, /cribl_stream_grafana_ntfy_cutover_verified/,
   'the existing direct Grafana leg is retired only when cutover is verified');
-const roleTasks = fs.readFileSync(`${root}/roles/cribl_stream/tasks/main.yml`, 'utf8');
+const roleTasks = fs.readFileSync(`${role}/tasks/main.yml`, 'utf8');
 assert.match(roleTasks, /Require the ntfy destination for Grafana alert delivery/);
 assert.match(roleTasks, /cribl_stream_alerts_ntfy_publish_url/,
   'Grafana alert delivery requires both ntfy endpoint URLs');
-assert.match(fs.readFileSync(`${root}/roles/cribl_stream/templates/outputs.yml.j2`, 'utf8'),
+assert.match(fs.readFileSync(`${role}/templates/outputs.yml.j2`, 'utf8'),
   /typeof message === 'string'[\s\S]*?typeof priority === 'number'[\s\S]*?: null/,
   'the ntfy webhook only serializes explicitly formatted fields');
 

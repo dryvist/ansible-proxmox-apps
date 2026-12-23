@@ -8,14 +8,14 @@ Prometheus destination turns every `.` into `_`, for example
 
 from __future__ import annotations
 
-from pathlib import Path
 
 import yaml
 from ansible.parsing.dataloader import DataLoader
 from ansible.template import Templar, trust_as_template
 
-ROOT = Path(__file__).resolve().parents[1]
-INPUTS_TEMPLATE = ROOT / "roles/cribl_stream/templates/inputs.yml.j2"
+from health_probes_check_mode_support import role_file
+
+INPUTS_TEMPLATE = role_file("roles/cribl_stream/templates/inputs.yml.j2")
 
 # Minimal variable set inputs.yml.j2 needs to render end to end (grep
 # cribl_stream_ references in the template for the full list).

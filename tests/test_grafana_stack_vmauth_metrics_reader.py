@@ -1,7 +1,6 @@
 """The required vmauth metrics reader fails closed and verifies a live query."""
 
 import json
-from pathlib import Path
 
 import jinja2
 from jinja2 import meta
@@ -10,9 +9,10 @@ import yaml
 from ansible.parsing.dataloader import DataLoader
 from ansible.template import Templar, trust_as_template
 
+from health_probes_check_mode_support import role_file
 
-ROOT = Path(__file__).resolve().parents[1]
-ROLE = ROOT / "roles/grafana_stack"
+
+ROLE = role_file("roles/grafana_stack")
 SAMPLE_TOKEN = "fixture-quota-reader-token"
 SAMPLE_WRITE_TOKEN = "fixture-quota-writer-token"
 VMAUTH_TOKEN_TASKS = yaml.safe_load((ROLE / "tasks/vmauth_token.yml").read_text(encoding="utf-8"))

@@ -1,9 +1,9 @@
-from pathlib import Path
 import unittest
 
+from health_probes_check_mode_support import role_file
 
-ROOT = Path(__file__).resolve().parents[1]
-ROLE = ROOT / "roles" / "cribl_stream"
+
+ROLE = role_file("roles/cribl_stream")
 SPLUNK_SPAN_DROP = (
     "sourcetype === 'otel:span' || !!(__otlp && __otlp.type === 'traces')"
 )

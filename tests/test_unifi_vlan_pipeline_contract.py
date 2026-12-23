@@ -18,7 +18,7 @@ Verified root cause (cribl.log, both nodes, every worker start):
 2. The Lookup function crashes reading a header-only CSV (empty
    cribl_stream_unifi_networks renders only the `vlan_id,network_name`
    header row). Both pipelines now render the Lookup function (and the
-   fixed CSV deploy task, roles/cribl_stream/tasks/main.yml, only ships the
+   fixed CSV deploy task, jacobpevans.observability.cribl_stream tasks/main.yml, only ships the
    file) only when cribl_stream_unifi_networks is non-empty; with an empty
    list, vlan falls back to the raw vlan_id and metrics still flow.
 """
@@ -32,10 +32,11 @@ import yaml
 from ansible.parsing.dataloader import DataLoader
 from ansible.template import Templar, trust_as_template
 
-ROOT = Path(__file__).resolve().parents[1]
+from health_probes_check_mode_support import role_file
 
-PIPELINE_DIR = ROOT / "roles/cribl_stream/templates/pipelines"
-LOOKUP_CSV_TEMPLATE = ROOT / "roles/cribl_stream/templates/lookups/unifi_vlan_map.csv.j2"
+
+PIPELINE_DIR = role_file("roles/cribl_stream/templates/pipelines")
+LOOKUP_CSV_TEMPLATE = role_file("roles/cribl_stream/templates/lookups/unifi_vlan_map.csv.j2")
 
 # Real sanitized raw samples from the ticket (interfaces are always brN).
 SAMPLE_EGRESS_ACCEPT = (
@@ -180,7 +181,7 @@ def test_ipfix_to_metrics_renders_lookup_when_networks_present():
 
 
 def test_lookup_table_deploy_task_is_gated_on_a_non_empty_network_list():
-    main_yml = (ROOT / "roles/cribl_stream/tasks/main.yml").read_text(encoding="utf-8")
+    main_yml = (role_file("roles/cribl_stream/tasks/main.yml")).read_text(encoding="utf-8")
     task = re.search(
         r"- name: Deploy the UniFi VLAN lookup table.*?(?=\n- name:|\Z)",
         main_yml,

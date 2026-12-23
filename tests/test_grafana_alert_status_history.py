@@ -6,8 +6,10 @@ import yaml
 from ansible.parsing.dataloader import DataLoader
 from ansible.template import Templar, trust_as_template
 
+from health_probes_check_mode_support import role_file
+
 ROOT = Path(__file__).resolve().parents[1]
-TASKS = Path("roles/grafana_stack/tasks/alert_status.yml")
+TASKS = role_file("roles/grafana_stack/tasks/alert_status.yml")
 
 
 def _tasks(path):

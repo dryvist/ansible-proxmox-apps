@@ -12,15 +12,13 @@ that the host no longer has.
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import yaml
 
-ROLES = Path(__file__).resolve().parent.parent / "roles"
+from health_probes_check_mode_support import role_file
 
 
 def _tasks(path: str) -> list[dict]:
-    return yaml.safe_load((ROLES / path).read_text())
+    return yaml.safe_load(role_file(f"roles/{path}").read_text())
 
 
 def _includes(task: dict) -> list[str]:

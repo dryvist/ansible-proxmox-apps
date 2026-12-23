@@ -9,9 +9,11 @@ from pathlib import Path
 import pytest
 import yaml
 
+from health_probes_check_mode_support import role_file
+
 
 REPO = Path(__file__).resolve().parents[1]
-ROLE_TASKS = REPO / "roles/grafana_stack/tasks"
+ROLE_TASKS = role_file("roles/grafana_stack/tasks")
 FILE_WRITERS = {
     "ansible.builtin.get_url",
     "ansible.builtin.replace",
@@ -54,7 +56,7 @@ def _site_playbook_order():
     return [
         task
         for include in block
-        if include.get("ansible.builtin.include_role", {}).get("name") == "grafana_stack"
+        if include.get("ansible.builtin.include_role", {}).get("name") == "jacobpevans.observability.grafana_stack"
         for task in _run_order(
             _load(ROLE_TASKS / f"{include['ansible.builtin.include_role']['tasks_from']}.yml")
         )
