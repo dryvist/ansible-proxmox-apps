@@ -19,13 +19,19 @@ def _load(path):
     return list(_tasks(yaml.safe_load(path.read_text(encoding="utf-8"))))
 
 
+def _names_a_version(task):
+    arguments = task.get("ansible.builtin.apt", {})
+    # The one-line string form always contains "=", so it always counts.
+    return "=" in str(arguments if isinstance(arguments, str) else arguments.get("name", ""))
+
+
 def test_only_the_shared_role_installs_a_version_limited_apt_package():
     files = [*REPO.glob("roles/*/tasks/**/*.yml"), *REPO.glob("playbooks/**/*.yml")]
     limited = {
         str(path.relative_to(REPO))
         for path in files
         for task in _load(path)
-        if "=" in str(task.get("ansible.builtin.apt", {}).get("name", ""))
+        if _names_a_version(task)
     }
     assert limited == {ROLE}
 
