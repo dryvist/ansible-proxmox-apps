@@ -87,7 +87,7 @@ cribl_stream_secret_redaction_rules:
     replaceExpr: "'<redacted:private-key>'"
   - matchRegex: '/(?:\b|(?<=\\\w|\\u\w{4}|\[[\d;]*m))eyJ[A-Za-z0-9_\-]{8,}\.eyJ[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{8,}/g'
     replaceExpr: "'<redacted:jwt>'"
-  - matchRegex: '/(?:\b|(?<=\\\w|\\u\w{4}|\[[\d;]*m))xox[abposr]-[A-Za-z0-9\-]{10,}/g'
+  - matchRegex: '/(?:\b|(?<=\\\w|\\u\w{4}|\[[\d;]*m))(xapp|xox[abeoprs])-[A-Za-z0-9\-]{10,}/g'
     replaceExpr: "'<redacted:slack>'"
   - matchRegex: '/(?:\b|(?<=\\\w|\\u\w{4}|\[[\d;]*m))sk-(ant-)?[A-Za-z0-9_\-]{16,}/g'
     replaceExpr: "'<redacted:api-key>'"
@@ -97,6 +97,27 @@ cribl_stream_secret_redaction_rules:
     replaceExpr: "'<redacted:aws>'"
   - matchRegex: '/Bearer\s+[A-Za-z0-9._~+\/-]{12,}/g'
     replaceExpr: "'Bearer <redacted>'"
+  # Hugging Face and Google API keys, as in the gitleaks default rules.
+  - matchRegex: '/(?:\b|(?<=\\\w|\\u\w{4}|\[[\d;]*m))hf_[a-z]{34}\b/gi'
+    replaceExpr: "'<redacted:huggingface>'"
+  - matchRegex: '/(?:\b|(?<=\\\w|\\u\w{4}|\[[\d;]*m))AIza[\w\-]{35}(?![\w\-])/g'
+    replaceExpr: "'<redacted:google>'"
+  # Vikunja (40 hex digits) and ntfy (29 characters) share one prefix. These and
+  # the next rule skip matches inside longer base64 text.
+  - matchRegex: '/(?:\b|(?<=\\\w|\\u\w{4}|\[[\d;]*m))(?<!-)tk_([0-9a-f]{40}|[a-z0-9]{29})(?![\w\-])/g'
+    replaceExpr: "'<redacted:tk>'"
+  # Backblaze application keys.
+  - matchRegex: '/(?:\b|(?<=\\\w|\\u\w{4}|\[[\d;]*m))(?<![+\/\-])K00\d[A-Za-z0-9+\/]{27}(?![\w+\/=\-])/g'
+    replaceExpr: "'<redacted:backblaze>'"
+  # Proxmox API tokens, user@realm!name=<uuid>: only the secret part.
+  - matchRegex: '/(?<=![\w.\-]+[=:])[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/gi'
+    replaceExpr: "'<redacted:proxmox>'"
+  # Other Authorization headers, also as a quoted JSON key.
+  - matchRegex: '/(?<=Authorization\W{1,12}(Basic|Splunk|(Api-)?Token)\s+)[\w=~@.+\/\-]{8,}/gi'
+    replaceExpr: "'<redacted:authorization>'"
+  # The password in scheme://user:password@host.
+  - matchRegex: '/(?<=:\/\/[^\s\/:@"\x27\\]*:)[^\s\/@"\x27\\]{3,}(?=@)/g'
+    replaceExpr: "'<redacted:password>'"
 cribl_stream_splunk_hec_tls: true
 cribl_stream_splunk_hec_tls_verify: false  # Self-signed cert in lab
 # Single definition shared by the template and the drift check in tasks.
