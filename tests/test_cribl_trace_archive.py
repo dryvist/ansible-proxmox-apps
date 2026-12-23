@@ -25,19 +25,25 @@ process.stdout.write(JSON.stringify(events.map(event => {
   for (const step of pipeline.functions) {
     if (!run(step.filter, event)) continue;
     if (step.id === 'drop') return null;
+    if (step.id === 'code') new Function('__e', step.conf.code)(event);
     if (step.id === 'eval') for (const entry of step.conf.add) event[entry.name] = run(entry.value, event);
   }
-  return run(output.partitionExpr, event) + '/' + run(output.baseFileName, event);
+  const path = run(output.partitionExpr, event) + '/' + run(output.baseFileName, event);
+  return [path, event.attributes];
 })));
 """
 
 
-def paths(pipeline, *events):
+def archive(pipeline, *events):
     template = (ROLE / 'templates/outputs/s3_archive_path.yml.j2').read_text()
     output = yaml.safe_load(Environment().from_string(template).render())
     result = subprocess.run(['node', '-e', NODE], text=True, capture_output=True, check=True, input=json.dumps(
         {'pipeline': render(pipeline), 'output': output, 'events': events}))
     return json.loads(result.stdout)
+
+
+def paths(pipeline, *events):
+    return [stored and stored[0] for stored in archive(pipeline, *events)]
 
 
 def span(resource, **attributes):
@@ -64,6 +70,21 @@ class TraceArchivePath(unittest.TestCase):
         for path in found:
             with self.subTest(path=path):
                 self.assertRegex(path, r'^kind=[^/]+/source=[^/]+/instance=[^/]+/\d{4}/\d\d/\d\d/\d\d/[^/]+-stream01$')
+
+    def test_the_routers_text_is_stored_once_and_never_lost(self):
+        copies = {'input.value': 'Q', 'llm.input_messages.0.message.content': 'Q',
+                  'output.value': 'A', 'llm.output_messages.0.message.content': 'A', 'llm.is_streaming': True}
+        router = {'service.name': 'litellm'}
+        both, question_only, other = (stored[1] for stored in archive(
+            'trace_archive_spans',
+            span(router, **copies, **{'gen_ai.input.messages': '[Q]', 'gen_ai.output.messages': '[A]'}),
+            span(router, **copies, **{'gen_ai.input.messages': '[Q]'}),
+            span({'service.name': 'other'}, **copies)))
+        self.assertEqual(both, {'gen_ai.input.messages': '[Q]', 'gen_ai.output.messages': '[A]',
+                                'llm.is_streaming': True})
+        self.assertEqual(question_only['output.value'], 'A')
+        self.assertNotIn('input.value', question_only)
+        self.assertEqual(other, copies)
 
     def test_only_zcode_sessions_leave_the_shared_input(self):
         self.assertEqual(paths('trace_archive_sessions', {'__inputId': 'tcpjson:in_cribl_s2s', '_time': 1,
