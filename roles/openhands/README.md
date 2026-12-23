@@ -137,9 +137,9 @@ it would create shows as `to-create:<name>` in the plan.
 With `openhands_vikunja_task_enabled`, the same load adds one event automation,
 `vikunja-task-to-pr`. It runs the catalog prompt
 `automation/openhands-vikunja-ticket-to-pr.md` on new Vikunja comments from the
-`vikunja` event source. Every event for one task continues one conversation, and
-the filter admits only tasks in `openhands_vikunja_task_project_id` that carry
-the `openhands` label.
+`vikunja` event source. Every dispatch comment starts its own run, so a task can run again, and
+the filter admits only comments that `openhands_vikunja_task_dispatcher` begins with the dispatch line, on tasks
+in `openhands_vikunja_task_project_id` that carry the `openhands` label.
 
 The key agent renders one more root-only file: the webhook signing secret
 (`openhands_webhook_secret`). Vikunja signs the project webhook with that same
