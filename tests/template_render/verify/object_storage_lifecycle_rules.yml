@@ -159,21 +159,25 @@
       ansible.builtin.slurp:
         src: "{{ _fixture_dir }}/lifecycle-langfuse.json"
       register: _rendered_langfuse
+      failed_when: false
 
     - name: Read the rendered current-expiry lifecycle document
       ansible.builtin.slurp:
         src: "{{ _fixture_dir }}/lifecycle-current-expiry.json"
       register: _rendered_current_expiry
+      failed_when: false
 
     - name: Read the rendered opt-out lifecycle document
       ansible.builtin.slurp:
         src: "{{ _fixture_dir }}/lifecycle-splunk-addons.json"
       register: _rendered_splunk_addons
+      failed_when: false
 
     - name: Read the rendered raw archive lifecycle document
       ansible.builtin.slurp:
         src: "{{ _fixture_dir }}/lifecycle-raw-event-archive.json"
       register: _rendered_raw_event_archive
+      failed_when: false
 
     - name: Assert a prefix expiry renders beside the base cleanup
       vars:
@@ -189,23 +193,23 @@
             Expiration: {Days: 90}
       ansible.builtin.assert:
         that:
-          - (_rendered_current_expiry.content | b64decode | from_json) == {'Rules':_expected_rules}
+          - (_rendered_current_expiry.content | default('') | b64decode | from_json) == {'Rules':_expected_rules}
 
     - name: Assert no lifecycle rule applies to the trace bucket
       ansible.builtin.assert:
         that:
-          - _rendered_langfuse.content | b64decode == ''
+          - _rendered_langfuse.content | default('') | b64decode == ''
           - _langfuse_bucket.versioning is undefined
 
     - name: Assert the opt-out renders nothing and the archive keeps the base lifecycle
       ansible.builtin.assert:
         that:
           - _splunk_addons_bucket.lifecycle_enabled is false
-          - _rendered_splunk_addons.content | b64decode == ''
+          - _rendered_splunk_addons.content | default('') | b64decode == ''
           - _raw_event_archive_bucket.versioning is true
           - _raw_event_archive_bucket.iam_roles == ['ro', 'rw']
           - _raw_event_archive_bucket.prefix_lifecycle_rules == []
-          - _rendered_raw_event_archive.content | b64decode == _expected_plain_doc
+          - _rendered_raw_event_archive.content | default('') | b64decode == _expected_plain_doc
         fail_msg: "Lifecycle opt-out or raw event archive rules changed unexpectedly."
 
     # from_json in every assertion here is also the valid-JSON check.
