@@ -5,15 +5,15 @@
 Description=pgBackRest %i backup for stanza {{ postgres_pgbackrest_stanza }}
 After=postgresql@{{ postgres_cluster_version }}-{{ postgres_cluster_name }}.service
 Wants=postgresql@{{ postgres_cluster_version }}-{{ postgres_cluster_name }}.service
+{% if postgres_pgbackrest_repo2_enabled | bool %}
+Wants=pgbackrest-backup-repo2@%i.service
+{% endif %}
 
 [Service]
 Type=oneshot
 User=postgres
 Group=postgres
-ExecStart=/usr/bin/pgbackrest --stanza={{ postgres_pgbackrest_stanza }} --type=%i backup
-{% if postgres_pgbackrest_repo2_enabled | bool %}
 # Without --repo a backup goes to repo1 only.
-ExecStart=/usr/bin/pgbackrest --stanza={{ postgres_pgbackrest_stanza }} --repo=2 --type=%i backup
-{% endif %}
+ExecStart=/usr/bin/pgbackrest --stanza={{ postgres_pgbackrest_stanza }} --type=%i backup
 # A base backup to remote S3 can take a long time; never wedge it on a timeout.
 TimeoutStartSec=0

@@ -169,6 +169,15 @@
       changed_when: false
       check_mode: false
 
+    - name: Deploy the instanced pgBackRest repo2 backup service
+      ansible.builtin.template:
+        src: pgbackrest-backup-repo2@.service.j2
+        dest: /etc/systemd/system/pgbackrest-backup-repo2@.service
+        owner: root
+        group: root
+        mode: "0644"
+      when: postgres_pgbackrest_repo2_enabled | bool
+
     - name: Deploy the instanced pgBackRest backup service
       ansible.builtin.template:
         src: pgbackrest-backup@.service.j2
@@ -328,7 +337,8 @@
         state: absent
       loop: >-
         {{ (postgres_pgbackrest_stale_timers.files | map(attribute='path') | list)
-           + ['/etc/systemd/system/pgbackrest-backup@.service'] }}
+           + ['/etc/systemd/system/pgbackrest-backup@.service',
+              '/etc/systemd/system/pgbackrest-backup-repo2@.service'] }}
       notify: Reload systemd daemon
 
 # =============================================================================

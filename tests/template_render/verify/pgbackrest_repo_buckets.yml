@@ -105,25 +105,36 @@
           pgbackrest.conf.j2 must render repo1-s3-bucket and repo2-s3-bucket
           from their own variables, and turn on bundling for both.
 
-    - name: Render the backup service with repo2 enabled
+    - name: Render the backup services with repo2 enabled
       ansible.builtin.template:
-        src: "../../../roles/postgres/templates/pgbackrest-backup@.service.j2"
-        dest: "{{ _fixture_dir }}/pgbackrest_repo_buckets.service"
+        src: "../../../roles/postgres/templates/{{ item }}.j2"
+        dest: "{{ _fixture_dir }}/{{ item }}"
         mode: "0600"
+      loop: &pgbr_units
+        - pgbackrest-backup@.service
+        - pgbackrest-backup-repo2@.service
       vars:
         postgres_cluster_version: "17"
         postgres_cluster_name: main
 
-    - name: Read the rendered backup service
+    - name: Read the rendered backup services
       ansible.builtin.slurp:
-        src: "{{ _fixture_dir }}/pgbackrest_repo_buckets.service"
-      register: _pgbr_service_raw
+        src: "{{ _fixture_dir }}/{{ item }}"
+      loop: *pgbr_units
+      register: _pgbr_units_raw
 
-    - name: Assert the service also backs up to repo2
+    - name: Assert a failed repo1 backup does not stop the repo2 backup
       ansible.builtin.assert:
         that:
-          - (_pgbr_service_raw.content | b64decode) is search('ExecStart=.* --repo=2 .*backup')
-        fail_msg: pgBackRest backs up to repo1 only unless a second run names repo2.
+          - "'Wants=pgbackrest-backup-repo2@%i.service' in _repo1"
+          - "'--repo=2' not in _repo1"
+          - "'After=pgbackrest-backup@%i.service' in _repo2"
+          - _repo2 is not search('(?m)^(Requires|BindsTo|Requisite)=')
+          - _repo2 is search('ExecStart=.* --repo=2 .*backup')
+        fail_msg: The repo2 backup must follow the repo1 backup as a unit of its own.
+      vars:
+        _repo1: "{{ _pgbr_units_raw.results[0].content | b64decode }}"
+        _repo2: "{{ _pgbr_units_raw.results[1].content | b64decode }}"
 
     - name: Return repo2 to its default so later plays are unaffected
       ansible.builtin.set_fact:
