@@ -11,8 +11,9 @@ from status_post_tasks import load_status_post_plays, status_post_text
 ROOT = Path(__file__).resolve().parents[1]
 REPORTS = ROOT / "playbooks/vars/status-posts.yml"
 GPU_IDS = ("gpu", "gpu-daily")
-GPU_ROW_IDS = ["target", "running", "peak", "slots", "busy", "evals"]
-GPU_LINE = "%(group)s: %(running)s running (peak %(peak)s of %(slots)s) · busy %(busy)s · evals %(evals)s"
+GPU_ROW_IDS = ["target", "running", "peak", "slots", "share", "idle", "evals"]
+GPU_LINE = ("%(group)s: %(running)s of %(slots)s at once (%(share)s), peak %(peak)s"
+            " · nothing running %(idle)s · evals %(evals)s")
 
 
 def _reports():
@@ -48,8 +49,13 @@ def test_each_gpu_report_prints_one_line_per_machine_from_the_same_rows(report_i
     assert report["line_format"] == GPU_LINE
     assert [row["id"] for row in rows] == GPU_ROW_IDS
     assert all(row.get("query") and row.get("by") == "accelerator" for row in rows)
-    assert all(row.get("higher_is_better", True) for row in rows)
+    assert [row["id"] for row in rows if not row.get("higher_is_better", True)] == ["idle"]
     assert rows[0]["green"] == 100
+
+
+def test_no_report_shows_a_busy_or_memory_percent():
+    queries = " ".join(row["query"] for report in _reports() for row in report["metrics"] if row.get("query"))
+    assert not re.search(r"busy|vram|memory", queries)
 
 
 def test_the_hourly_gpu_report_posts_only_a_machine_that_crosses_its_target():
