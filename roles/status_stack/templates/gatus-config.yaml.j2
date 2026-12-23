@@ -51,15 +51,9 @@ endpoints:
 {% set _wall_only = _wall_apps | rejectattr('name', 'in', _monitor_names) | rejectattr('url', 'in', _monitor_urls) | list %}
 {% set _endpoints = (dashboard_catalog_services_monitor | default([])) + _wall_only %}
 {% for svc in _endpoints %}
-{% set _url = svc.url %}
-{#- Apex catalog routes have a service-name alias under the ingress domain.
-    Probe that public alias so every catalog probe uses a service subdomain. -#}
-{% if svc.fqdn | default('') == dashboard_catalog_base_domain %}
-{% set _url = 'https://' ~ svc.name ~ '.' ~ dashboard_catalog_base_domain ~ (svc.url | regex_replace('^https?://[^/]+', '')) %}
-{% endif %}
   - name: {{ svc.name }}
     group: "{{ dashboard_catalog_group_titles[svc.group | default('other')] | default(svc.group | default('other'), true) }} · {{ 'UI' if (svc.ui | default(true)) else 'API' }}"
-    url: "{{ _url ~ (svc.probe_path | default('', true)) }}"
+    url: "{{ svc.url ~ (svc.probe_path | default('', true)) }}"
     interval: {{ status_stack_interval }}
     client:
       timeout: 15s
