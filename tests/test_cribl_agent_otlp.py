@@ -66,6 +66,17 @@ def project(event):
 class AgentOTLP(unittest.TestCase):
     tags = telemetry.AgentTelemetry.tags
 
+    def test_standard_agent_label_fills_the_agent_tag(self):
+        standard = {'gen_ai.agent.name': 'tool'}
+        for leg in ('otel_traces', 'otel_traces_phoenix', 'otel_traces_to_splunk'):
+            with self.subTest(leg=leg):
+                self.assertEqual(enrich(leg, standard)['attributes']['agent'], 'tool')
+                self.assertEqual(enrich(leg, {}, resource={'attributes': standard})['attributes']['agent'], 'tool')
+        tags = {key: value for key, value in self.tags.items() if key != 'agent'}
+        for name, sent in (('tool', 'tool'), ('free text', None)):
+            event, = otlp_events({**tags, 'gen_ai.agent.name': name})
+            self.assertEqual(project(event)['attributes'].get('agent'), sent)
+
     def test_arize_projects_sdk_otlp_public_and_private_records(self):
         tags = {key: value for key, value in self.tags.items() if key not in ('caller', 'correlation_id')}
         records = otlp_events(tags, dict(tags, privacy_class='private'))
