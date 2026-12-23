@@ -125,13 +125,11 @@ class HealthSnapshot(unittest.TestCase):
         for name, register in (("BEFORE_FAILED", registered[0]), ("BEFORE_PORTS", registered[1]), ("BEFORE_CONTAINERS", registered[2])):
             self.assertEqual(env[name], "{{ %s.stdout }}" % register)
 
-    def test_a_guest_with_failed_units_is_not_upgraded(self):
-        guard = SNAPSHOT_TASKS[-1]
-        self.assertIn("ansible.builtin.assert", guard)
-        self.assertEqual(guard["ansible.builtin.assert"]["that"], "guest_health_failed_before.stdout_lines | length == 0")
+    def test_a_failed_unit_does_not_hold_back_the_upgrade(self):
+        self.assertEqual([t["name"] for t in SNAPSHOT_TASKS if "register" not in t], [])
 
     def test_every_read_runs_in_check_mode(self):
-        for task in SNAPSHOT_TASKS[:3] + [VERIFY_TASK]:
+        for task in SNAPSHOT_TASKS + [VERIFY_TASK]:
             self.assertIs(task["check_mode"], False)
             self.assertIs(task["changed_when"], False)
 
