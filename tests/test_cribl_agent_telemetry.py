@@ -27,6 +27,21 @@ class AgentTelemetry(unittest.TestCase):
                 actual = enrich(leg, aliases)['attributes']
                 self.assertEqual({k: actual[k] for k in self.tags}, self.tags)
 
+    def test_start_labels_reach_stores(self):
+        labels = {'service.name': 'zcode', 'service.version': '1', 'host.name': 'node',
+                  'deployment.environment.name': 'production', 'container.id': 'a',
+                  'container.image.name': 'image', 'langfuse.trace.tags': 'coding'}
+        step = {'agent': 'tool', 'gen_ai.system': 'lab', 'session.id': 'talk'}
+        start = {'resource': {'attributes': labels}}
+        sent = enrich('otel_traces', step, **start)['attributes']
+        self.assertLessEqual({'coding', 'zcode', 'node'}, set(sent['langfuse.trace.tags']))
+        self.assertEqual(sent['langfuse.environment'], 'production')
+        splunk = self._splunk_boundary(enrich('otel_traces_to_splunk', step, **start))
+        self.assertEqual(splunk['host'], 'node')
+        labels |= {'gen_ai.agent.name': 'tool', 'gen_ai.provider.name': 'lab', 'gen_ai.conversation.id': 'talk'}
+        self.assertLessEqual(labels.items(), splunk['attributes'].items())
+        self.assertNotIn('gen_ai.agent.name', enrich('otel_traces', {})['attributes'])
+
     def test_log_and_metric_legs_preserve_canonical_tags(self):
         for leg, signal in (('otel_logs', 'logs'), ('otel_metrics_to_splunk', 'metrics'),
                             ('otel_metrics_to_victoriametrics', 'metrics')):
@@ -90,6 +105,9 @@ class AgentTelemetry(unittest.TestCase):
     def _splunk_log(self, attrs, service_name='local-agent'):
         event = enrich('otel_logs', attrs, __otlp={'type': 'logs'},
                        resource={'attributes': {'service.name': service_name}})
+        return self._splunk_boundary(event)
+
+    def _splunk_boundary(self, event):
         result = subprocess.run(
             ['node', '-e', NODE], input=json.dumps({
                 'event': event, 'pipeline': render('secret_redaction')}),
