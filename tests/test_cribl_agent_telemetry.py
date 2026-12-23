@@ -27,6 +27,23 @@ class AgentTelemetry(unittest.TestCase):
                 actual = enrich(leg, aliases)['attributes']
                 self.assertEqual({k: actual[k] for k in self.tags}, self.tags)
 
+    def test_start_labels_on_the_resource_reach_langfuse_and_splunk(self):
+        labels = {'service.name': 'zcode', 'service.version': '1.2.3', 'host.name': 'example-host',
+                  'deployment.environment.name': 'production', 'container.id': 'abc',
+                  'container.image.name': 'example/image', 'langfuse.trace.tags': 'coding'}
+        step = {'agent': 'test-agent', 'gen_ai.system': 'test-provider', 'session.id': 'test-session'}
+        standard = {'gen_ai.agent.name': 'test-agent', 'gen_ai.provider.name': 'test-provider',
+                    'gen_ai.conversation.id': 'test-session'}
+        resource = {'attributes': labels}
+        langfuse = enrich('otel_traces', step, resource=resource)['attributes']
+        self.assertLessEqual({'coding', 'zcode', 'example-host'}, set(langfuse['langfuse.trace.tags']))
+        self.assertEqual(langfuse['langfuse.environment'], 'production')
+        splunk = self._splunk_boundary(enrich('otel_traces_to_splunk', step, resource=resource))
+        self.assertEqual(splunk['host'], 'example-host')
+        self.assertLessEqual({**labels, **standard}.items(), splunk['attributes'].items())
+        unnamed = enrich('otel_traces', {})['attributes']
+        self.assertNotIn('gen_ai.agent.name', unnamed)
+
     def test_log_and_metric_legs_preserve_canonical_tags(self):
         for leg, signal in (('otel_logs', 'logs'), ('otel_metrics_to_splunk', 'metrics'),
                             ('otel_metrics_to_victoriametrics', 'metrics')):
@@ -90,6 +107,10 @@ class AgentTelemetry(unittest.TestCase):
     def _splunk_log(self, attrs, service_name='local-agent'):
         event = enrich('otel_logs', attrs, __otlp={'type': 'logs'},
                        resource={'attributes': {'service.name': service_name}})
+        return self._splunk_boundary(event)
+
+    @staticmethod
+    def _splunk_boundary(event):
         result = subprocess.run(
             ['node', '-e', NODE], input=json.dumps({
                 'event': event, 'pipeline': render('secret_redaction')}),

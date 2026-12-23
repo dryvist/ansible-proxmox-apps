@@ -85,6 +85,8 @@ functions:
         }
 {% endif %}
 
+{{ lookup('ansible.builtin.template', cribl_stream_role_dir ~ '/templates/pipelines/resource_labels.yml.j2') }}
+
   # 4. Identity. These attributes are already emitted; nothing downstream read
   # them, so every trace landed with a null user and no session.
   - id: eval
@@ -97,7 +99,7 @@ functions:
         - name: "attributes['langfuse.session.id']"
           value: "{% for a in cribl_stream_otel_session_id_sources %}attributes['{{ a }}'] || {% endfor %}(attributes['metadata.environment'] === 'benchmark' ? attributes['metadata.session_id'] : undefined) || undefined"
         - name: "attributes['langfuse.environment']"
-          value: "attributes['langfuse.environment'] || attributes['litellm.metadata.environment'] || (attributes['metadata.environment'] === 'benchmark' ? attributes['metadata.environment'] : undefined) || attributes['deployment.environment'] || '{{ cribl_stream_otel_default_environment }}'"
+          value: "attributes['langfuse.environment'] || attributes['litellm.metadata.environment'] || (attributes['metadata.environment'] === 'benchmark' ? attributes['metadata.environment'] : undefined) || attributes['deployment.environment.name'] || attributes['deployment.environment'] || '{{ cribl_stream_otel_default_environment }}'"
         - name: "attributes['langfuse.release']"
           value: "attributes['langfuse.release'] || attributes['litellm.metadata.trace_release'] || attributes['litellm.metadata.release'] || (attributes['metadata.environment'] === 'benchmark' ? (attributes['metadata.trace_release'] || attributes['metadata.release']) : undefined) || undefined"
         - name: "attributes['langfuse.version']"

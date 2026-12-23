@@ -3,6 +3,22 @@
 cribl_stream_otel_run_tags: >-
   {{ cribl_stream_otel_agent_tag_defaults.keys() | reject('in', ['caller', 'correlation_id']) | list }}
 
+# Start labels copied from the resource onto each step for Langfuse and Splunk.
+# dryvist.homelab files/ai_telemetry_labels.json defines the names.
+cribl_stream_otel_resource_labels:
+  - service.name
+  - service.version
+  - host.name
+  - deployment.environment.name
+  - container.id
+  - container.image.name
+  - langfuse.trace.tags
+# Standard step label: the older attribute that fills it.
+cribl_stream_otel_label_aliases:
+  gen_ai.agent.name: agent
+  gen_ai.provider.name: gen_ai.system
+  gen_ai.conversation.id: session.id
+
 # --- Langfuse leg: enrichment, noise removal, redaction ----------------------
 # Everything below is DATA the otel_traces pipeline template loops over, not
 # logic embedded in the template. Adding a span name, a noisy attribute or a
@@ -32,6 +48,7 @@ cribl_stream_otel_session_id_sources:
   - langfuse.session.id
   - litellm.metadata.session_id
   - session.id
+  - gen_ai.conversation.id
 # Langfuse-only trace partitioning. Re-key only when a real grouping attribute
 # is present; zero seconds disables the step. OTLP start times are nanoseconds.
 cribl_stream_otel_bucket_sources:
