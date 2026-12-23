@@ -3,7 +3,8 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
-const roots = (process.env.ANSIBLE_COLLECTIONS_PATH || path.join(os.homedir(), '.ansible/collections')).split(':');
+const ansibleHome = process.env.ANSIBLE_HOME || path.join(os.homedir(), '.ansible');
+const roots = (process.env.ANSIBLE_COLLECTIONS_PATH || path.join(ansibleHome, 'collections')).split(':');
 
 exports.observabilityRole = (role) => {
   const found = roots
