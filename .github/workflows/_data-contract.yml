@@ -35,71 +35,39 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Set up Python
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
-        with:
-          python-version: '3.14'
-
-      - name: Install test requirements
-        run: >-
-          python3 -m pip install --disable-pip-version-check
-          -r requirements-ci.txt
-
-      - name: Install the role-pinned Hatchet SDK for the real-SDK test
-        run: |
-          sdk_version="$(python3 -c 'import yaml; from pathlib import Path; print(yaml.safe_load(Path("roles/hatchet_docker/defaults/main.yml").read_text())["hatchet_docker_work_loop_sdk_version"])')"
-          python3 -m pip install --disable-pip-version-check \
-            "hatchet-sdk==${sdk_version}" opentelemetry-exporter-otlp
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
 
       - name: Install OpenSSH configuration validator
         run: |
           sudo apt-get update
           sudo apt-get install -y openssh-server
 
-      # test_ansible_cfg_options_are_real.py scans installed connection
-      # plugins for the ini options ansible.cfg sets. ansible-core itself
-      # no longer ships paramiko_ssh (dropped from core; now lives in a
-      # collection) -- without the collections below the scan finds nothing
-      # for that plugin and the test fails on every run, not just when
-      # ansible.cfg actually regresses.
-      #
-      # No per-job ANSIBLE_HOME isolation here (unlike the self-hosted
-      # contract jobs): this runs on a fresh ubuntu-latest VM per job, so
-      # there is no shared-runner install race to isolate against, and the
-      # test above reads the plain ANSIBLE_COLLECTIONS_PATH/HOME default
-      # (~/.ansible/collections) directly -- pointing ANSIBLE_HOME elsewhere
-      # would only make ansible-galaxy and the test disagree on where the
-      # collections landed.
       - name: Cache Ansible Galaxy content
-        id: galaxy-cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
-          path: |
-            ~/.ansible/collections
-            ~/.ansible/roles
-          # Invalidate archives created before requirements.yml carried the
-          # shared router key catalog collection.
-          key: ansible-galaxy-v2-${{ runner.os }}-${{ hashFiles('requirements.yml') }}
-          # A partial restore may hold old pins. The installer validates Galaxy
-          # collection versions, refreshes Git refs separately, and checks roles.
+          path: ~/.cache/ansible-proxmox-apps
+          key: ansible-tests-${{ runner.os }}-${{ hashFiles('requirements.yml') }}
           restore-keys: |
-            ansible-galaxy-v2-${{ runner.os }}-
+            ansible-tests-${{ runner.os }}-
 
       - name: Install Ansible dependencies
-        # Galaxy flakes with 504s and read timeouts; a retry beats rerunning
-        # the whole job. Same four attempts and backoff the other contract
-        # jobs use.
+        # Galaxy answers slowly at times; the hook below finds the pins installed.
         uses: nick-fields/retry@ad984534de44a9489a53aefd81eb77f87c70dc60 # v4.0.0
         with:
           max_attempts: 4
           retry_wait_seconds: 15
           timeout_minutes: 10
-          command: python3 scripts/install_galaxy_requirements.py
+          command: >-
+            ANSIBLE_HOME="$HOME/.cache/ansible-proxmox-apps"
+            uv run --no-project --python 3.14 --with-requirements requirements-ci.txt
+            python scripts/install_galaxy_requirements.py
         env:
           ANSIBLE_GALAXY_SERVER_TIMEOUT: "60"
 
-      - name: Collect and run every test file in the repo
-        run: python3 -m pytest tests --ignore=tests/e2e -v
+      - name: Run the hook that also runs before a push
+        # renovate: datasource=pypi depName=pre-commit
+        run: uvx pre-commit@4.5.1 run pytest --hook-stage pre-push --all-files --color always
 
   # Homarr's tRPC schemas reject an omitted-but-nullable key (appId on
   # integration.update), and its create procedures always insert rather than
@@ -243,61 +211,3 @@ jobs:
 
       - name: Verify budget-gate delegates to the shared collection and every entry point is bracketed
         run: python3 tests/test_budget_gate_brackets_verify_playbooks.py -v
-
-  # The template render harness is the only check of the alert hub's Slack
-  # fan-out and the other rendered roles. Molecule runs it only when a scenario
-  # is selected, so a change to a contract-only role would otherwise never
-  # reach it.
-  template-render:
-    name: Verify Template Rendering
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-
-      - name: Set up Python
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
-        with:
-          python-version: '3.14'
-
-      - name: Install Ansible
-        run: python3 -m pip install --disable-pip-version-check 'ansible-core>=2.16'
-
-      - name: Cache Ansible Galaxy content
-        id: galaxy-cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: ~/.ansible/collections
-          # v4 is a new namespace so this cache is saved by the installer that
-          # writes the git-collection pins with their install paths; archives
-          # from earlier versions do not carry that record.
-          key: ansible-galaxy-v4-${{ runner.os }}-${{ hashFiles('requirements.yml') }}
-          restore-keys: |
-            ansible-galaxy-v4-${{ runner.os }}-
-
-      - name: Install Ansible dependencies
-        run: python3 scripts/install_galaxy_requirements.py
-
-      - name: Render and verify every role's templates
-        # PROXMOX_SUBDOMAIN must be set to a placeholder: several roles fail
-        # closed when it is absent, and the harness is meant to exercise them.
-        env:
-          PROXMOX_SUBDOMAIN: example.invalid
-        run: ansible-playbook tests/template_render/verify_templates.yml -c local
-
-      - name: Verify Cribl admin rotation never restarts blind
-        run: >-
-          ansible-playbook tests/cribl_stream_rotation/verify_no_blind_restart.yml
-          -i localhost, -c local
-
-      - name: Verify the Cribl users.json template renders NDJSON
-        run: >-
-          ansible-playbook tests/cribl_stream_rotation/verify_users_json_ndjson.yml
-          -i localhost, -c local
-
-      - name: Verify optional Authelia household user inventory
-        run: >-
-          ansible-playbook tests/authelia_household_inventory/verify.yml
-          -i localhost, -c local

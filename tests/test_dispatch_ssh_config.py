@@ -41,7 +41,9 @@ class DispatcherSSHConfigTest(unittest.TestCase):
                     ],
                     text=True,
                 )
-                return dict(line.split(" ", 1) for line in output.splitlines())
+                # OpenSSH prints its keywords in lower or mixed case, depending on the version.
+                pairs = (line.split(" ", 1) for line in output.splitlines())
+                return {keyword.lower(): value for keyword, value in pairs}
 
             dispatch = effective("agent-dispatch")
             for option, expected in {

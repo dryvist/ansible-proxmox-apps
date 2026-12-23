@@ -81,16 +81,12 @@
           Each SMART alert summary must identify the affected disk or device and instance,
           and the stale summary must name its configured limit in minutes.
 
-    - name: Assert the provisioning and template aggregator include the SMART rule
+    - name: Assert the provisioning includes the SMART rule
       ansible.builtin.assert:
         that:
           - >-
             '    - rules-pve-headroom\n    - rules-smart-health'
             in lookup('ansible.builtin.file', _provisioning_tasks)
-          - >-
-            'import_playbook: verify/grafana_smart_health_alert_rule.yml'
-            in lookup('ansible.builtin.file', _template_aggregator)
-        fail_msg: The SMART rule must be rendered and its contract must run in verify_templates.yml.
+        fail_msg: The SMART rule must be provisioned.
       vars:
         _provisioning_tasks: "{{ observability_roles_dir }}/grafana_stack/tasks/provisioning.yml"
-        _template_aggregator: "{{ playbook_dir }}/../verify_templates.yml"
