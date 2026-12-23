@@ -123,6 +123,20 @@
         item: "{{ _langfuse_bucket }}"
         object_storage_noncurrent_expiration_days: 3650
 
+    - name: Render the lifecycle document of a bucket that expires current objects under a prefix
+      ansible.builtin.template:
+        src: "{{ _lifecycle_template }}"
+        dest: "{{ _fixture_dir }}/lifecycle-current-expiry.json"
+        mode: "0644"
+      vars:
+        item:
+          name: example
+          noncurrent_expiration_days: 1
+          expire_delete_markers: true
+          prefix_lifecycle_rules:
+            - {prefix: events/, expiration_days: 90}
+        object_storage_noncurrent_expiration_days: 3650
+
     - name: Render the lifecycle document from the opted-out Splunk addons bucket
       ansible.builtin.template:
         src: "{{ _lifecycle_template }}"
@@ -146,6 +160,11 @@
         src: "{{ _fixture_dir }}/lifecycle-langfuse.json"
       register: _rendered_langfuse
 
+    - name: Read the rendered current-expiry lifecycle document
+      ansible.builtin.slurp:
+        src: "{{ _fixture_dir }}/lifecycle-current-expiry.json"
+      register: _rendered_current_expiry
+
     - name: Read the rendered opt-out lifecycle document
       ansible.builtin.slurp:
         src: "{{ _fixture_dir }}/lifecycle-splunk-addons.json"
@@ -156,7 +175,7 @@
         src: "{{ _fixture_dir }}/lifecycle-raw-event-archive.json"
       register: _rendered_raw_event_archive
 
-    - name: Assert Langfuse renders exactly the base cleanup and current event expiry
+    - name: Assert a prefix expiry renders beside the base cleanup
       vars:
         _expected_rules:
           - ID: expire-noncurrent
@@ -170,7 +189,12 @@
             Expiration: {Days: 90}
       ansible.builtin.assert:
         that:
-          - (_rendered_langfuse.content | b64decode | from_json) == {'Rules':_expected_rules}
+          - (_rendered_current_expiry.content | b64decode | from_json) == {'Rules':_expected_rules}
+
+    - name: Assert no lifecycle rule applies to the trace bucket
+      ansible.builtin.assert:
+        that:
+          - _rendered_langfuse.content | b64decode == ''
           - _langfuse_bucket.versioning is undefined
 
     - name: Assert the opt-out renders nothing and the archive keeps the base lifecycle
