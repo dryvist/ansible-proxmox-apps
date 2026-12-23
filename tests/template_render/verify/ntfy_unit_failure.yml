@@ -7,12 +7,19 @@
   vars:
     ansible_become: false
     _fixture_dir: "{{ render_tmp }}"
-    # Mirror roles/ntfy_unit_failure/defaults/main.yml
+    # Mirror jacobpevans.observability.ntfy_unit_failure defaults/main.yml
     ntfy_unit_failure_topic: keystone
     ntfy_unit_failure_ntfy_url: "https://ntfy.example.test/keystone"
     ntfy_unit_failure_priority: high
     ntfy_unit_failure_tags: warning
-    _template_dir: "../../../roles/ntfy_unit_failure/templates"
+    _role_dir: >-
+      {{ lookup('ansible.builtin.first_found',
+                files=['ntfy_unit_failure'],
+                paths=(lookup('ansible.builtin.config', 'COLLECTIONS_PATHS')
+                       | map('regex_replace', '$',
+                             '/ansible_collections/jacobpevans/observability/roles')
+                       | list)) }}
+    _template_dir: "{{ _role_dir }}/templates"
 
   tasks:
     - name: Render ntfy-unit-failure@.service.j2 to /tmp

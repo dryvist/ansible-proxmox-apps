@@ -7,7 +7,7 @@
   vars:
     ansible_become: false
     _fixture_dir: "{{ render_tmp }}"
-    # Mirror roles/haproxy/defaults/main.yml (only vars referenced by haproxy.cfg.j2)
+    # Mirror jacobpevans.platform.haproxy defaults/main.yml (only vars referenced by haproxy.cfg.j2)
     haproxy_stats_enabled: true
     haproxy_stats_port: 8404
     haproxy_stats_user: admin
@@ -60,7 +60,14 @@
       frontend: 521
       backend: 1521
     haproxy_macos_udp_relay_enabled: true
-    _template_dir: "../../../roles/haproxy/templates"
+    _role_dir: >-
+      {{ lookup('ansible.builtin.first_found',
+                files=['haproxy'],
+                paths=(lookup('ansible.builtin.config', 'COLLECTIONS_PATHS')
+                       | map('regex_replace', '$',
+                             '/ansible_collections/jacobpevans/platform/roles')
+                       | list)) }}
+    _template_dir: "{{ _role_dir }}/templates"
 
   tasks:
     # Each concern is its own tasks file under haproxy/ — see that file's

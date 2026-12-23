@@ -3,7 +3,7 @@
 import pytest
 import yaml
 
-from health_probes_check_mode_support import REPO, _tasks_in
+from health_probes_check_mode_support import _tasks_in, role_file
 
 PROBES = (
     (
@@ -330,7 +330,7 @@ SKIPPED_PROBE_FOLLOWUPS = (
 
 @pytest.mark.parametrize(("relative_path", "task_name"), PROBES)
 def test_read_only_health_probes_run_in_check_mode(relative_path, task_name):
-    tasks = yaml.safe_load((REPO / relative_path).read_text(encoding="utf-8"))
+    tasks = yaml.safe_load(role_file(relative_path).read_text(encoding="utf-8"))
     task = next((task for task in _tasks_in(tasks) if task.get("name") == task_name), None)
 
     assert task is not None, f"Task not found: {task_name}"
@@ -362,7 +362,7 @@ def test_read_only_health_probes_run_in_check_mode(relative_path, task_name):
 
 @pytest.mark.parametrize(("relative_path", "task_name", "register_name"), REGISTERED_RESULTS)
 def test_first_install_probe_guards_use_registered_results(relative_path, task_name, register_name):
-    tasks = yaml.safe_load((REPO / relative_path).read_text(encoding="utf-8"))
+    tasks = yaml.safe_load(role_file(relative_path).read_text(encoding="utf-8"))
     task = next((task for task in _tasks_in(tasks) if task.get("name") == task_name), None)
 
     assert task is not None, f"Task not found: {task_name}"
@@ -371,7 +371,7 @@ def test_first_install_probe_guards_use_registered_results(relative_path, task_n
 
 @pytest.mark.parametrize(("relative_path", "task_name"), SKIPPED_PROBE_FOLLOWUPS)
 def test_check_mode_skipped_probes_skip_their_followups(relative_path, task_name):
-    tasks = yaml.safe_load((REPO / relative_path).read_text(encoding="utf-8"))
+    tasks = yaml.safe_load(role_file(relative_path).read_text(encoding="utf-8"))
     task = next((task for task in _tasks_in(tasks) if task.get("name") == task_name), None)
 
     assert task is not None, f"Task not found: {task_name}"
