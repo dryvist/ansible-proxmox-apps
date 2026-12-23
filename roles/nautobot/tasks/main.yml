@@ -180,6 +180,18 @@
   when: nautobot_server_via_collection | bool
   tags: [nautobot_jobs]
 
+# Nautobot loads this job from the Git repository record "Smart home"; a copy in JOBS_ROOT registers it twice.
+- name: Keep the smart-home job out of JOBS_ROOT
+  ansible.builtin.file:
+    path: "{{ nautobot_jobs_root }}/{{ item }}"
+    state: absent
+  loop:
+    - ssot_smart_home.py
+    - ssot_smart_home_fetch.py
+    - ssot_smart_home_models.py
+  notify: Restart nautobot services
+  tags: [nautobot_jobs]
+
 - name: Deploy the SSoT/export/onboarding jobs into JOBS_ROOT
   ansible.builtin.copy:
     src: jobs/

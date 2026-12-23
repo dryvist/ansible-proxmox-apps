@@ -50,7 +50,8 @@ INGEST_JOB_MODULES = (
     "ssot_dcim",
     "ssot_hardware",
     "ssot_drives",
-    "ssot_smart_home",
+    # From the Git repository record "Smart home"; Nautobot prefixes it with the slug.
+    "smart_home.jobs.ssot_smart_home",
 )
 
 # This job's own module, used to find the previous export. Derived from
