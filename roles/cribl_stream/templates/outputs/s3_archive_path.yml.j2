@@ -1,0 +1,8 @@
+{% macro level(value) %}${String({{ value }} || 'unknown').replace(/[^A-Za-z0-9._-]+/g, '_').slice(0, 64)}{% endmacro %}
+    # The one path of every object-storage destination: seven folders, then
+    # <host>-<Cribl machine>-<six characters Cribl adds>. A pipeline sets the
+    # five __archive_* fields; a missing one becomes 'unknown', never a missing
+    # level. 'all' marks a level the source does not have. Times are UTC and
+    # come from the event.
+    partitionExpr: "`kind={{ level('__archive_kind') }}/source={{ level('__archive_source') }}/instance={{ level('__archive_instance') }}/${C.Time.strftime(__archive_time || _time, '%Y/%m/%d/%H')}`"
+    baseFileName: "`{{ level('__archive_host') }}-${C.os.hostname()}`"

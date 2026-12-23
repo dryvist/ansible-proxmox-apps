@@ -98,6 +98,14 @@ inputs:
     pipeline: ansi_csi_strip
     sendToRoutes: false
     connections:
+{% if cribl_stream_trace_archive_enabled | default(false) | bool %}
+      # Raw archive: every span, before any leg drops, trims or samples.
+      - output: trace_archive
+        pipeline: trace_archive_spans
+      # Raw archive of the zcode sessions on this input.
+      - output: trace_archive
+        pipeline: trace_archive_sessions
+{% endif %}
       # Edge pack OTLP inputs forward spans to Stream over S2S. These pipelines
       # pass traces to the trace backends and drop every non-trace event.
       - output: langfuse_otlp
@@ -229,6 +237,12 @@ inputs:
       # to deliver the complete log stream to Splunk unchanged.
       - output: victoriametrics_rw
         pipeline: hermes_cron_to_metrics
+{% endif %}
+{% if cribl_stream_trace_archive_enabled | default(false) | bool
+      and name in cribl_stream_trace_archive_session_inputs %}
+      # Raw archive of every session event.
+      - output: trace_archive
+        pipeline: trace_archive_sessions
 {% endif %}
 {% if cribl_stream_clickhouse_url | default('') | length > 0 %}
       # Non-final copies to the ClickHouse llm tables. Each one runs its own

@@ -80,6 +80,30 @@ Configure data pipeline via Cribl Web UI after Ansible deployment:
 
 Every log-bearing input uses `ansi_csi_strip` before routing; Splunk HEC outputs keep `secret_redaction` for credentials.
 
+### Raw trace archive
+
+With `cribl_stream_trace_archive_enabled: true` every span and every coding-tool
+session event also goes to one S3-compatible bucket, before any leg drops, trims
+or samples. Credentials are masked; nothing else changes. Finished files wait on
+disk until the store takes them, and a full disk blocks instead of dropping.
+
+`templates/outputs/s3_archive_path.yml.j2` is the only place that writes a path,
+for this and every later object-storage destination. A path always has seven
+folders, then the machine that made the event and the Cribl machine:
+
+```text
+kind=<kind>/source=<tool>/instance=<instance>/YYYY/MM/DD/HH/<host>-<cribl machine>-<id>.json.gz
+```
+
+A pipeline sets `__archive_kind`, `__archive_source`, `__archive_instance` and
+`__archive_host`, and `__archive_time` when the event's own time is not `_time`.
+Use `all` for a level the source does not have; a missing label becomes
+`unknown`. Times are UTC.
+
+To replay stored spans, collect the files with the `Cribl` event breaker, set
+`__otlp` to `({type: 'traces', version: '1.3.1', extracted: true})` and send them
+to any OTLP destination.
+
 ### LLM span metrics (beta)
 
 An optional Collector leg forwards original spans over OTLP/HTTP before the

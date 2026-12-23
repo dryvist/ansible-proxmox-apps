@@ -37,6 +37,9 @@
     cribl_stream_otel_collector_live: >-
       {{ ((cribl_stream_outputs_live.stdout | default('') | from_yaml)
           | default({}, true)).get('outputs', {}).get('otel_metrics_collector', {}) }}
+    cribl_stream_trace_archive_live: >-
+      {{ ((cribl_stream_outputs_live.stdout | default('') | from_yaml)
+          | default({}, true)).get('outputs', {}).get('trace_archive', {}) }}
     cribl_stream_arize_live: >-
       {{ ((cribl_stream_outputs_live.stdout | default('') | from_yaml)
           | default({}, true)).get('outputs', {}).get('arize_otlp', {}) }}
@@ -71,6 +74,14 @@
       {{ (lookup('ansible.builtin.template', 'outputs/otel_collector.yml.j2')
           | from_yaml).otel_metrics_collector }}
   when: cribl_stream_otel_collector_enabled | bool
+
+- name: Render the managed trace archive output settings for drift detection
+  ansible.builtin.set_fact:
+    cribl_stream_trace_archive_expected: >-
+      {{ (lookup('ansible.builtin.template', 'outputs/trace_archive.yml.j2')
+          | from_yaml).trace_archive }}
+  when: cribl_stream_trace_archive_enabled | bool
+  no_log: true
 
 - name: Deploy Cribl Stream outputs configuration
   ansible.builtin.template:
@@ -110,6 +121,12 @@
                | items2dict) != cribl_stream_otel_collector_expected)
       or (not cribl_stream_otel_collector_enabled | bool
           and 'otel_metrics_collector' in cribl_stream_outputs_live_ids)
+      or (cribl_stream_trace_archive_enabled | bool
+          and (cribl_stream_trace_archive_live | dict2items
+               | selectattr('key', 'in', cribl_stream_trace_archive_expected)
+               | items2dict) != cribl_stream_trace_archive_expected)
+      or (not cribl_stream_trace_archive_enabled | bool
+          and 'trace_archive' in cribl_stream_outputs_live_ids)
       or 'langfuse_otlp' not in cribl_stream_outputs_live_ids
       or cribl_stream_langfuse_live.get('endpoint', '') != cribl_stream_langfuse_url
       or cribl_stream_langfuse_live.get('username', '') != cribl_stream_langfuse_public_key
