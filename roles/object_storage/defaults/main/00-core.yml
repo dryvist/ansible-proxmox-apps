@@ -206,17 +206,14 @@ object_storage_default_buckets:
   - name: terrakube
     iam_legacy_path: true
     iam_roles: [ro]
-  # Langfuse event and media blobs. Raw events expire after 90 days; media is
-  # kept. PRIVATE, with no policy key. No versioning key leaves it as found.
+  # Langfuse event and media blobs. All traces are kept for auditing, so no
+  # lifecycle rule applies. PRIVATE, with no policy key. No versioning key
+  # leaves it as found.
   # Langfuse brings its own credentials, so iam_roles is empty. Not an offsite
   # bucket; the offsite list is managed separately.
   - name: langfuse
     iam_roles: []
-    noncurrent_expiration_days: 1
-    expire_delete_markers: true
-    prefix_lifecycle_rules:
-      - prefix: events/
-        expiration_days: 90
+    lifecycle_enabled: false
 
 # Lifecycle: expire noncurrent object versions after this many days, bounding
 # data-volume growth when artifacts are repeatedly re-uploaded. 10 years =
