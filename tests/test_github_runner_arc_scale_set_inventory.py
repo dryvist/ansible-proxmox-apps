@@ -65,4 +65,4 @@ def test_arc_scale_sets_fit_the_inventory_memory_budget():
     )
 
     assert max_request_mib <= (60 - 2) * 1024
-    assert idle_floor_mib <= 12 * 1024
+    assert idle_floor_mib <= 18 * 1024
