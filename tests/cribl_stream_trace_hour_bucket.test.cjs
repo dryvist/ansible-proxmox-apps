@@ -6,8 +6,9 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 
 const root = `${__dirname}/..`;
-const defaultsPath = `${root}/roles/cribl_stream/defaults/main/40-otel-langfuse-pipeline.yml`;
-const pipelinePath = `${root}/roles/cribl_stream/templates/pipelines/otel_traces/conf.yml.j2`;
+const role = require('./collection_roles.cjs').observabilityRole('cribl_stream');
+const defaultsPath = `${role}/defaults/main/40-otel-langfuse-pipeline.yml`;
+const pipelinePath = `${role}/templates/pipelines/otel_traces/conf.yml.j2`;
 const defaults = fs.readFileSync(defaultsPath, 'utf8');
 const pipeline = fs.readFileSync(pipelinePath, 'utf8');
 

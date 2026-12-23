@@ -1,5 +1,5 @@
 ---
-# The LLM-router scrape job in roles/prometheus_stack/templates/prometheus.yml.j2.
+# The LLM-router scrape job in jacobpevans.observability.prometheus_stack templates/prometheus.yml.j2.
 # Renders the REAL template against the REAL role defaults and the REAL
 # prometheus_group group_vars (vars_files), so the expression under test is the
 # one that ships; a fixture that restated it could not fail the way it fails.
@@ -22,9 +22,7 @@
 #      the template drops its bearer gate — a job with an empty bearer would
 #      sit at 401 forever and read like a scrape that never quite works.
 #
-# tofu_data is set as a FACT (the group_vars read hostvars['localhost']), so
-# this play is imported next to pve_node_exporter_targets at the END of
-# verify_templates.yml; see the note there.
+# tofu_data is set as a FACT because the group_vars read hostvars['localhost'].
 - name: Verify the LLM-router scrape job renders only when seeded, from group-derived targets
   hosts: localhost
   connection: local
@@ -32,7 +30,7 @@
 
   vars:
     ansible_become: false
-    _pst_tpl: "{{ playbook_dir }}/../../../roles/prometheus_stack/templates/prometheus.yml.j2"
+    _pst_tpl: "{{ observability_roles_dir }}/prometheus_stack/templates/prometheus.yml.j2"
     _fixture_tofu_data:
       domain: test.example
       constants:
@@ -65,10 +63,11 @@
           tags: [cribl-stream]
 
   vars_files:
+    - ../../collection_roles.yml
     # Relative to THIS file (vars_files resolve at parse time).
-    - "../../../roles/prometheus_stack/defaults/main/00-core.yml"
-    - "../../../roles/prometheus_stack/defaults/main/10-json-exporter.yml"
-    - "../../../roles/prometheus_stack/defaults/main/11-sql-exporter.yml"
+    - "{{ observability_roles_dir }}/prometheus_stack/defaults/main/00-core.yml"
+    - "{{ observability_roles_dir }}/prometheus_stack/defaults/main/10-json-exporter.yml"
+    - "{{ observability_roles_dir }}/prometheus_stack/defaults/main/11-sql-exporter.yml"
     - "../../../inventory/group_vars/prometheus_group/00-remote-write.yml"
     - "../../../inventory/group_vars/prometheus_group/10-pve-exporters.yml"
     - "../../../inventory/group_vars/prometheus_group/20-guest-exporters.yml"

@@ -1,15 +1,16 @@
 """Exercise the shared router-key read and missing-key assertion without a store."""
 
-from pathlib import Path
 
 import pytest
 import yaml
 from ansible.parsing.dataloader import DataLoader
 from ansible.template import Templar, trust_as_template
 
+from health_probes_check_mode_support import role_file
+
 
 TASKS = yaml.safe_load(
-    (Path(__file__).resolve().parents[1] / "roles/grafana_stack/tasks/llm_router.yml").read_text()
+    (role_file("roles/grafana_stack/tasks/llm_router.yml")).read_text()
 )
 
 

@@ -84,10 +84,10 @@
     - pipeline
 
   roles:
-    - role: cribl_stream
+    - role: jacobpevans.observability.cribl_stream
 
 # unpoller (UniFi controller poller) co-located on the Cribl Stream guest, so
-# Cribl Stream's native Prometheus scraper source (wired into roles/cribl_stream
+# Cribl Stream's native Prometheus scraper source (wired into jacobpevans.observability.cribl_stream
 # above) reaches it at localhost.
 - name: Install unpoller on the Cribl Stream guest
   hosts: cribl_stream_group
@@ -121,22 +121,6 @@
     - role: dryvist.homelab.cribl_packs
 
 # =============================================================================
-# Phase 3: HAProxy Syslog/NetFlow VIP
-# Forwards syslog to Cribl Edge LXCs, IPFIX to Cribl Stream LXCs
-# =============================================================================
-
-- name: Configure HAProxy syslog/netflow VIP
-  hosts: haproxy_group
-  become: true
-  gather_facts: false
-  tags:
-    - haproxy
-    - loadbalancer
-
-  roles:
-    - role: jacobpevans.platform.haproxy
-
-# =============================================================================
 # Phase 3b: Per-WAN network-diagnosis probers
 # Telegraf agents (ping/dns/http + DOCSIS SNMP / Starlink gRPC) shipping
 # Splunk-HEC to Cribl Edge -> Splunk netmon index. Runs after Cribl Edge
@@ -152,7 +136,7 @@
     - monitoring
     - telegraf
   roles:
-    - role: netmon
+    - role: jacobpevans.observability.netmon
 
 # =============================================================================
 # Phase 3b1: WAN ISP-hop discovery (runs before the monitoring plays)
@@ -199,7 +183,7 @@
     - blackbox
     - monitoring
   roles:
-    - role: prometheus_stack
+    - role: jacobpevans.observability.prometheus_stack
 
 # =============================================================================
 # Phase 3b3: Network-quality probers (co-located on the prometheus LXC)
@@ -237,7 +221,7 @@
     - prometheus_pve_exporter
     - monitoring
   roles:
-    - role: prometheus_pve_exporter
+    - role: jacobpevans.observability.prometheus_pve_exporter
 
 # =============================================================================
 # Phase 3b5: remove the retired exporter from its former host. GitHub Actions
@@ -302,4 +286,4 @@
     - monitoring
     - telegraf
   roles:
-    - role: unifi_metrics
+    - role: jacobpevans.observability.unifi_metrics

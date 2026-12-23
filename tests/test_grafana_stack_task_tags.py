@@ -4,6 +4,8 @@ from pathlib import Path
 
 import yaml
 
+from health_probes_check_mode_support import role_file
+
 
 REPO = Path(__file__).resolve().parents[1]
 TASK_FILE_TAGS = {
@@ -30,7 +32,7 @@ def _tasks(tasks):
 
 def test_grafana_tags_select_disjoint_parts_and_cover_every_role_task():
     role_main = yaml.safe_load(
-        (REPO / "roles/grafana_stack/tasks/main.yml").read_text(encoding="utf-8")
+        (role_file("roles/grafana_stack/tasks/main.yml")).read_text(encoding="utf-8")
     )
     imports = {
         task["ansible.builtin.import_tasks"]: set(task["tags"])
@@ -47,7 +49,7 @@ def test_grafana_tags_select_disjoint_parts_and_cover_every_role_task():
         names_by_part[tag] |= set(
             _task_names(
                 yaml.safe_load(
-                    (REPO / f"roles/grafana_stack/tasks/{filename}.yml").read_text(
+                    (role_file(f"roles/grafana_stack/tasks/{filename}.yml")).read_text(
                         encoding="utf-8"
                     )
                 )
@@ -60,7 +62,7 @@ def test_grafana_tags_select_disjoint_parts_and_cover_every_role_task():
     )
     for filename, tag in TASK_FILE_TAGS.items():
         tasks = yaml.safe_load(
-            (REPO / f"roles/grafana_stack/tasks/{filename}.yml").read_text(
+            (role_file(f"roles/grafana_stack/tasks/{filename}.yml")).read_text(
                 encoding="utf-8"
             )
         )
@@ -121,7 +123,7 @@ def test_grafana_tags_select_disjoint_parts_and_cover_every_role_task():
 
 def test_grafana_only_seeds_admin_password_and_plugin_provisioning_is_declarative():
     deploy_tasks = yaml.safe_load(
-        (REPO / "roles/grafana_stack/tasks/deploy.yml").read_text(encoding="utf-8")
+        (role_file("roles/grafana_stack/tasks/deploy.yml")).read_text(encoding="utf-8")
     )
     seed_block = next(
         task
@@ -161,7 +163,7 @@ def test_grafana_only_seeds_admin_password_and_plugin_provisioning_is_declarativ
     assert deploy_tasks[0]["ansible.builtin.import_tasks"] == "llm_router.yml"
 
     provisioning_tasks = yaml.safe_load(
-        (REPO / "roles/grafana_stack/tasks/provisioning.yml").read_text(
+        (role_file("roles/grafana_stack/tasks/provisioning.yml")).read_text(
             encoding="utf-8"
         )
     )
@@ -190,7 +192,7 @@ def test_grafana_only_seeds_admin_password_and_plugin_provisioning_is_declarativ
 
 def test_datasource_provisioning_protects_the_clickhouse_password():
     tasks = yaml.safe_load(
-        (REPO / "roles/grafana_stack/tasks/provisioning.yml").read_text(
+        (role_file("roles/grafana_stack/tasks/provisioning.yml")).read_text(
             encoding="utf-8"
         )
     )

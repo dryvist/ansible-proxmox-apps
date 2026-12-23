@@ -44,7 +44,7 @@ def test_gpu_engine_logs_route_to_ai_ingest_or_timing_sources():
     )
 
     routing = yaml.safe_load(
-        (ROOT / "roles/cribl_stream/defaults/main/20-splunk-hec-routing.yml").read_text(
+        (role_file("roles/cribl_stream/defaults/main/20-splunk-hec-routing.yml")).read_text(
             encoding="utf-8"
         )
     )

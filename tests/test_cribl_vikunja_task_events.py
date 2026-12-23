@@ -1,9 +1,9 @@
 """Contract tests for the task-event feed in the Cribl role (source, pipeline, cap)."""
 
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
-CRIBL = ROOT / "roles/cribl_stream"
+from health_probes_check_mode_support import role_file
+
+CRIBL = role_file("roles/cribl_stream")
 DAILY_CAP_BYTES = 20 * 1024 * 1024
 
 

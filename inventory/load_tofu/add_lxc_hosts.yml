@@ -93,52 +93,13 @@
     - add_lxc_hosts_live_node | default({}) | length > 0
     - add_lxc_hosts_live_status[item.value.vmid | string] | default('absent') != 'running'
 
-# Fail-safe flip: a container's contract can declare ansible_connection: ssh
-# before its sshd (and SSH-CA trust) is actually ready. This probes the port
-# directly — zero cost for every container that keeps the default
-# proxmox_pct_remote, since the loop is empty unless something declares ssh.
-- name: Probe SSH readiness for containers whose contract declares ssh
-  ansible.builtin.wait_for:
-    host: "{{ item.value.fqdn }}"
-    port: 22
-    timeout: 5
-    state: started
-  delegate_to: localhost
-  loop: >-
-    {{ tofu_data.containers | default({}) | dict2items
-       | selectattr('value.ansible_connection', 'equalto', 'ssh') | list }}
-  loop_control:
-    label: "{{ item.key }}"
-  register: add_lxc_hosts_ssh_probe
-  ignore_errors: true
-  changed_when: false
-  when:
-    - tofu_data.containers is defined
-    - tofu_data.containers | length > 0
-
-# Ready means the probe ran and reported failed: false — skipped or keyless items are not ready.
-- name: Record which ssh-declared containers actually answered the probe
-  ansible.builtin.set_fact:
-    add_lxc_hosts_ssh_ready: >-
-      {{ add_lxc_hosts_ssh_probe.results | default([])
-         | selectattr('skipped', 'undefined')
-         | selectattr('failed', 'defined') | rejectattr('failed')
-         | map(attribute='item') | map(attribute='key') | list }}
-  when: tofu_data.containers is defined
-
-- name: Warn about containers declaring ssh whose sshd did not answer
-  ansible.builtin.debug:
-    msg: >-
-      {{ item.key }} declares ansible_connection=ssh but its host did not
-      answer the SSH readiness probe within the timeout — falling back to
-      community.proxmox.proxmox_pct_remote for this run. Verify sshd and
-      SSH-CA trust before the next converge.
-  loop: "{{ tofu_data.containers | default({}) | dict2items }}"
-  loop_control:
-    label: "{{ item.key }}"
-  when:
-    - item.value.ansible_connection == 'ssh'
-    - item.key not in (add_lxc_hosts_ssh_ready | default([]))
+# Sets inventory_resolve_ssh_ready. A container's contract can declare
+# ansible_connection: ssh before its sshd is ready; the role names each one
+# that did not answer, and it stays on proxmox_pct_remote for this run.
+- name: Find the containers that declare the ssh connection and answer on it
+  ansible.builtin.include_role:
+    name: dryvist.homelab.inventory_resolve
+    tasks_from: container_ssh_ready
 
 - name: Add LXC containers to inventory (proxmox_pct_remote or ssh connection)
   ansible.builtin.add_host:
@@ -160,16 +121,16 @@
     # key (e.g. the generic test-fixture node key). The node is the one the
     # container is live on when the cluster answered, else the declared one.
     #
-    # An ssh-connection container that answered the readiness probe above is
+    # An ssh-connection container that answered the readiness scan above is
     # reached directly at its OWN fqdn (tofu-proxmox's per-guest DNS name)
     # instead of its node's management FQDN. A container whose contract
-    # declares ssh but did NOT answer the probe falls back to this same
+    # declares ssh but did NOT answer the scan falls back to this same
     # node-derived branch, on the pct_remote transport below — never left
     # half-flipped onto a transport nothing has confirmed is ready.
     ansible_host: >-
       {{ item.value.fqdn if _ssh_ready else _node_host }}
-    # PCT guests use the upstream connection. SSH is selected only after its
-    # readiness probe succeeds.
+    # PCT guests use the upstream connection. SSH is selected only for a
+    # container that answered the readiness scan.
     ansible_connection: >-
       {{ 'ssh' if _ssh_ready else
          'community.proxmox.proxmox_pct_remote' }}
@@ -195,12 +156,10 @@
     _node_host: >-
       {{ (tofu_data.nodes[_node] | default({})).role
          | default(_node, true) ~ '.' ~ tofu_data.domain }}
-    # The contract declares ssh AND the readiness probe above confirmed it —
+    # The contract declares ssh AND the readiness scan above confirmed it —
     # every ansible_host/ansible_connection/proxmox_vmid branch above reads
     # this one flag rather than the declared ansible_connection directly.
-    _ssh_ready: >-
-      {{ item.value.ansible_connection == 'ssh' and
-         item.key in (add_lxc_hosts_ssh_ready | default([])) }}
+    _ssh_ready: "{{ item.key in inventory_resolve_ssh_ready }}"
   loop: "{{ tofu_data.containers | dict2items }}"
   changed_when: false
   when:

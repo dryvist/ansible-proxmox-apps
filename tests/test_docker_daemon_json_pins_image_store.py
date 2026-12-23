@@ -8,11 +8,14 @@ import yaml
 from ansible.parsing.dataloader import DataLoader
 from ansible.template import Templar, trust_as_template
 
+from health_probes_check_mode_support import role_file
+
 
 ROOT = Path(__file__).resolve().parents[1]
-SEARCH_DIRS = ("roles", "playbooks")
-SHARED_WRITER = ROOT / "roles" / "docker_engine" / "tasks" / "daemon_json.yml"
-ENGINE_DEFAULTS = ROOT / "roles" / "docker_engine" / "defaults" / "main.yml"
+SHARED_WRITER = role_file("roles/docker_engine") / "tasks" / "daemon_json.yml"
+SEARCH_DIRS = (SHARED_WRITER.parent, ROOT / "roles", ROOT / "playbooks")
+DESTINATIONS = ("/etc/docker/daemon.json", "{{ docker_engine_daemon_json_path }}")
+ENGINE_DEFAULTS = role_file("roles/docker_engine") / "defaults" / "main.yml"
 PACKAGE_CACHES = ROOT / "inventory" / "group_vars" / "all" / "package_caches.yml"
 
 
@@ -65,15 +68,15 @@ def _copy_task_nodes(node):
 
 def _daemon_json_writers():
     for directory in SEARCH_DIRS:
-        for path in sorted((ROOT / directory).rglob("*.yml")):
+        for path in sorted(directory.rglob("*.yml")):
             text = path.read_text(encoding="utf-8")
-            if "/etc/docker/daemon.json" not in text:
+            if not any(destination in text for destination in DESTINATIONS):
                 continue
             for task in _copy_task_nodes(yaml.safe_load(text)):
                 copy_args = task["ansible.builtin.copy"]
                 if not isinstance(copy_args, dict):
                     continue
-                if copy_args.get("dest") != "/etc/docker/daemon.json":
+                if copy_args.get("dest") not in DESTINATIONS:
                     continue
                 if path == SHARED_WRITER:
                     defaults = yaml.safe_load(ENGINE_DEFAULTS.read_text(encoding="utf-8"))
@@ -98,7 +101,7 @@ class DaemonJsonPinsImageStore(unittest.TestCase):
             if task.get("name") == "Configure Docker daemon on installed Docker hosts"
         )
         install_tasks = yaml.safe_load(
-            (ROOT / "roles" / "docker_engine" / "tasks" / "main.yml").read_text(
+            (role_file("roles/docker_engine") / "tasks" / "main.yml").read_text(
                 encoding="utf-8"
             )
         )
@@ -106,15 +109,13 @@ class DaemonJsonPinsImageStore(unittest.TestCase):
             task for task in install_tasks
             if task.get("name") == "Configure the Docker daemon before installing Docker packages"
         )
-        self.assertEqual(site_call["ansible.builtin.include_role"]["name"], "docker_engine")
+        self.assertEqual(site_call["ansible.builtin.include_role"]["name"], "jacobpevans.platform.docker_engine")
         site_task_file = (
-            ROOT
-            / "roles"
-            / site_call["ansible.builtin.include_role"]["name"]
+            role_file("roles/" + site_call["ansible.builtin.include_role"]["name"].rsplit(".", 1)[-1])
             / "tasks"
             / site_call["ansible.builtin.include_role"]["tasks_from"]
         )
-        install_task_file = ROOT / "roles" / "docker_engine" / "tasks" / install_call[
+        install_task_file = role_file("roles/docker_engine") / "tasks" / install_call[
             "ansible.builtin.import_tasks"
         ]
         self.assertEqual(site_task_file, install_task_file)
@@ -141,8 +142,10 @@ class DaemonJsonPinsImageStore(unittest.TestCase):
         writers = list(_daemon_json_writers())
         self.assertTrue(writers, "no /etc/docker/daemon.json writer was found")
         self.assertEqual([path for path, _config in writers], [SHARED_WRITER])
+        defaults = yaml.safe_load(ENGINE_DEFAULTS.read_text(encoding="utf-8"))
+        self.assertEqual(defaults["docker_engine_daemon_json_path"], DESTINATIONS[0])
         for path, config in writers:
-            with self.subTest(path=str(path.relative_to(ROOT))):
+            with self.subTest(path=str(path)):
                 if "storage-driver" not in config:
                     continue
                 self.assertIs(
@@ -159,12 +162,12 @@ class DaemonJsonPinsImageStore(unittest.TestCase):
         container's short ID, which nobody can search on without first
         looking the ID up. log-opts.tag is what makes a container's own
         output findable by name in the journal (and, downstream, in
-        Splunk) -- see roles/docker_engine/tasks/daemon_json.yml.
+        Splunk) -- see jacobpevans.platform.docker_engine tasks/daemon_json.yml.
         """
         writers = list(_daemon_json_writers())
         self.assertTrue(writers, "no /etc/docker/daemon.json writer was found")
         for path, config in writers:
-            with self.subTest(path=str(path.relative_to(ROOT))):
+            with self.subTest(path=str(path)):
                 self.assertEqual(
                     config.get("log-driver"),
                     "journald",

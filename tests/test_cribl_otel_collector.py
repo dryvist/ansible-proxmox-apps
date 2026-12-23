@@ -2,6 +2,7 @@
 import copy
 import json
 import subprocess
+from pathlib import Path
 
 import pytest
 import yaml
@@ -15,7 +16,7 @@ from test_cribl_litellm_trace_contract import ROLE, fixture_vars, render
 
 PIPELINE = "otel_traces_to_collector"
 OUTPUT = "otel_metrics_collector"
-ROOT = ROLE.parents[1]
+ROOT = Path(__file__).resolve().parents[1]
 init_plugin_loader()
 
 

@@ -16,9 +16,8 @@
 # or extra engine scrape is implied by these hardware labels.
 # The container_ip-only fixture models the DHCP-lease shape used by inventory.
 #
-# tofu_data is set as a FACT for the same reason as prometheus_llm_router_scrape.yml
-# (llm_gpu_engine_metrics_port reads hostvars['localhost']['tofu_data']), so this
-# play belongs in the same trailing, fact-publishing block of verify_templates.yml.
+# tofu_data is set as a FACT because llm_gpu_engine_metrics_port reads
+# hostvars['localhost']['tofu_data'].
 - name: Verify the LLM GPU engine scrape job renders once per inventory guest
   hosts: localhost
   connection: local
@@ -26,7 +25,7 @@
 
   vars:
     ansible_become: false
-    _pst_tpl: "{{ playbook_dir }}/../../../roles/prometheus_stack/templates/prometheus.yml.j2"
+    _pst_tpl: "{{ observability_roles_dir }}/prometheus_stack/templates/prometheus.yml.j2"
     _legacy_engine_job_names:
       - llama_server
       - sglang_server
@@ -64,9 +63,10 @@
           node: node-alpha
 
   vars_files:
-    - "../../../roles/prometheus_stack/defaults/main/00-core.yml"
-    - "../../../roles/prometheus_stack/defaults/main/10-json-exporter.yml"
-    - "../../../roles/prometheus_stack/defaults/main/11-sql-exporter.yml"
+    - ../../collection_roles.yml
+    - "{{ observability_roles_dir }}/prometheus_stack/defaults/main/00-core.yml"
+    - "{{ observability_roles_dir }}/prometheus_stack/defaults/main/10-json-exporter.yml"
+    - "{{ observability_roles_dir }}/prometheus_stack/defaults/main/11-sql-exporter.yml"
     - "../../../inventory/group_vars/prometheus_group/00-remote-write.yml"
     - "../../../inventory/group_vars/prometheus_group/10-pve-exporters.yml"
     - "../../../inventory/group_vars/prometheus_group/20-guest-exporters.yml"

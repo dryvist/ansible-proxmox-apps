@@ -1,6 +1,5 @@
 """Grafana framing is opt-in and never enables anonymous authentication."""
 
-from pathlib import Path
 from urllib.parse import urlsplit
 
 import jinja2
@@ -8,8 +7,10 @@ from jinja2 import meta
 import pytest
 import yaml
 
+from health_probes_check_mode_support import role_file
 
-ROLE = Path(__file__).resolve().parents[1] / "roles/grafana_stack"
+
+ROLE = role_file("roles/grafana_stack")
 
 
 def _defaults():

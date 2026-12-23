@@ -4,13 +4,13 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 
-const root = `${__dirname}/..`;
-const defaultsPath = `${root}/roles/cribl_stream/defaults/main/40-otel-langfuse-pipeline.yml`;
-const partialPath = `${root}/roles/cribl_stream/templates/pipelines/plumbing_drop.yml.j2`;
+const role = require('./collection_roles.cjs').observabilityRole('cribl_stream');
+const defaultsPath = `${role}/defaults/main/40-otel-langfuse-pipeline.yml`;
+const partialPath = `${role}/templates/pipelines/plumbing_drop.yml.j2`;
 const templatePaths = [
-  `${root}/roles/cribl_stream/templates/pipelines/otel_traces/conf.yml.j2`,
-  `${root}/roles/cribl_stream/templates/pipelines/otel_traces_phoenix/conf.yml.j2`,
-  `${root}/roles/cribl_stream/templates/pipelines/otel_traces_to_splunk/conf.yml.j2`,
+  `${role}/templates/pipelines/otel_traces/conf.yml.j2`,
+  `${role}/templates/pipelines/otel_traces_phoenix/conf.yml.j2`,
+  `${role}/templates/pipelines/otel_traces_to_splunk/conf.yml.j2`,
 ];
 const includeLine = `{{ lookup('ansible.builtin.template', cribl_stream_role_dir ~ '/templates/pipelines/plumbing_drop.yml.j2') }}`;
 const defaults = fs.readFileSync(defaultsPath, 'utf8');

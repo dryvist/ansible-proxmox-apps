@@ -43,6 +43,7 @@ import unittest
 from pathlib import Path
 
 from secrets_collection_support import SECRETS_ROLES
+from health_probes_check_mode_support import role_file
 
 ROOT = Path(__file__).resolve().parents[1]
 ALL_YML = ROOT / "inventory" / "group_vars" / "all" / "main.yml"
@@ -56,7 +57,7 @@ FRONTED_VARS = (
 # Role defaults that build a fronted URL inline, as (path, substring-to-find).
 FRONTED_ROLE_DEFAULTS = (
     (SECRETS_ROLES / "openbao/defaults/main/09-snapshots-and-rotation.yml", "https://ntfy."),
-    (ROOT / "roles/service_deadman/defaults/main.yml", "https://ntfy."),
+    (role_file("roles/service_deadman/defaults/main.yml"), "https://ntfy."),
     (ROOT / "roles/status_stack/defaults/main.yml", "https://ntfy."),
     # Homarr's integration URLs. Only the https:// ones are checked -- Jellyseerr
     # deliberately still uses an http:// guest address (it cannot take an API
@@ -124,7 +125,7 @@ class FrontedUrlsUseIngressDomain(unittest.TestCase):
     def test_role_defaults_fronted_urls(self):
         for rel, marker in FRONTED_ROLE_DEFAULTS:
             path = rel
-            with self.subTest(path=rel):
+            with self.subTest(path=str(rel)):
                 self.assertTrue(path.is_file(), "%s is missing" % rel)
                 offenders = [
                     line.strip()

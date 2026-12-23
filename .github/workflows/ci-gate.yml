@@ -47,7 +47,7 @@ jobs:
       molecule: false
       molecule_scenario_filters: &molecule_scenario_filters |
         default:
-          - 'roles/docker_engine/**'
+          - 'requirements.yml'
           - 'roles/mssql_docker/**'
           - 'molecule/default/**'
           - '.github/workflows/ci-gate.yml'
@@ -67,7 +67,7 @@ jobs:
           - 'requirements.yml'
           - 'molecule/homarr_v2/**'
         immich:
-          - 'roles/docker_engine/**'
+          - 'requirements.yml'
           - 'roles/immich/**'
           - 'molecule/immich/**'
         keepalived:
@@ -78,8 +78,7 @@ jobs:
           - 'requirements.yml'
           - 'molecule/nautobot/**'
         netmon:
-          - 'roles/docker_engine/**'
-          - 'roles/netmon/**'
+          - 'requirements.yml'
           - 'molecule/netmon/**'
         ntfy_docker:
           - 'roles/ntfy_docker/**'
@@ -132,25 +131,18 @@ jobs:
           - 'roles/verdaccio_cache/**'
           - 'roles/raw_cache/**'
           - 'roles/openshell/**'
-          - 'roles/cribl_docker_stack/**'
-          - 'roles/cribl_stream/**'
           - 'roles/github_runner/**'
           - 'roles/glance/**'
-          - 'roles/grafana_stack/**'
           - 'roles/idrac_kvm_docker/**'
           - 'roles/mailpit_docker/**'
           - 'roles/n8n_docker/**'
-          - 'roles/prometheus_stack/**'
           - 'roles/restic_backup/**'
-          - 'roles/service_deadman/**'
           - 'roles/status_stack/**'
           - 'roles/technitium_install/**'
           - 'roles/traefik/**'
-          - 'roles/unifi_metrics/**'
           - 'roles/leantime/**'
           - 'roles/vikunja/**'
           - 'roles/wall/**'
-          - 'roles/wan_hop_discovery/**'
           - 'roles/workstation_connections/**'
           - 'roles/zammad/**'
 
@@ -297,12 +289,6 @@ jobs:
     secrets:
       HOMARR_GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-  template-render:
-    name: Molecule
-    needs: changes
-    if: *molecule_condition
-    uses: ./.github/workflows/_template-render.yml
-
   nautobot-seed:
     name: Molecule / Nautobot Seed Bundle Tests
     needs: changes
@@ -314,12 +300,6 @@ jobs:
     needs: changes
     if: *molecule_condition
     uses: ./.github/workflows/_status-stack-autokuma-render.yml
-
-  agent-sandbox-limited-render:
-    name: Molecule / Agent Sandbox Limited Inventory Render
-    needs: changes
-    if: *molecule_condition
-    uses: ./.github/workflows/_agent-sandbox-limited-render.yml
 
   e2e:
     name: E2E Tests
@@ -342,7 +322,7 @@ jobs:
     # the deployment checks run, so a failure there skips them — and a skip the
     # gate forgives is a green board with nothing having run. The job that
     # decides what to skip can never itself be skippable.
-    needs: [ci, changes, scope, agent-platform-conformance, lane-alias-parity, data-contract, inventory-contract, secrets-contract, molecule, template-render, nautobot-seed, status-stack-autokuma-render, agent-sandbox-limited-render, e2e]
+    needs: [ci, changes, scope, agent-platform-conformance, lane-alias-parity, data-contract, inventory-contract, secrets-contract, molecule, nautobot-seed, status-stack-autokuma-render, e2e]
     if: ${{ always() }}
     permissions:
       actions: write
@@ -358,10 +338,10 @@ jobs:
       caller_allowed_skips: >-
         ${{ (github.event_name == 'pull_request' &&
         github.event.pull_request.base.ref == 'develop' &&
-        'data-contract, inventory-contract, secrets-contract, molecule, template-render, nautobot-seed, status-stack-autokuma-render, agent-sandbox-limited-render, e2e') ||
+        'data-contract, inventory-contract, secrets-contract, molecule, nautobot-seed, status-stack-autokuma-render, e2e') ||
         ((github.event_name == 'pull_request' &&
         github.event.pull_request.base.ref == 'main' &&
         github.event.pull_request.head.repo.full_name != github.repository) &&
         'e2e') ||
         ((github.event_name == 'push' && github.ref == 'refs/heads/develop') &&
-        'e2e, molecule, template-render, nautobot-seed, status-stack-autokuma-render, agent-sandbox-limited-render') || '' }}
+        'e2e, molecule, nautobot-seed, status-stack-autokuma-render') || '' }}

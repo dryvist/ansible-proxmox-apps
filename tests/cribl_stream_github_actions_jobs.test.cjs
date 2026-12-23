@@ -5,7 +5,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 
-const template = `${__dirname}/../roles/cribl_stream/templates/pipelines/github_actions/derive.js.j2`;
+const role = require('./collection_roles.cjs').observabilityRole('cribl_stream');
+const template = `${role}/templates/pipelines/github_actions/derive.js.j2`;
 const code = fs.readFileSync(template, 'utf8')
   .replace('{{ cribl_stream_github_actions_lookback_seconds }}', '1500')
   .replace('{{ cribl_stream_github_actions_runners_org | to_json }}', '"example"');

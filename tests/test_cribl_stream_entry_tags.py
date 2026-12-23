@@ -4,9 +4,11 @@ from pathlib import Path
 
 import yaml
 
+from health_probes_check_mode_support import role_file
+
 
 ROOT = Path(__file__).resolve().parents[1]
-ROLE = ROOT / "roles" / "cribl_stream"
+ROLE = role_file("roles/cribl_stream")
 TAGS_FILE = ROLE / "defaults" / "main" / "05-entry-tags.yml"
 TASKS_FILE = ROLE / "tasks" / "main.yml"
 BMC_TASKS_FILE = ROLE / "tasks" / "bmc_hw_metrics.yml"

@@ -3,11 +3,12 @@
   hosts: localhost
   gather_facts: false
   vars_files:
-    - ../../../roles/grafana_stack/defaults/main/00-core.yml
+    - ../../collection_roles.yml
+    - "{{ observability_roles_dir }}/grafana_stack/defaults/main/00-core.yml"
   vars:
     ansible_become: false
     _rules_template: >-
-      {{ playbook_dir }}/../../../roles/grafana_stack/templates/alerting/rules-pve-headroom.yml.j2
+      {{ observability_roles_dir }}/grafana_stack/templates/alerting/rules-pve-headroom.yml.j2
   tasks:
     - name: Render the PVE headroom alert group
       ansible.builtin.set_fact:
@@ -61,4 +62,4 @@
           - "'- rules-pve-headroom' in lookup('ansible.builtin.file', _provisioning_tasks)"
         fail_msg: rules-pve-headroom must be in the alerting render loop or the rules never reach Grafana.
       vars:
-        _provisioning_tasks: "{{ playbook_dir }}/../../../roles/grafana_stack/tasks/provisioning.yml"
+        _provisioning_tasks: "{{ observability_roles_dir }}/grafana_stack/tasks/provisioning.yml"

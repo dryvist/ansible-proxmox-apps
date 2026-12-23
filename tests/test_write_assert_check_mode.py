@@ -3,7 +3,7 @@
 import pytest
 import yaml
 
-from health_probes_check_mode_support import REPO, _tasks_in
+from health_probes_check_mode_support import _tasks_in, role_file
 
 WRITE_RESULT_ASSERTIONS = (
     (
@@ -84,7 +84,7 @@ def test_write_result_assertions_skip_check_mode(
     method,
     preserved_conditions,
 ):
-    tasks = yaml.safe_load((REPO / relative_path).read_text(encoding="utf-8"))
+    tasks = yaml.safe_load(role_file(relative_path).read_text(encoding="utf-8"))
     task_by_name = {task.get("name"): task for task in _tasks_in(tasks)}
 
     assertion = task_by_name[assertion_name]

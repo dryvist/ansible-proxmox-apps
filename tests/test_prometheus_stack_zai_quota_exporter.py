@@ -6,9 +6,11 @@ from pathlib import Path
 import jinja2
 import yaml
 
+from health_probes_check_mode_support import role_file
+
 
 ROOT = Path(__file__).resolve().parents[1]
-ROLE = ROOT / "roles/prometheus_stack"
+ROLE = role_file("roles/prometheus_stack")
 
 CONTRACT_METRICS = (
     ("agent_quota_used_percent", "used_percent"),
