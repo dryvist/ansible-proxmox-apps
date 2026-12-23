@@ -1,5 +1,26 @@
 # Changelog
 
+## [5.181.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.180.1...v5.181.0) (2026-12-23)
+
+
+### Features
+
+* **agent:** qwen-code-local run j-a20f2cf332c4f684 ([4bb2e21](https://github.com/dryvist/ansible-proxmox-apps/commit/4bb2e21cdc053abe0e03c76600eb784cb3e347d2))
+* **deps:** pin the secrets collection to v0.228.0 ([#5001](https://github.com/dryvist/ansible-proxmox-apps/issues/5001)) ([050af77](https://github.com/dryvist/ansible-proxmox-apps/commit/050af779ad18a53a7ffc327f7eb95fda8a461f78))
+* **status_stack:** probe every package cache with a real request ([#4995](https://github.com/dryvist/ansible-proxmox-apps/issues/4995)) ([736aeea](https://github.com/dryvist/ansible-proxmox-apps/commit/736aeeaf237830c653fec2016fa356ba3d3cf3f8))
+* **tests:** run the suite and every template rendering before a push ([#4997](https://github.com/dryvist/ansible-proxmox-apps/issues/4997)) ([a130165](https://github.com/dryvist/ansible-proxmox-apps/commit/a130165bdd04df87eba2cdb9ec46306406aa7ab6))
+
+
+### Bug Fixes
+
+* **deps:** pin the platform collection at v0.4.0 ([#4999](https://github.com/dryvist/ansible-proxmox-apps/issues/4999)) ([91f4a47](https://github.com/dryvist/ansible-proxmox-apps/commit/91f4a4766eaf40843f399bea4bd9f703aa445e9b))
+* **inventory:** probe ssh readiness in dry runs too ([#4993](https://github.com/dryvist/ansible-proxmox-apps/issues/4993)) ([4bb2e21](https://github.com/dryvist/ansible-proxmox-apps/commit/4bb2e21cdc053abe0e03c76600eb784cb3e347d2))
+
+
+### Performance
+
+* **inventory:** use the shared SSH readiness scan ([#5000](https://github.com/dryvist/ansible-proxmox-apps/issues/5000)) ([594d421](https://github.com/dryvist/ansible-proxmox-apps/commit/594d42173f18d7d437311358350a2b84995d9c8a))
+
 ## [5.180.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.180.0...v5.180.1) (2026-12-23)
 
 
