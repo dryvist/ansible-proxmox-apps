@@ -13,6 +13,7 @@ streamtags: []
 groups: {}
 asyncFuncTimeout: 1000
 functions:
+{{ lookup('ansible.builtin.template', cribl_stream_role_dir ~ '/templates/pipelines/session_fields.yml.j2') }}
   - id: eval
     filter: "true"
     disabled: false
@@ -22,9 +23,9 @@ functions:
           value: "Number.isFinite(Date.parse(timestamp)) ? Date.parse(timestamp) / 1000 : _time"
         # Codex events nest every field under payload.
         - name: ch_session_id
-          value: "String((payload && (payload.session_id || payload.thread_id)) || source || '')"
+          value: "String((payload && (payload.session_id || payload.thread_id)) || ch_source)"
         - name: ch_message_id
-          value: "String((payload && (payload.id || payload.call_id || (payload.item && payload.item.id) || payload.turn_id)) || '')"
+          value: "String((payload && payload.id) || C.Mask.md5(_raw))"
         - name: ch_role
           value: "String((payload && (payload.role || payload.type)) || '')"
         - name: ch_model
