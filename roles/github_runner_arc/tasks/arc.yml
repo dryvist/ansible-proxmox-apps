@@ -192,7 +192,10 @@
     label: "{{ item.name }}"
 
 # The controller creates each scale set's listener pod in the controller
-# namespace, not in the namespace that holds the runner pods.
+# namespace, not in the namespace that holds the runner pods. An upgrade
+# replaces the listeners one after the other, and on a busy disk the last one
+# runs 8 minutes later. The wait is 10 minutes; a listener that stays down
+# still fails it.
 - name: Wait for ARC listener pods
   kubernetes.core.k8s_info:
     kubeconfig: /etc/rancher/k3s/k3s.yaml
@@ -206,7 +209,7 @@
     | selectattr('status.phase', 'defined')
     | selectattr('status.phase', 'equalto', 'Running')
     | list | length >= (github_runner_arc_scale_sets | length)
-  retries: 12
+  retries: 60
   delay: 10
 
 - name: Assert ARC listener pods are running
