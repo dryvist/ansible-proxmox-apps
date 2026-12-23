@@ -147,6 +147,14 @@ def test_a_result_that_does_not_match_the_dispatch_is_ignored(loop, result):
     assert vikunja.writes == []
 
 
+def test_a_run_without_a_result_blocks_the_job_once_after_the_run_limit(loop):
+    vikunja = LoopVikunja(job((DISPATCH, utc(hours=1))))
+    assert loop("dev_job_run", vikunja) == {"jobs": {7: "blocked"}}
+    loop("dev_job_run", vikunja)
+    assert vikunja.texts(7) == ["dev-job: blocked, OpenHands sent no result for this run", DISPATCH]
+    assert "dev-job:blocked" in vikunja.titles(7)
+
+
 def test_only_comments_after_the_latest_dispatch_count(loop):
     vikunja = LoopVikunja(job(DISPATCH, FAILED, "openhands:dispatch task=7 attempt=b"))
     assert loop("dev_job_run", vikunja) == {"jobs": {7: "implementing"}}

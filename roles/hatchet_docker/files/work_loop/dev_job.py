@@ -21,6 +21,7 @@ RESULT = re.compile(
     r"openhands:(done|failed) (\S+) task=(\S+) attempt=(\S+) repo=(\S+) head=(\S+) reason=(.+)",
 )
 DISPATCH = re.compile(r"openhands:dispatch task=(\S+) attempt=(\S+)")
+RUN_LIMIT = timedelta(minutes=45)  # OpenHands ends a run after 30 minutes
 
 
 def job_state(task: dict) -> dict:
@@ -49,10 +50,10 @@ def dispatch_comment(task_id: int, attempt: str) -> str:
 
 
 def is_running(job: dict) -> bool:
-    """Running means dispatched less than two hours ago, with no result for that dispatch."""
+    """Running means dispatched within RUN_LIMIT, with no result for that dispatch."""
     if not job.get("dispatch") or task_result(job):
         return False
-    return datetime.now(UTC) - datetime.fromisoformat(job["dispatched_at"]) < timedelta(hours=2)
+    return datetime.now(UTC) - datetime.fromisoformat(job["dispatched_at"]) < RUN_LIMIT
 
 
 def task_result(job: dict) -> dict | None:
@@ -116,7 +117,9 @@ class DevJobs:
         """Test and validate sessions: wait for green checks on the OpenHands pull request, then ask the model for a verdict."""
         result = task_result(job)
         if not result:
-            return "implementing"
+            if not job.get("dispatch") or is_running(job) or "dev-job:blocked" in label_titles(job):
+                return "implementing"
+            return self.block(job, "OpenHands sent no result for this run")
         marker = f"openhands:reconcile task={job['id']} attempt={result['attempt']} head={result['head']} status="
 
         def reconcile(status: str, reason: str = "", validated: bool = False) -> str:
