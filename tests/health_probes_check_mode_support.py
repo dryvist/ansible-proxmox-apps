@@ -11,7 +11,7 @@ REPO = Path(__file__).resolve().parents[1]
 def role_file(relative_path):
     """Return roles/<role>/<file> from this repository, else from the installed collection that holds the role."""
     local = REPO / relative_path
-    if (REPO / Path(*Path(relative_path).parts[:2])).is_dir():
+    if local.is_file():
         return local
     return next(
         path

@@ -1,0 +1,106 @@
+---
+# Forward this host's logs (the systemd journal + everything rsyslog ingests) to
+# the central syslog pipeline: HAProxy syslog VIP -> Cribl Edge -> Splunk (os
+# index). rsyslog reads the journal by default on Debian, so installing it and
+# adding one forward rule captures host logs plus every systemd service (and
+# Docker containers whose compose log-driver is journald).
+#
+# No literals: the port comes from the tofu constants and the target from the
+# stable `syslog` CNAME (-> haproxy). See .claude/rules/ip-addressing.md.
+
+# Stable syslog entry point: the `syslog` CNAME the technitium_dns role creates
+# (-> the HAProxy VIP). Sized off PROXMOX_SUBDOMAIN, never a committed literal.
+syslog_forwarder_target_host: "syslog.{{ lookup('env', 'PROXMOX_SUBDOMAIN') }}"
+
+# Linux syslog port from tofu pipeline_constants (routes to the Splunk os index).
+syslog_forwarder_target_port: "{{ tofu_data.constants.syslog_ports.linux }}"
+
+# tcp (omfwd protocol=tcp) is reliable; udp drops under load. Cribl accepts both.
+syslog_forwarder_protocol: tcp
+
+# Drop-in rsyslog config file owned by this role.
+syslog_forwarder_config_path: /etc/rsyslog.d/10-forward-cribl.conf
+
+# Disk-assisted action queue: buffer during a HAProxy/Cribl outage, capped so a
+# long outage can't fill the root filesystem. If full, enqueue may time out.
+syslog_forwarder_queue_max_disk_space: 256m
+
+# Probe idle TCP connections so a stale socket is detected and omfwd resumes
+# sending without waiting for another message to expose the dead connection.
+# Time and Interval use seconds; Probes is a count. Set each explicitly instead
+# of relying on operating-system defaults.
+syslog_forwarder_keepalive: "on"
+syslog_forwarder_keepalive_probes: 3
+syslog_forwarder_keepalive_interval: 30
+syslog_forwarder_keepalive_time: 120
+
+# rsyslog's default maxMessageSize is 8 KB and it truncates SILENTLY — no log
+# line, no counter, the tail of the record is simply gone. That is not a
+# theoretical limit here: OpenBao audit records routinely exceed it (140
+# records over 8000 bytes in a single day on the raft leader, largest 10,290),
+# so the truncated remainder of every one of those was lost before this was
+# raised. This global belongs in THIS role's drop-in rather than a consumer's:
+# 10-forward-cribl.conf is the first fragment rsyslog reads, and rsyslog
+# applies maxMessageSize only to inputs and actions defined AFTER it.
+syslog_forwarder_max_message_size: 64k
+
+# Set `syslog_forwarder_program_names` to Docker `$programname` values; the
+# role derives `<program>_docker` ports from tofu `ai_log_routing` and skips
+# absent entries.
+_syslog_forwarder_ai_log_routing: >-
+  {{ (tofu_data | default({})).get('constants', {}).get('ai_log_routing', {}) }}
+_syslog_forwarder_program_route_keys: >-
+  {{
+    syslog_forwarder_program_names | default([])
+    | map('regex_replace', '$', '_docker')
+    | select('in', _syslog_forwarder_ai_log_routing)
+    | list
+  }}
+syslog_forwarder_program_routes: >-
+  {{
+    dict(
+      _syslog_forwarder_program_route_keys
+      | map('regex_replace', '_docker$', '')
+      | zip(
+          _syslog_forwarder_program_route_keys
+          | map('extract', _syslog_forwarder_ai_log_routing)
+          | map(attribute='port')
+        )
+    ) | dict2items(key_name='program', value_name='port')
+  }}
+
+# Optional imfile inputs: tail a service's own log FILE into rsyslog for apps
+# that only log to a file (no journald/console path), so those lines still ride
+# the catch-all forward to Cribl/Splunk. Each input's `tag` becomes the
+# $programname on the emitted messages (so a program route above can also split
+# it onto a family port). Empty by default — set per group_vars for guests with
+# a file-only logger (e.g. qbittorrent-nox).
+# Format: [{file: <abs path>, tag: <programname>, <imfile param>: <value>, ...}].
+# Keys beyond file/tag are optional imfile input parameters, rendered quoted
+# and only when set — file/tag render positionally, and the ruleset stays the
+# default ruleset, so an entry without them renders exactly as before. Quoted
+# numbers are fine: rsyslog coerces them to the parameter's type, and the
+# deploy validates the drop-in with rsyslogd -N1, so a mistyped parameter
+# fails the play instead of the daemon. The wildcard-relevant one is
+# closeTimeout (seconds): in inotify mode imfile closes a file once it has had
+# no new data for that long, instead of holding one open descriptor for every
+# file the glob matches.
+syslog_forwarder_imfile_inputs: []
+
+# Debian's rsyslog package default (matches the base /etc/rsyslog.conf
+# $WorkDirectory). The config-validate step checks the rendered drop-in
+# standalone, so imfile's own working-dir requirement isn't satisfied by the
+# base file's directive already being in scope — restating it here is required,
+# not redundant.
+syslog_forwarder_imfile_work_directory: /var/spool/rsyslog
+
+# systemd LimitNOFILE for the rsyslog unit, rendered as a drop-in
+# (zz-limits.conf beside the LXC override) only where set — unset, nothing
+# deploys and the unit is unchanged. imfile holds one open descriptor for
+# every file a wildcard input matches, and a wildcard over files that are
+# written once and never appended (GitHub runner _diag logs) accumulates
+# descriptors without bound, so such hosts raise the unit past the 1024
+# default instead of asking imfile to close idle files: closeTimeout is
+# unknown to the rsyslog 8.2302.0 the runner hosts run, and rsyslogd -N1
+# fails the deploy when an input sets it.
+syslog_forwarder_limit_nofile: null

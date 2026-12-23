@@ -21,20 +21,14 @@
     syslog_forwarder_keepalive_interval: 30
     syslog_forwarder_keepalive_time: 120
     syslog_forwarder_max_message_size: 64k
-    # Mirror the group_vars wiring: program-specific routes rendered above
-    # the catch-all (traefik -> the proxy family standard frontend).
+    # Program-specific routes render above the catch-all.
     syslog_forwarder_program_routes:
       - program: traefik
         port: 523
-    # Mirror the download_vpn_group wiring: tail a file-only logger via imfile.
-    # The second and third entries mirror docker_vms.yml's k3s wildcard and
-    # github-runner-diag wildcard (inventory/group_vars/docker_vms.yml) — all
-    # render through the same imfile loop. docker_vms itself no longer sets
-    # closeTimeout (the runner hosts' rsyslog 8.2302.0 rejects the parameter),
-    # so the runner entry carries none — but the generic optional-parameter
-    # rendering is still role surface, so the fixture keeps proving every
-    # shape: no optional parameters (qbittorrent), and an optional parameter
-    # rendered only for the entry that sets it (closeTimeout on the k3s entry).
+    # File inputs as download_vpn_group and docker_vms set them: one plain file,
+    # one wildcard with the optional closeTimeout, one wildcard without it. The
+    # runner hosts' rsyslog 8.2302.0 rejects closeTimeout, so an entry renders the
+    # parameter only when it sets it.
     syslog_forwarder_imfile_inputs:
       - file: /data/.qbittorrent-profile/qBittorrent/data/logs/qbittorrent.log
         tag: qbittorrent

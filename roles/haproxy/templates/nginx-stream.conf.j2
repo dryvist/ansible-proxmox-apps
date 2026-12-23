@@ -1,0 +1,78 @@
+# Nginx Stream Module - UDP Load Balancing
+# Managed by Ansible - do not edit directly
+#
+# Purpose: Load balance UDP syslog and NetFlow traffic to Cribl Edge nodes
+# HAProxy handles TCP, Nginx handles UDP
+# Frontend port -> Backend port mapping (e.g., 514 -> 1514)
+
+stream {
+  access_log off;
+  error_log /var/log/nginx/stream-error.log;
+
+  # ==========================================================================
+  # Syslog upstream backends - Cribl Edge nodes (one per destination port)
+  # ==========================================================================
+{% set unique_syslog_backend_ports = (haproxy_syslog_port_mappings | map(attribute='backend') | list) | unique %}
+{% for backend_port in unique_syslog_backend_ports %}
+
+  # Syslog upstream for backend port {{ backend_port }}
+  upstream cribl_edge_udp_{{ backend_port }} {
+{% for server in haproxy_syslog_backend_servers %}
+    server {{ server.container_ip }}:{{ backend_port }};
+{% endfor %}
+  }
+{% endfor %}
+
+  # ==========================================================================
+  # IPFIX upstream backend - Cribl Stream nodes
+  # ==========================================================================
+
+  # IPFIX upstream for backend port {{ haproxy_netflow_port.backend }}
+  upstream cribl_stream_udp_{{ haproxy_netflow_port.backend }} {
+{% for server in haproxy_ipfix_backend_servers %}
+    server {{ server.container_ip }}:{{ haproxy_netflow_port.backend }};
+{% endfor %}
+  }
+
+  # ==========================================================================
+  # UDP listeners for syslog ports
+  # ==========================================================================
+{% for mapping in haproxy_syslog_port_mappings %}
+
+  # {{ mapping.name | upper }} - Port {{ mapping.frontend }} -> {{ mapping.backend }}
+  server {
+    listen {{ mapping.frontend }} udp;
+    proxy_pass cribl_edge_udp_{{ mapping.backend }};
+    proxy_timeout 1s;
+    proxy_responses 0;  # UDP is stateless, don't wait for response
+  }
+{% endfor %}
+
+  # NetFlow - Port {{ haproxy_netflow_port.frontend }} -> {{ haproxy_netflow_port.backend }}
+  server {
+    listen {{ haproxy_netflow_port.frontend }} udp;
+    proxy_pass cribl_stream_udp_{{ haproxy_netflow_port.backend }};
+    proxy_timeout 1s;
+    proxy_responses 0;
+  }
+{% if haproxy_macos_udp_relay_enabled | bool %}
+
+  # macOS UDP syslog relay - Port {{ haproxy_macos_syslog_port.frontend }} -> {{ haproxy_macos_syslog_port.backend }}
+  # RFC3164 datagrams from the Macs, load-balanced to the Cribl Edge nodes.
+  # Modeled on the NetFlow block above. Self-disables (see
+  # haproxy_macos_udp_relay_enabled) once the macos family lands in the tofu
+  # syslog_port_map and the generic per-family loop takes over this listener.
+  upstream cribl_edge_macos_udp_{{ haproxy_macos_syslog_port.backend }} {
+{% for server in haproxy_syslog_backend_servers %}
+    server {{ server.container_ip }}:{{ haproxy_macos_syslog_port.backend }};
+{% endfor %}
+  }
+
+  server {
+    listen {{ haproxy_macos_syslog_port.frontend }} udp;
+    proxy_pass cribl_edge_macos_udp_{{ haproxy_macos_syslog_port.backend }};
+    proxy_timeout 1s;
+    proxy_responses 0;
+  }
+{% endif %}
+}

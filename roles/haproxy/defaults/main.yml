@@ -1,0 +1,160 @@
+---
+# HAProxy + Nginx Stream Load Balancer role defaults
+
+# Package management
+haproxy_package_name: haproxy
+haproxy_nginx_packages:
+  - nginx
+  - libnginx-mod-stream
+
+# Service configuration
+haproxy_service_name: haproxy
+haproxy_service_state: started
+haproxy_service_enabled: true
+
+haproxy_nginx_service_name: nginx
+haproxy_nginx_service_state: started
+haproxy_nginx_service_enabled: true
+
+# Crash-recovery for the Nginx UDP load balancer. The Debian nginx.service
+# unit ships NO Restart= directive, so a crash leaves the syslog/NetFlow LB
+# down until a manual converge. A systemd drop-in adds restart-on-failure
+# without forking the vendor unit (survives package upgrades).
+haproxy_nginx_restart_sec: 5
+
+# Syslog port mappings: frontend (HAProxy/Nginx) -> backend (Cribl Edge),
+# derived from tofu constants syslog_port_map (single source of truth in
+# terraform-proxmox locals — no hardcoded ports here). Standard frontends
+# (514-518) forward to high backend ports (1514-1518); high-port frontends
+# are kept as passthrough for backwards compatibility.
+haproxy_syslog_routing: >-
+  {{ hostvars['localhost']['tofu_data']['constants']['syslog_port_map'] }}
+haproxy_syslog_port_mappings: >-
+  {%- set out = [] -%}
+  {%- for family, entry in haproxy_syslog_routing | dictsort -%}
+  {%- set _ = out.append({'frontend': entry.standard, 'backend': entry.high, 'name': family}) -%}
+  {%- endfor -%}
+  {%- for family, entry in haproxy_syslog_routing | dictsort -%}
+  {%- set _ = out.append({'frontend': entry.high, 'backend': entry.high, 'name': family ~ '_high'}) -%}
+  {%- endfor -%}
+  {{ out }}
+
+# NetFlow port (unchanged - no standard port equivalent)
+haproxy_netflow_port:
+  frontend: 2055
+  backend: 2055
+
+# macOS UDP syslog relay (RFC3164 datagrams from the Macs -> Cribl Edge).
+# Ports follow the macos syslog family (standard 521 -> high 1521), guarded
+# with defaults so inventories that predate the family still render.
+haproxy_macos_syslog_port:
+  frontend: "{{ haproxy_syslog_routing.macos.standard | default(521) }}"
+  backend: "{{ haproxy_syslog_routing.macos.high | default(1521) }}"
+# Render the DEDICATED relay block only while the macos family is absent from
+# syslog_port_map: once tofu publishes it, the generic per-family loop emits
+# the same `listen <standard> udp` server and this block must self-disable or
+# nginx fails with a duplicate listener.
+haproxy_macos_udp_relay_enabled: "{{ 'macos' not in haproxy_syslog_routing }}"
+
+# Cribl-to-Cribl (S2S) TCP: remote Edge nodes -> HAProxy -> Cribl Stream.
+# Same port on both sides; from tofu constants (single source of truth).
+haproxy_cribl_s2s_port: >-
+  {{ hostvars['localhost']['tofu_data']['constants']['service_ports']['cribl_s2s'] }}
+
+# PVE's native External Metric Server (Graphite/TCP) -> HAProxy -> Cribl
+# Stream's Metrics source. Port from tofu constants (single source of truth).
+haproxy_cribl_pve_metrics_port: >-
+  {{ hostvars['localhost']['tofu_data']['constants']['service_ports']['cribl_pve_metrics'] }}
+
+# Dedicated Cribl S2S metrics TCP frontend: remote Edge host/GPU metric
+# events -> HAProxy -> Cribl Stream -> victoriametrics_rw. Split from
+# haproxy_cribl_s2s_port so Stream routes by listener, not payload
+# inspection (same convention as the AI/LLM log-ingest ports below).
+haproxy_cribl_s2s_metrics_port: >-
+  {{ hostvars['localhost']['tofu_data']['constants']['service_ports']['cribl_s2s_metrics'] }}
+
+# Ansible converge callback HEC ingress to Cribl Stream. Reuses the canonical
+# HEC input port already shared by Cribl Edge and Stream.
+haproxy_cribl_hec_port: "{{ cribl_hec_input_port }}"
+
+# AI/LLM log ingest TCP frontends: one per ai_log_routing entry from tofu
+# constants (single source of truth in terraform-proxmox locals — no hardcoded
+# ports here). Each entry is name -> {port, index, sourcetype}; HAProxy only
+# consumes the port (index/sourcetype are stamped by Cribl Stream's ai_stamp
+# pipeline). Guarded with default({}) so renders against an inventory that
+# predates ai_log_routing stay green (no frontends emitted).
+haproxy_ai_log_mappings: >-
+  {{ hostvars['localhost']['tofu_data']['constants']['ai_log_routing']
+     | default({}) }}
+
+# Backend servers - Cribl Edge LXC containers (syslog traffic)
+# IP addresses derived from inventory (NEVER hardcoded)
+haproxy_syslog_backend_servers: "{{ groups['cribl_edge'] | default([]) | map('extract', hostvars) | list }}"
+
+# Backend servers - Cribl Stream LXC containers (IPFIX/NetFlow traffic)
+haproxy_ipfix_backend_servers: "{{ groups['cribl_stream_group'] | default([]) | map('extract', hostvars) | list }}"
+
+# Legacy variables for backwards compatibility (derived from mappings)
+haproxy_listen_ports: >-
+  {{ haproxy_syslog_port_mappings | map(attribute='frontend') | list }}
+haproxy_nginx_udp_ports: >-
+  {{ haproxy_syslog_port_mappings | map(attribute='frontend') | list
+     + [haproxy_netflow_port.frontend] }}
+haproxy_backend_servers: "{{ haproxy_syslog_backend_servers }}"
+haproxy_backends: "{{ haproxy_syslog_backend_servers }}"
+
+# Health check configuration
+haproxy_health_check_interval: 5000
+
+# Statistics dashboard
+haproxy_stats_enabled: true
+haproxy_stats_port: 8404
+haproxy_stats_user: admin
+# NOTE: Use a strong password from Doppler secrets in production
+# This default is intentionally weak - override with vault lookup
+haproxy_stats_password: "{{ lookup('env', 'HAPROXY_STATS_PASSWORD') }}"
+
+# Load balancing algorithm (used by both HAProxy and Nginx)
+haproxy_algorithm: roundrobin
+
+# Configuration files
+haproxy_config_file: /etc/haproxy/haproxy.cfg
+haproxy_nginx_config_file: /etc/nginx/nginx.conf
+haproxy_nginx_stream_config_file: /etc/nginx/streams.d/syslog-lb.conf
+
+# Protocol modes (referenced by all frontends/backends; never inlined)
+haproxy_mode_tcp: tcp
+haproxy_mode_http: http
+
+# Logging options (mode-specific; pair with the matching mode)
+haproxy_log_option_tcp: tcplog
+haproxy_log_option_http: httplog
+
+# Global SSL material locations
+haproxy_ssl_ca_base: /etc/ssl/certs
+haproxy_ssl_crt_base: /etc/ssl/private
+
+# Global timeouts (ms unless suffixed)
+haproxy_timeout_connect: 5000
+haproxy_timeout_client: 60000
+haproxy_timeout_server: 60000
+# Idle ceiling for long-lived TCP pipes (Edge tcpjson to Stream): once a
+# connection is established, tunnel timeout replaces client/server timeouts.
+haproxy_timeout_tunnel: 3600000
+haproxy_stats_timeout: 30s
+haproxy_stats_refresh: 10s
+
+# HTTP/HTTPS frontend support (web reverse proxy for internal service UIs)
+haproxy_http_enabled: false
+haproxy_http_port: 80
+haproxy_https_port: 443
+haproxy_http_redirect_code: 301
+haproxy_http_forwardfor: true
+
+# Each entry must follow this shape; set in group_vars or inventory:
+# - name: example
+#   server_name: "example.{{ tofu_data.domain }}"
+#   backend_host: "{{ hostvars['example'].container_ip }}"
+#   backend_port: "{{ tofu_data.constants.service_ports.example_api }}"
+#   cert_path: "{{ haproxy_ssl_crt_base }}/example.pem"
+haproxy_http_frontends: []
