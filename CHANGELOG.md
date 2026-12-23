@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.181.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.181.0...v5.181.1) (2026-12-23)
+
+
+### Bug Fixes
+
+* **status_stack:** require an answer before a check passes ([#5005](https://github.com/dryvist/ansible-proxmox-apps/issues/5005)) ([21159e5](https://github.com/dryvist/ansible-proxmox-apps/commit/21159e5bced977c2531241d7cb822b647bc868cb))
+
 ## [5.181.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.180.1...v5.181.0) (2026-12-23)
 
 
