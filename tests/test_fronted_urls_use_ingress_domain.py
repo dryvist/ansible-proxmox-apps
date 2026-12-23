@@ -125,7 +125,7 @@ class FrontedUrlsUseIngressDomain(unittest.TestCase):
     def test_role_defaults_fronted_urls(self):
         for rel, marker in FRONTED_ROLE_DEFAULTS:
             path = rel
-            with self.subTest(path=rel):
+            with self.subTest(path=str(rel)):
                 self.assertTrue(path.is_file(), "%s is missing" % rel)
                 offenders = [
                     line.strip()

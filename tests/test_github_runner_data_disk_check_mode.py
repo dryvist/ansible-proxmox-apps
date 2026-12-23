@@ -143,7 +143,7 @@ class GitHubRunnerDataDiskCheckMode(unittest.TestCase):
             tasks = load_sandbox_tasks(path)
             for task in iter_tasks(tasks):
                 if is_throwaway_container_block(task):
-                    with self.subTest(task=task.get("name"), path=path):
+                    with self.subTest(task=task.get("name"), path=str(path)):
                         self.assertEqual(task.get("when"), "not ansible_check_mode")
                     found += 1
         self.assertEqual(found, 2)
@@ -156,7 +156,7 @@ class GitHubRunnerDataDiskCheckMode(unittest.TestCase):
                     "community.docker.docker_container_exec" in task
                     and task.get("check_mode") is False
                 ):
-                    with self.subTest(task=task.get("name"), path=path):
+                    with self.subTest(task=task.get("name"), path=str(path)):
                         self.assertFalse(inside_throwaway_block)
 
     def test_sandbox_state_changes_keep_check_mode_enabled(self):

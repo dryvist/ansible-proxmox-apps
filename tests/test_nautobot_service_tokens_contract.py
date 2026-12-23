@@ -131,7 +131,7 @@ class NautobotServiceTokensContract(unittest.TestCase):
             if "semaphore" in str(path).lower()
         ]
         for template in semaphore_templates:
-            with self.subTest(template=template.relative_to(REPO)):
+            with self.subTest(template=str(template.relative_to(REPO))):
                 self.assertNotIn(
                     PLAYBOOK.name,
                     template.read_text(encoding="utf-8"),
