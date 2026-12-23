@@ -37,11 +37,6 @@ def _condition(task):
 
 
 class OpenHandsServiceUnit(unittest.TestCase):
-    def test_units_render_through_the_template_render_harness(self):
-        harness = _load(ROOT / "tests" / "template_render" / "verify_templates.yml")
-        plays = [play.get("import_playbook") for play in harness if "import_playbook" in play]
-        self.assertIn("verify/openhands.yml", plays)
-
     def test_the_retired_unit_and_environment_templates_are_gone(self):
         for name in RETIRED_TEMPLATES:
             self.assertFalse((ROLE / "templates" / name).exists(), name)

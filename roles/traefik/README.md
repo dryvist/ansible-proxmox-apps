@@ -166,7 +166,7 @@ sops exec-env secrets.enc.yaml 'doppler run -- \
 Render-only (no live host) for config inspection:
 
 ```sh
-ansible-playbook tests/template_render/verify_templates.yml -c local
+pre-commit run pytest --hook-stage pre-push --all-files
 ```
 
 ## Verification

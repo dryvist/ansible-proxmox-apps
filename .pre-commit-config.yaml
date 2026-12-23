@@ -60,3 +60,26 @@ repos:
     rev: v0.24.2
     hooks:
       - id: markdownlint-cli2
+
+  # CI runs this same hook. The collections pinned in requirements.yml go into a folder of this
+  # repository, so the pins of another repository never change what a push is judged with.
+  # flock (Linux) or lockf (macOS) lets one suite run at a time per machine; a second push waits.
+  - repo: local
+    hooks:
+      - id: pytest
+        name: Test suite and template rendering
+        language: system
+        entry: >-
+          sh -c 'unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE;
+          export ANSIBLE_HOME="$HOME/.cache/ansible-proxmox-apps";
+          export ANSIBLE_COLLECTIONS_PATH="$ANSIBLE_HOME/collections";
+          sdk=$(sed -n "s/^hatchet_docker_work_loop_sdk_version: *.\([0-9.]*\).*/\1/p"
+          roles/hatchet_docker/defaults/main.yml);
+          exec $(command -v flock || command -v lockf) "$ANSIBLE_HOME.lock"
+          uv run --quiet --no-project --python 3.14 --with-requirements requirements-ci.txt --with "hatchet-sdk==$sdk"
+          sh -c "python scripts/install_galaxy_requirements.py >/dev/null &&
+          exec python -m pytest tests --ignore=tests/e2e -q -n auto --maxprocesses 10 --dist worksteal"'
+        files: ^(roles|playbooks|inventory|tests|scripts|\.github)/|^requirements|^(ansible|\.pre-commit-config)\.
+        exclude: \.md$
+        pass_filenames: false
+        stages: [pre-push]
