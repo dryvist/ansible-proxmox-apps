@@ -69,17 +69,15 @@ wall_clickhouse_password: >-
   {{ (bao_clickhouse_wall_secrets | default({})).WALL_READER_PASSWORD
      | default('', true) }}
 
-# Repository dependency graph at /repo-graph/, from a private release that the
-# controller downloads (tasks/repo_graph.yml). It names private repositories, so
-# nginx answers only the SSO proxy, and only with the user Authelia set. An empty
-# address list refuses everyone.
+# Repository dependency graph on its own hostname, from a private release that
+# the controller downloads (tasks/repo_graph.yml). It names private repositories,
+# so nginx asks Authelia about every request, whichever way it arrives. The
+# hostname is separate because the kiosk bypass covers the wall's own.
 wall_repo_graph_repo: jpe-private/repo-graph-private
 wall_repo_graph_asset: repo-graph-site.tar.gz
 wall_repo_graph_dir: "{{ wall_home }}/repo-graph"
-wall_repo_graph_ingress_ips: >-
-  {{ groups.get('traefik_group', [])
-     | map('extract', hostvars['localhost']['tofu_data']['containers'])
-     | map(attribute='value.ip') | list }}
+wall_repo_graph_fqdn: "repo-graph.{{ ingress_domain }}"
+wall_repo_graph_auth_url: "https://authelia.{{ ingress_domain }}/api/authz/auth-request"
 wall_bao_addr: "{{ lookup('env', 'BAO_ADDR') }}"
 wall_bao_token: "{{ lookup('env', 'BAO_TOKEN') | default(lookup('env', 'VAULT_TOKEN'), true) }}"
 

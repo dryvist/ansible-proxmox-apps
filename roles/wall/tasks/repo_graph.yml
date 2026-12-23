@@ -1,5 +1,5 @@
 ---
-# Repository dependency graph, served at /repo-graph/. Its release is private,
+# Repository dependency graph, served on its own hostname. Its release is private,
 # so the controller mints a short-lived read token and downloads the asset; the
 # wall host receives only the unpacked files.
 
@@ -97,12 +97,13 @@
     src: "{{ wall_repo_graph_release.json.tag_name }}"
     state: link
 
-# The page names private repositories. A request that skips the proxy must be
-# refused even when it carries a made-up user.
-- name: Verify the graph refuses a request that skips the proxy
+# A plain request to the port must be refused, or the page is open to anyone who
+# can reach this host.
+- name: Verify the graph refuses a request without a session
   ansible.builtin.uri:
-    url: "http://127.0.0.1:{{ wall_port }}/repo-graph/"
+    url: "http://127.0.0.1:{{ wall_port }}/"
     headers:
+      Host: "{{ wall_repo_graph_fqdn }}"
       Remote-User: probe
-    status_code: 403
+    status_code: 401
   changed_when: false
