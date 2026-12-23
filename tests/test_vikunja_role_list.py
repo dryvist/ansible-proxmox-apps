@@ -224,7 +224,8 @@ def test_the_caller_scope_is_the_workstation_reach_without_any_delete():
     workstation_row = {row["role"]: row for row in defaults["vikunja_agent_roles"]}["workstation"]
     workstation = _role_permissions(workstation_row, defaults)
 
-    assert _render(scope["project_permissions"], defaults) == workstation_row["project_permissions"]
+    assert workstation_row["project_permissions"]["hermes_board"] == 1
+    assert _render(scope["project_permissions"], defaults) == workstation_row["project_permissions"] | {"hermes_board": 0}
     permissions = _role_permissions(scope, defaults)
     assert permissions["mcp"] == ["access"]
     assert permissions == {
