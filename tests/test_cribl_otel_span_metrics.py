@@ -191,11 +191,12 @@ def test_remote_write_has_no_label_filter_or_post_processing_pipeline():
     ]
     output = outputs(context())['outputs'][pipeline['output']]
     assert output['type'] == 'prometheus'
-    # Only transport settings: no destination pipeline or dimension transforms.
+    # Transport settings and the metric name: no destination pipeline or dimension transforms.
     assert set(output) == {
         'id', 'type', 'disabled', 'url', 'concurrency', 'maxPayloadSizeKB',
         'maxPayloadEvents', 'rejectUnauthorized', 'timeoutSec', 'flushPeriodSec',
         'useRoundRobinDns', 'failedRequestLoggingMode', 'safeHeaders', 'onBackpressure',
+        'metricRenameExpr',
     }
 
 
