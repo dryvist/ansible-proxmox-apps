@@ -1,5 +1,21 @@
 # Changelog
 
+## [5.176.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.175.0...v5.176.0) (2026-12-23)
+
+
+### Features
+
+* **cribl_stream:** cut router question and answer text on the storage trace legs ([#4959](https://github.com/dryvist/ansible-proxmox-apps/issues/4959)) ([bb32bab](https://github.com/dryvist/ansible-proxmox-apps/commit/bb32babe851c9c25a8741028305f875f55c38f60))
+* **grafana_stack:** alert when a service behind the proxy fails its requests ([#4955](https://github.com/dryvist/ansible-proxmox-apps/issues/4955)) ([b7dd850](https://github.com/dryvist/ansible-proxmox-apps/commit/b7dd8504e01c05ab2a41b31f0e9e3cf58d2c7d1b))
+
+
+### Bug Fixes
+
+* **cribl_stream:** repeat a trace delivery to Langfuse that timed out ([#4952](https://github.com/dryvist/ansible-proxmox-apps/issues/4952)) ([6a83c65](https://github.com/dryvist/ansible-proxmox-apps/commit/6a83c655118ea625072df3090c0efe591a3e449b))
+* **cribl_stream:** send every span to Splunk and keep whole traces for Phoenix ([#4950](https://github.com/dryvist/ansible-proxmox-apps/issues/4950)) ([e2b04eb](https://github.com/dryvist/ansible-proxmox-apps/commit/e2b04ebc463f0130e05dc71b64bfdddcfc0f243b))
+* **cribl_stream:** write metric names with underscores for VictoriaMetrics ([#4956](https://github.com/dryvist/ansible-proxmox-apps/issues/4956)) ([6c2a0ea](https://github.com/dryvist/ansible-proxmox-apps/commit/6c2a0ea36ea8fe4e7d5cd1a26e186563fa0a262a))
+* **status-posts:** report LLM load as requests at once of the slots ([#4957](https://github.com/dryvist/ansible-proxmox-apps/issues/4957)) ([d201f29](https://github.com/dryvist/ansible-proxmox-apps/commit/d201f29529e80c8951f51d026f89855cc8def0f8))
+
 ## [5.175.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.174.3...v5.175.0) (2026-12-23)
 
 
