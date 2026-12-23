@@ -39,6 +39,8 @@ def render(template: Path = TEMPLATE, **overrides) -> str:
         "wall_clickhouse_password": DUMMY_PASSWORD,
         "wall_site_dir": "/var/lib/wall/site/latest",
         "wall_config_dir": "/etc/wall",
+        "wall_repo_graph_dir": "/var/lib/wall/repo-graph",
+        "wall_repo_graph_ingress_ips": ["192.0.2.10", "192.0.2.11"],
     }
     ctx.update(overrides)
     return env.from_string(template.read_text()).render(**ctx)
@@ -82,6 +84,19 @@ class WallNginxConfig(unittest.TestCase):
         auth = render(AUTH_TEMPLATE, wall_clickhouse_password="")
         self.assertIn("return 503;", auth)
         self.assertNotIn("proxy_set_header", auth)
+
+    def test_repo_graph_answers_only_signed_in_users_through_the_proxy(self):
+        # nginx enforces the sign-in itself instead of relying on the route.
+        _, _, rest = render().partition("location ^~ /repo-graph/ {")
+        block, _, _ = rest.partition("alias ")
+        self.assertIn("allow 192.0.2.10;\n        allow 192.0.2.11;\n        deny all;", block)
+        self.assertIn('if ($http_remote_user = "") {\n            return 403;', block)
+
+    def test_repo_graph_refuses_everyone_without_a_known_proxy(self):
+        _, _, rest = render(wall_repo_graph_ingress_ips=[]).partition("location ^~ /repo-graph/ {")
+        block, _, _ = rest.partition("alias ")
+        self.assertNotIn("allow ", block)
+        self.assertIn("deny all;", block)
 
 
 if __name__ == "__main__":

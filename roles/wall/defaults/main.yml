@@ -69,6 +69,20 @@ wall_clickhouse_password: >-
   {{ (bao_clickhouse_wall_secrets | default({})).WALL_READER_PASSWORD
      | default('', true) }}
 
+# Repository dependency graph at /repo-graph/, from a private release that the
+# controller downloads (tasks/repo_graph.yml). It names private repositories, so
+# nginx answers only the SSO proxy, and only with the user Authelia set. An empty
+# address list refuses everyone.
+wall_repo_graph_repo: jpe-private/repo-graph-private
+wall_repo_graph_asset: repo-graph-site.tar.gz
+wall_repo_graph_dir: "{{ wall_home }}/repo-graph"
+wall_repo_graph_ingress_ips: >-
+  {{ groups.get('traefik_group', [])
+     | map('extract', hostvars['localhost']['tofu_data']['containers'])
+     | map(attribute='ip') | list }}
+wall_bao_addr: "{{ lookup('env', 'BAO_ADDR') }}"
+wall_bao_token: "{{ lookup('env', 'BAO_TOKEN') | default(lookup('env', 'VAULT_TOKEN'), true) }}"
+
 wall_title: HOMELAB
 wall_refresh_seconds: 15
 # Non-PVE nodes shown as pending until their exporter exists:

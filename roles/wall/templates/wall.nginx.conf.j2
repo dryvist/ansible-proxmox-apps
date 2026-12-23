@@ -33,6 +33,24 @@ server {
 
     include wall-feed.conf;
 
+    location = /repo-graph {
+        return 301 /repo-graph/;
+    }
+
+    # Names private repositories. The proxy clears Remote-User on every route and
+    # only the sign-in gate sets it, so an empty one is a route without sign-in.
+    location ^~ /repo-graph/ {
+{% for ip in wall_repo_graph_ingress_ips %}
+        allow {{ ip }};
+{% endfor %}
+        deny all;
+        if ($http_remote_user = "") {
+            return 403;
+        }
+        alias {{ wall_repo_graph_dir }}/current/;
+        add_header Cache-Control "private, no-cache" always;
+    }
+
     location / {
         add_header Cache-Control "no-cache" always;
         try_files $uri $uri/ =404;

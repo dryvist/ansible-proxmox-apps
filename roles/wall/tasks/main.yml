@@ -248,3 +248,15 @@
   when: >-
     not ansible_check_mode or
     not (wall_nginx_service.changed | default(false))
+
+# Last, so a failed download leaves the rest of the wall serving.
+- name: Install the repository graph
+  ansible.builtin.include_tasks: repo_graph.yml
+  when:
+    - not ansible_check_mode
+    - wall_bao_token | length > 0
+
+- name: Warn that the repository graph was not refreshed
+  ansible.builtin.debug:
+    msg: No OpenBao token in this run's environment, so /repo-graph/ keeps its installed release.
+  when: wall_bao_token | length == 0
