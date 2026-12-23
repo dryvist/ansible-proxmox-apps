@@ -119,7 +119,10 @@ ansible-playbook playbooks/verify-approle-ttls.yml
 # running containers) and a health check that must see the same afterwards. A
 # failed host stops the run before the next batch. The apt upgrade runs with
 # service restarts held; the restart is a step of its own after the packages
-# are in place. Rerun one wave with the comma form of
+# are in place. Guests with another upgrade path (the groups in
+# guest_os_upgrade_left_out_groups, for example GPU guests) are left out, and
+# the run names each one with its reason at the end. Rerun one wave with the
+# comma form of
 # --limit; do not join group names with ':'. Under a wave limit the VM and
 # execution-plane plays match no hosts and skip.
 ansible-playbook -i inventory/hosts.yml playbooks/upgrade.yml \

@@ -16,8 +16,27 @@
 - name: Load infrastructure inventory
   import_playbook: site/00-load-and-telemetry.yml
 
+# The inventory groups decide which guests this upgrade does not own. Each such
+# guest is named with its reason at the end of the run.
+- name: Sort out the guests with another upgrade path
+  hosts: lxc_containers:vms:docker_vms:splunk_vms
+  gather_facts: false
+  tasks:
+    - name: Record why the guest is left out
+      ansible.builtin.set_fact:
+        guest_os_upgrade_left_out_reason: "{{ guest_os_upgrade_left_out_groups[_left_out_by | first] }}"
+      vars:
+        _left_out_by: "{{ guest_os_upgrade_left_out_groups | list | intersect(group_names) }}"
+      when: _left_out_by | length > 0
+
+    - name: Take the guest out of the upgrade
+      ansible.builtin.group_by:
+        key: guest_os_upgrade_left_out
+      changed_when: false
+      when: guest_os_upgrade_left_out_reason is defined
+
 - name: Upgrade stateless Debian LXC containers
-  hosts: "lxc_containers:!windows_group:!llm_vllm_group:!nixos_guests:!unmanaged_guests:!zammad_group:\
+  hosts: "lxc_containers:!guest_os_upgrade_left_out:!zammad_group:\
       !vikunja_group:!postgres_group:!postgres_ai_group:!mssql_group:!clickhouse_group:!authelia_group:\
       !openbao_group:!llm_router_group:!haproxy_group:!traefik_group:!technitium_dns_group:\
       !object_storage_group"
@@ -34,8 +53,7 @@
 - name: Upgrade stateful and user-facing Debian LXC containers one at a time
   hosts: "zammad_group:vikunja_group:postgres_group:postgres_ai_group:mssql_group:clickhouse_group:\
       authelia_group:openbao_group:llm_router_group:haproxy_group:traefik_group:technitium_dns_group:\
-      object_storage_group:&lxc_containers:!windows_group:!llm_vllm_group:!nixos_guests:\
-      !unmanaged_guests"
+      object_storage_group:&lxc_containers:!guest_os_upgrade_left_out"
   serial: 1
   max_fail_percentage: 0
   gather_facts: false
@@ -49,7 +67,7 @@
       ansible.builtin.import_tasks: tasks/guest-os-upgrade.yml
 
 - name: Upgrade Debian virtual machines
-  hosts: "vms:docker_vms:splunk_vms:!windows_group:!llm_vllm_group"
+  hosts: "vms:docker_vms:splunk_vms:!guest_os_upgrade_left_out"
   serial: 1
   max_fail_percentage: 0
   gather_facts: false
@@ -94,6 +112,19 @@
         cmd: shutdown -r +2
       changed_when: true
       when: guest_os_upgrade_reboot_required.stat.exists
+
+- name: Name the guests this run left out
+  hosts: localhost
+  gather_facts: false
+  become: false
+  tasks:
+    - name: Name each guest with its reason
+      ansible.builtin.debug:
+        msg: >-
+          {{ groups['guest_os_upgrade_left_out'] | default([]) | sort
+             | zip(groups['guest_os_upgrade_left_out'] | default([]) | sort
+                   | map('extract', hostvars, 'guest_os_upgrade_left_out_reason'))
+             | map('join', ': ') | list }}
 
 - name: Enforce the wall-clock budget
   import_playbook: site/budget-gate.yml

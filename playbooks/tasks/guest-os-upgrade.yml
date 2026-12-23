@@ -1,26 +1,25 @@
 ---
-# Shared steps of playbooks/upgrade.yml: end the hosts this upgrade does not
-# own (non-Debian and NVIDIA-driver guests), then apply the Debian distribution
-# upgrade with service restarts held and run afterwards.
+# Shared steps of playbooks/upgrade.yml: end the non-Debian guests, then apply
+# the Debian distribution upgrade with service restarts held and run afterwards.
 - name: Gather minimal guest facts
   ansible.builtin.setup:
     gather_subset:
       - min
 
-# NixOS and other non-Debian guests have their own update path.
+- name: Record that a non-Debian guest is left out
+  ansible.builtin.set_fact:
+    guest_os_upgrade_left_out_reason: "{{ ansible_facts.distribution }} is not Debian"
+  when: ansible_facts.os_family != 'Debian'
+
+- name: Take the non-Debian guest out of the upgrade
+  ansible.builtin.group_by:
+    key: guest_os_upgrade_left_out
+  changed_when: false
+  when: ansible_facts.os_family != 'Debian'
+
 - name: End the host on non-Debian guests
   ansible.builtin.meta: end_host
   when: ansible_facts.os_family != 'Debian'
-
-- name: Check for an NVIDIA driver
-  ansible.builtin.stat:
-    path: /proc/driver/nvidia/version
-  register: guest_os_upgrade_nvidia_driver
-
-# GPU-driver guests are upgraded by the AI serving and benchmark flow.
-- name: End the host on NVIDIA driver guests
-  ansible.builtin.meta: end_host
-  when: guest_os_upgrade_nvidia_driver.stat.exists
 
 - name: Wait for package locks and recover incomplete dpkg state
   ansible.builtin.import_role:

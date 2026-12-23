@@ -3,6 +3,9 @@
 """Contract for the standalone weekly Debian guest upgrade playbook."""
 
 from pathlib import Path
+import os
+import subprocess
+import tempfile
 import unittest
 
 import yaml
@@ -10,6 +13,9 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 PLAYS = yaml.safe_load((ROOT / "playbooks/upgrade.yml").read_text(encoding="utf-8"))
+SORT_PLAY = PLAYS[2]
+UPGRADE_PLAYS = PLAYS[3:7]
+NAME_PLAY = PLAYS[7]
 SHARED = yaml.safe_load((ROOT / "playbooks/tasks/guest-os-upgrade.yml").read_text(encoding="utf-8"))
 
 
@@ -28,14 +34,13 @@ class WeeklyGuestUpgradeContract(unittest.TestCase):
         self.assertEqual(PLAYS[1]["import_playbook"], "site/00-load-and-telemetry.yml")
 
     def test_every_run_upgrades_no_play_skips_a_schedule(self):
-        self.assertFalse(any(p.get("hosts") == "localhost" for p in PLAYS))
+        self.assertFalse(any(p["hosts"] == "localhost" for p in UPGRADE_PLAYS))
         self.assertFalse(any("guest_os_upgrade_skip" in t.get("when", "") for t in SHARED))
 
     def test_targets_and_batch_sizes(self):
-        stateless, guarded, vm, plane = PLAYS[2:6]
+        stateless, guarded, vm, plane = UPGRADE_PLAYS
         for play in (stateless, guarded, vm):
-            self.assertIn("!windows_group", play["hosts"])
-            self.assertIn("!llm_vllm_group", play["hosts"])
+            self.assertIn("!guest_os_upgrade_left_out", play["hosts"])
             self.assertEqual(play["max_fail_percentage"], 0)
         self.assertEqual(stateless["serial"], "10%")
         self.assertEqual(guarded["serial"], 1)
@@ -49,7 +54,7 @@ class WeeklyGuestUpgradeContract(unittest.TestCase):
             )
 
     def test_stateful_guests_are_in_their_own_serial_play_and_out_of_the_batches(self):
-        stateless, guarded, _vm, _plane = PLAYS[2:6]
+        stateless, guarded, _vm, _plane = UPGRADE_PLAYS
         named = [g for g in guarded["hosts"].split(":") if g and g[0] not in "&!"]
         self.assertGreaterEqual(len(named), 5)
         for group in ("zammad_group", "authelia_group", "openbao_group", "llm_router_group", "postgres_group"):
@@ -62,7 +67,7 @@ class WeeklyGuestUpgradeContract(unittest.TestCase):
         self.assertIn("&lxc_containers", guarded["hosts"])
 
     def test_health_check_wraps_the_serial_plays_only(self):
-        stateless, guarded, vm, plane = PLAYS[2:6]
+        stateless, guarded, vm, plane = UPGRADE_PLAYS
         for play in (guarded, vm):
             self.assertIs(play["vars"]["guest_os_upgrade_health_check"], True)
         for play in (stateless, plane):
@@ -79,13 +84,12 @@ class WeeklyGuestUpgradeContract(unittest.TestCase):
         self.assertEqual(len(reboot_verify), 1)
 
     def test_every_play_starts_with_the_window_gate(self):
-        for play in PLAYS[2:6]:
+        for play in UPGRADE_PLAYS:
             self.assertEqual(play["tasks"][0]["ansible.builtin.import_tasks"], "tasks/guest-os-upgrade-window.yml")
 
     def test_shared_steps_end_unowned_hosts_then_upgrade(self):
         ends = _when(SHARED, "ansible.builtin.meta")
         self.assertIn("ansible_facts.os_family != 'Debian'", ends)
-        self.assertIn("guest_os_upgrade_nvidia_driver.stat.exists", ends)
         _block, apt = _apt_task()
         self.assertEqual(apt["ansible.builtin.apt"]["upgrade"], "dist")
 
@@ -122,11 +126,36 @@ class WeeklyGuestUpgradeContract(unittest.TestCase):
         self.assertGreater(SHARED.index(restart), SHARED.index(block))
 
     def test_only_vms_reboot_and_the_plane_reboot_is_deferred(self):
-        stateless, guarded, vm, plane = PLAYS[2:6]
+        stateless, guarded, vm, plane = UPGRADE_PLAYS
         self.assertFalse(any("ansible.builtin.reboot" in t for t in stateless["tasks"] + guarded["tasks"]))
         self.assertTrue(any("ansible.builtin.reboot" in t for t in vm["tasks"]))
         shutdown = next(t for t in plane["tasks"] if "ansible.builtin.command" in t)
         self.assertEqual(shutdown["ansible.builtin.command"]["cmd"], "shutdown -r +2")
+
+    def test_a_guest_is_left_out_by_its_inventory_group_and_named(self):
+        inventory = {"all": {
+            "vars": yaml.safe_load((ROOT / "inventory/group_vars/all/guest_os_upgrade.yml").read_text(encoding="utf-8")),
+            "children": {
+                "lxc_containers": {"hosts": {"gpu-guest": {}, "plain-guest": {}, "nixos-guest": {}}},
+                "nvidia_gpu_group": {"hosts": {"gpu-guest": {}}},
+                "nixos_guests": {"hosts": {"nixos-guest": {}}},
+            },
+        }}
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "ansible.cfg").touch()
+            (Path(tmp) / "hosts.yml").write_text(yaml.safe_dump(inventory), encoding="utf-8")
+            (Path(tmp) / "play.yml").write_text(yaml.safe_dump([SORT_PLAY, NAME_PLAY]), encoding="utf-8")
+            done = subprocess.run(
+                ["ansible-playbook", "-i", "hosts.yml", "play.yml"],
+                cwd=tmp, capture_output=True, text=True, check=False,
+                env={**os.environ, "ANSIBLE_CONFIG": f"{tmp}/ansible.cfg", "ANSIBLE_LOCAL_TEMP": tmp,
+                     "ANSIBLE_NOCOLOR": "1"},
+            )
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        named = done.stdout.split("Name each guest with its reason")[1].split("PLAY RECAP")[0]
+        self.assertIn("gpu-guest: GPU guest, upgraded with the AI serving stack", named)
+        self.assertIn("nixos-guest: NixOS guest", named)
+        self.assertNotIn("plain-guest", named)
 
 
 if __name__ == "__main__":
