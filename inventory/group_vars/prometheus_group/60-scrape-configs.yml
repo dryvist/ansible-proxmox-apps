@@ -130,20 +130,25 @@ prometheus_stack_extra_scrape_configs: |
   {% endif %}
   {% if prometheus_stack_llm_gpu_metrics_guests | length > 0 %}
   # GPU engine metrics share the inventory-derived serving guests.
-  # Strata needs format=prometheus; llama-server in router mode needs model.
-  # vLLM, SGLang and plain llama-server ignore both parameters.
+  # Strata needs format=prometheus; the other engines ignore it.
+  # llama-server in router mode needs a model name, so it gets one target per model.
   - job_name: llm_gpu_engine
     scrape_interval: 5s
     scrape_timeout: 4s
     metrics_path: /metrics
     params:
       format: ["prometheus"]
-      model: ["qwen3.5-9b-4080"]
     static_configs:
   {% for guest in prometheus_stack_llm_gpu_metrics_guests %}
   {% set _acc = 'gpu-secondary' if guest.name in prometheus_stack_dcgm_exporter_secondary_guests
                 else 'gpu-primary' %}
+  {% for _model in prometheus_stack_llm_gpu_secondary_models if _acc == 'gpu-secondary' %}
+      - targets: ["{{ guest.address }}:{{ prometheus_stack_llm_gpu_engine_metrics_port }}"]
+        labels: {{ (guest.labels | combine({'accelerator': _acc, 'model_name': _model,
+                                            '__param_model': _model})) | to_json }}
+  {% else %}
       - targets: ["{{ guest.address }}:{{ prometheus_stack_llm_gpu_engine_metrics_port }}"]
         labels: {{ (guest.labels | combine({'accelerator': _acc})) | to_json }}
+  {% endfor %}
   {% endfor %}
   {% endif %}
