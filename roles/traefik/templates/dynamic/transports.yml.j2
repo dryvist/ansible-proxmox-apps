@@ -1,6 +1,7 @@
 {% set _insecure_routes = traefik_routes | selectattr('insecure_tls', 'defined') | selectattr('insecure_tls') | rejectattr('response_header_timeout') | list %}
 {% set _timed_routes = traefik_routes | selectattr('response_header_timeout', 'defined') | selectattr('response_header_timeout') | list %}
-{% if _insecure_routes or _timed_routes %}
+{% set _h2c_routes = traefik_routes | selectattr('scheme', 'defined') | selectattr('scheme', 'equalto', 'h2c') | rejectattr('response_header_timeout') | list %}
+{% if _insecure_routes or _timed_routes or _h2c_routes %}
 
   serversTransports:
 {% for route in _timed_routes %}
@@ -12,6 +13,7 @@
       forwardingTimeouts:
         dialTimeout: "{{ traefik_backend_dial_timeout }}"
         responseHeaderTimeout: "{{ route.response_header_timeout }}"
+        readIdleTimeout: "{{ traefik_backend_read_idle_timeout }}"
 {% if route.insecure_tls | default(false) %}
       insecureSkipVerify: true
 {% endif %}
@@ -31,4 +33,14 @@
       forwardingTimeouts:
         dialTimeout: "{{ traefik_backend_dial_timeout }}"
         responseHeaderTimeout: "{{ traefik_backend_response_header_timeout }}"
+        readIdleTimeout: "{{ traefik_backend_read_idle_timeout }}"
+{% endif %}
+{% if _h2c_routes %}
+    # Backends speaking HTTP/2 without TLS. All requests share one connection
+    # per backend, so it needs readIdleTimeout, which only a named transport has.
+    h2c-backend:
+      forwardingTimeouts:
+        dialTimeout: "{{ traefik_backend_dial_timeout }}"
+        responseHeaderTimeout: "{{ traefik_backend_response_header_timeout }}"
+        readIdleTimeout: "{{ traefik_backend_read_idle_timeout }}"
 {% endif %}
