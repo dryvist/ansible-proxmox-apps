@@ -72,7 +72,7 @@ class AgentSandboxCriblRoute(unittest.TestCase):
         self.assertEqual(inputs["connections"], [{"output": "cribl_stream_s2s"}])
 
     def test_s2s_destination_uses_shared_port(self):
-        output = render(
+        outputs = render(
             ROLE / "templates/cribl/outputs.yml.j2",
             {
                 "ansible_managed": "test",
@@ -84,7 +84,10 @@ class AgentSandboxCriblRoute(unittest.TestCase):
                     "gemini": 10313,
                 },
             },
-        )["outputs"]["cribl_stream_s2s"]
+        )["outputs"]
+        self.assertEqual({name: conf.get("onBackpressure") for name, conf in outputs.items()},
+                         dict.fromkeys(outputs, "queue"))
+        output = outputs["cribl_stream_s2s"]
 
         self.assertEqual(output["type"], "tcpjson")
         self.assertEqual(output["host"], "syslog.example.invalid")
