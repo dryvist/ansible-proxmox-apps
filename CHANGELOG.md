@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.178.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.177.0...v5.178.0) (2026-12-23)
+
+
+### Features
+
+* **cribl_stream:** archive raw traces and sessions to object storage ([#4966](https://github.com/dryvist/ansible-proxmox-apps/issues/4966)) ([2ccf0b3](https://github.com/dryvist/ansible-proxmox-apps/commit/2ccf0b3bbb76c5910abc6bb248bd5e628e40f627))
+
 ## [5.177.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.176.0...v5.177.0) (2026-12-23)
 
 
