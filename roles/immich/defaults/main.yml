@@ -39,6 +39,12 @@ immich_tz: "UTC"
 # lines of /proc/cpuinfo, which describe the physical host in a container guest.
 immich_cpu_cores: "{{ ansible_facts['processor_nproc'] }}"
 
+# When the three integrity checks run, in immich_tz. Each one starts an hour
+# after the one before. Cron weekday, 0 is Sunday.
+immich_integrity_checks_weekday: 0
+immich_integrity_checks_start_hour: 3
+immich_integrity_checks_minute: 7
+
 # Server: external services and secrets, set in inventory/group_vars.
 immich_db_host: ""
 immich_db_port: 5432
@@ -86,15 +92,19 @@ immich_config:
   backup:
     database:
       enabled: false
-  # Weekly on Saturday, in immich_tz (UTC): 03:07, 04:07 and 04:37 US Eastern
-  # standard time, the night from Friday to Saturday.
   integrityChecks:
     untrackedFiles:
-      cronExpression: "7 8 * * 6"
+      cronExpression: >-
+        {{ immich_integrity_checks_minute }} {{ immich_integrity_checks_start_hour }}
+        * * {{ immich_integrity_checks_weekday }}
     missingFiles:
-      cronExpression: "7 9 * * 6"
+      cronExpression: >-
+        {{ immich_integrity_checks_minute }} {{ immich_integrity_checks_start_hour | int + 1 }}
+        * * {{ immich_integrity_checks_weekday }}
     checksumFiles:
-      cronExpression: "37 9 * * 6"
+      cronExpression: >-
+        {{ immich_integrity_checks_minute }} {{ immich_integrity_checks_start_hour | int + 2 }}
+        * * {{ immich_integrity_checks_weekday }}
 
 # Test/orchestration toggle. When false (molecule) the role renders all config
 # but skips the live `docker compose up` and health check.
