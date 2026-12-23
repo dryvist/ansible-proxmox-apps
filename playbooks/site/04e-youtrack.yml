@@ -24,7 +24,7 @@
     youtrack_agent_hub_roles:
       - name: Agent Writer
         copy_from: Contributor
-        deny:
+        deny: &agent_denied_permissions
           - JetBrains.YouTrack.DELETE_ISSUE
           - JetBrains.YouTrack.DELETE_COMMENT
           - JetBrains.YouTrack.DELETE_ATTACHMENT_ISSUE
@@ -32,12 +32,22 @@
           - JetBrains.YouTrack.CREATE_ATTACHMENT_ISSUE
           - JetBrains.YouTrack.CREATE_ARTICLE_COMMENT
           - JetBrains.YouTrack.CREATE_ARTICLE
-    youtrack_agent_clerk_roles:
-      - role: Agent Writer
+      # Agent Writer that also sees issues whose visibility is restricted.
+      - name: Agent Restricted Writer
+        copy_from: Contributor
+        deny: *agent_denied_permissions
+        add:
+          - JetBrains.YouTrack.READ_HIDDEN_STUFF
+          - JetBrains.YouTrack.PRIVATE_READ_ISSUE
     # Comma-separated project keys, supplied by the deploy environment.
-    youtrack_agent_clerk_teams: >-
-      {{ lookup('env', 'YOUTRACK_AGENT_CLERK_TEAM_PROJECTS') | default('', true)
+    youtrack_agent_clerk_restricted_projects: >-
+      {{ lookup('env', 'YOUTRACK_AGENT_CLERK_RESTRICTED_PROJECTS') | default('', true)
          | split(',') | map('trim') | select | list }}
+    youtrack_agent_clerk_roles: >-
+      {{ [{'role': 'Agent Writer'}]
+         + (dict(youtrack_agent_clerk_restricted_projects
+                 | zip(['Agent Restricted Writer'] * (youtrack_agent_clerk_restricted_projects | length)))
+            | dict2items(key_name='project', value_name='role')) }}
     youtrack_closure_log_enabled: true
     youtrack_projects_declared:
       - short_name: EVAL

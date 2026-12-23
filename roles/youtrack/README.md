@@ -41,10 +41,9 @@ ansible-playbook -i inventory/hosts.yml playbooks/site.yml --tags youtrack
   named permanent YouTrack-scoped API token exists for the admin login and
   publishes newly minted values to its OpenBao leaf. The projects and closure-log
   app API calls use this token; Hub API calls continue to use the Hub token.
-- The clerk account joins the team of each project listed in
-  `youtrack_agent_clerk_teams`, which the play reads from the comma-separated
-  `YOUTRACK_AGENT_CLERK_TEAM_PROJECTS` variable. An empty list adds nothing.
-  The run stops if one of those teams holds a role with a delete permission.
+- The clerk account holds Agent Restricted Writer in each project listed in the
+  comma-separated `YOUTRACK_AGENT_CLERK_RESTRICTED_PROJECTS` variable. An empty
+  list adds nothing.
 - The clerk account is created through
   `jpe_ansible.youtrack.service_users` before token minting. Its Hub roles come
   from `youtrack_agent_clerk_roles`, which must be configured before enabling
@@ -58,6 +57,7 @@ ansible-playbook -i inventory/hosts.yml playbooks/site.yml --tags youtrack
   `YOUTRACK_YOUTRACK_EVAL_RW_API_TOKEN`; `youtrack_agent_eval_token_remint`
   defaults to false.
 - Agent Writer is Contributor without issue delete, comment delete or article writes; no agent account holds Contributor.
+- Agent Restricted Writer is Agent Writer that also sees issues whose visibility is restricted.
 - Set `youtrack_closure_log_enabled: true` to install the optional YouTrack
   closure-log app. Its Slack channel and bot token are read from the apps-domain
   OpenBao data supplied to the YouTrack play.
