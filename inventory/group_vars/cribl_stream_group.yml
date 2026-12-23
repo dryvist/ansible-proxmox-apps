@@ -56,6 +56,26 @@ cribl_stream_langfuse_secret_key: >-
      | default(undef(), true)
      | mandatory('Langfuse secret key unset: seed its leaf (local-llm domain) or set LANGFUSE_SECRET_KEY') }}
 
+# Raw trace archive: its bucket and add-only key come from the trace_archive_b2 record
+# (apps domain).
+cribl_stream_trace_archive_enabled: true
+cribl_stream_trace_archive_endpoint: >-
+  {{ (bao_trace_archive_b2_secrets | default({})).AWS_ENDPOINT_URL
+     | default(undef(), true)
+     | mandatory('trace archive AWS_ENDPOINT_URL missing: OpenBao fetch did not supply it') }}
+cribl_stream_trace_archive_bucket: >-
+  {{ (bao_trace_archive_b2_secrets | default({})).BUCKET
+     | default(undef(), true)
+     | mandatory('trace archive BUCKET missing: OpenBao fetch did not supply it') }}
+cribl_stream_trace_archive_access_key_id: >-
+  {{ (bao_trace_archive_b2_secrets | default({})).AWS_ACCESS_KEY_ID
+     | default(undef(), true)
+     | mandatory('trace archive AWS_ACCESS_KEY_ID missing: OpenBao fetch did not supply it') }}
+cribl_stream_trace_archive_secret_access_key: >-
+  {{ (bao_trace_archive_b2_secrets | default({})).AWS_SECRET_ACCESS_KEY
+     | default(undef(), true)
+     | mandatory('trace archive AWS_SECRET_ACCESS_KEY missing: OpenBao fetch did not supply it') }}
+
 # ClickHouse password for the cribl user (INSERT-only), read from the
 # ai/clickhouse-ingest KV path (clickhouse-ingest domain) with the same bao-first
 # and env fallback shape as the Langfuse pair above. Only rendered into the

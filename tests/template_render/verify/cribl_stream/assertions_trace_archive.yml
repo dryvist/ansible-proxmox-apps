@@ -1,0 +1,45 @@
+---
+- name: Render the inputs and outputs without and with the raw trace archive
+  vars:
+    _switch: "{{ {'cribl_stream_trace_archive_enabled': item == 'on'} }}"
+    cribl_stream_hec_namespace: "{{ collector_namespace }}"
+    cribl_stream_trace_archive_endpoint: "https://s3.region.example.invalid"
+    cribl_stream_trace_archive_session_inputs: "{{ _cribl_stream_defaults.cribl_stream_trace_archive_session_inputs }}"
+    cribl_stream_trace_archive_region: "{{ _cribl_stream_defaults.cribl_stream_trace_archive_region }}"
+    cribl_stream_trace_archive_access_key_id: "{{ _cribl_stream_defaults.cribl_stream_trace_archive_access_key_id }}"
+    cribl_stream_trace_archive_secret_access_key: >-
+      {{ _cribl_stream_defaults.cribl_stream_trace_archive_secret_access_key }}
+    cribl_stream_trace_archive_bucket: "{{ _cribl_stream_defaults.cribl_stream_trace_archive_bucket }}"
+    cribl_stream_trace_archive_file_seconds: "{{ _cribl_stream_defaults.cribl_stream_trace_archive_file_seconds }}"
+    cribl_stream_trace_archive_file_mb: "{{ _cribl_stream_defaults.cribl_stream_trace_archive_file_mb }}"
+    cribl_stream_trace_archive_open_files: "{{ _cribl_stream_defaults.cribl_stream_trace_archive_open_files }}"
+  ansible.builtin.set_fact:
+    _archive: >-
+      {{ _archive | default({}) | combine({item: {
+           'inputs': (lookup('template', _template_dir ~ '/inputs.yml.j2',
+                             template_vars=_switch) | from_yaml).inputs,
+           'outputs': (lookup('template', _template_dir ~ '/outputs.yml.j2',
+                              template_vars=_switch) | from_yaml).outputs}}) }}
+  loop: ['off', 'on']
+
+- name: Assert the archive is optional, comes first for spans and never drops
+  vars:
+    _off: "{{ _archive['off'] }}"
+    _on: "{{ _archive['on'] }}"
+    _otel: open_telemetry:in_otel
+    _spans: {output: trace_archive, pipeline: trace_archive_spans}
+    _sessions: {output: trace_archive, pipeline: trace_archive_sessions}
+  ansible.builtin.assert:
+    that:
+      - "'trace_archive' not in _off.outputs"
+      - _on.outputs | dict2items | rejectattr('key', 'equalto', 'trace_archive') | items2dict == _off.outputs
+      - _on.inputs[_otel].connections == [_spans] + _off.inputs[_otel].connections
+      - _on.inputs['tcpjson:in_cribl_s2s'].connections[:2] == [_spans, _sessions]
+      - _sessions in _on.inputs['tcpjson:in_ai_claude_code'].connections
+      - _on.outputs.trace_archive.onBackpressure == 'block'
+      - _on.outputs.trace_archive.onDiskFullBackpressure == 'block'
+      - _on.outputs.trace_archive.region == 'region'
+    fail_msg: >-
+      The raw trace archive must be an optional extra leg: off it changes
+      nothing, on it is the first connection of the span inputs and blocks
+      instead of dropping.
