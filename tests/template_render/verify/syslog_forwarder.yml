@@ -11,7 +11,7 @@
   vars:
     ansible_become: false
     _fixture_dir: "{{ render_tmp }}"
-    # Mirror roles/syslog_forwarder/defaults/main.yml with scrubbed values.
+    # Mirror jacobpevans.observability.syslog_forwarder defaults/main.yml with scrubbed values.
     syslog_forwarder_target_host: "syslog.pve.example.com"
     syslog_forwarder_target_port: 1517
     syslog_forwarder_protocol: tcp
@@ -44,7 +44,14 @@
       - file: /var/lib/docker/github-runner-diag/*/*.log
         tag: github-runner-diag
     syslog_forwarder_imfile_work_directory: /var/spool/rsyslog
-    _sf_template_dir: "../../../roles/syslog_forwarder/templates"
+    _sf_role_dir: >-
+      {{ lookup('ansible.builtin.first_found',
+                files=['syslog_forwarder'],
+                paths=(lookup('ansible.builtin.config', 'COLLECTIONS_PATHS')
+                       | map('regex_replace', '$',
+                             '/ansible_collections/jacobpevans/observability/roles')
+                       | list)) }}
+    _sf_template_dir: "{{ _sf_role_dir }}/templates"
 
   tasks:
     - name: Render the syslog forward rule to /tmp
@@ -205,7 +212,7 @@
     - name: Assert the limits drop-in task gates on a boolean test
       vars:
         _sf_tasks_file: >-
-          {{ playbook_dir ~ '/../../../roles/syslog_forwarder/tasks/main.yml' }}
+          {{ _sf_role_dir ~ '/tasks/main.yml' }}
         _sf_role_tasks: >-
           {{ lookup('ansible.builtin.file', _sf_tasks_file) | from_yaml }}
         _sf_limits_task: >-
@@ -236,12 +243,19 @@
   gather_facts: false
 
   vars_files:
-    - "{{ playbook_dir }}/../../../roles/syslog_forwarder/defaults/main.yml"
+    - "{{ _sf_role_dir }}/defaults/main.yml"
 
   vars:
     ansible_become: false
     _fixture_dir: "{{ render_tmp }}"
-    _sf_template_dir: "{{ playbook_dir }}/../../../roles/syslog_forwarder/templates"
+    _sf_role_dir: >-
+      {{ lookup('ansible.builtin.first_found',
+                files=['syslog_forwarder'],
+                paths=(lookup('ansible.builtin.config', 'COLLECTIONS_PATHS')
+                       | map('regex_replace', '$',
+                             '/ansible_collections/jacobpevans/observability/roles')
+                       | list)) }}
+    _sf_template_dir: "{{ _sf_role_dir }}/templates"
     tofu_data: >-
       {{ lookup('ansible.builtin.file', playbook_dir ~ '/../../inventory_load/tofu_inventory.json') | from_json }}
     syslog_forwarder_program_names:
@@ -312,13 +326,20 @@
   gather_facts: false
 
   vars_files:
-    - "{{ playbook_dir }}/../../../roles/syslog_forwarder/defaults/main.yml"
+    - "{{ _sf_role_dir }}/defaults/main.yml"
     - "{{ playbook_dir }}/../../../inventory/host_vars/iac-platform.yml"
 
   vars:
     ansible_become: false
     _fixture_dir: "{{ render_tmp }}"
-    _sf_template_dir: "{{ playbook_dir }}/../../../roles/syslog_forwarder/templates"
+    _sf_role_dir: >-
+      {{ lookup('ansible.builtin.first_found',
+                files=['syslog_forwarder'],
+                paths=(lookup('ansible.builtin.config', 'COLLECTIONS_PATHS')
+                       | map('regex_replace', '$',
+                             '/ansible_collections/jacobpevans/observability/roles')
+                       | list)) }}
+    _sf_template_dir: "{{ _sf_role_dir }}/templates"
     tofu_data: >-
       {{ lookup('ansible.builtin.file', playbook_dir ~ '/../../inventory_load/tofu_inventory.json') | from_json }}
     _expected_host_program_routes:

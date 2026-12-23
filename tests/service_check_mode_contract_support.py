@@ -2,11 +2,11 @@
 
 import yaml
 
-from health_probes_check_mode_support import REPO, _tasks_in
+from health_probes_check_mode_support import _tasks_in, role_file
 
 
 def _named_tasks(relative_path):
-    tasks = yaml.safe_load((REPO / "roles" / relative_path).read_text(encoding="utf-8"))
+    tasks = yaml.safe_load(role_file(f"roles/{relative_path}").read_text(encoding="utf-8"))
     return {task["name"]: task for task in _tasks_in(tasks) if "name" in task}
 
 

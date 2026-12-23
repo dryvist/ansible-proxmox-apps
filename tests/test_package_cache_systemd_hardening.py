@@ -2,15 +2,20 @@
 
 from pathlib import Path
 
+from health_probes_check_mode_support import role_file
+
 
 ROOT = Path(__file__).resolve().parent.parent
-SHARED_TEMPLATE = ROOT / "roles/_shared/templates/systemd-service-hardening.conf.j2"
+SHARED_TEMPLATES = (
+    ROOT / "roles/_shared/templates/systemd-service-hardening.conf.j2",
+    role_file("roles/devpi_server/tasks/main.yml").parents[2] / "_shared/templates/systemd-service-hardening.conf.j2",
+)
 SERVICE_UNITS = (
-    ROOT / "roles/devpi_server/templates/devpi-server.service.j2",
+    role_file("roles/devpi_server/templates/devpi-server.service.j2"),
     ROOT / "roles/verdaccio_cache/templates/verdaccio-cache.service.j2",
 )
 SERVICE_TASKS = (
-    ROOT / "roles/devpi_server/tasks/main.yml",
+    role_file("roles/devpi_server/tasks/main.yml"),
     ROOT / "roles/verdaccio_cache/tasks/main.yml",
 )
 DIRECTIVES = (
@@ -25,8 +30,8 @@ DIRECTIVES = (
 
 
 def test_package_cache_units_use_the_shared_hardening_template():
-    shared = SHARED_TEMPLATE.read_text(encoding="utf-8").splitlines()
-    assert shared == list(DIRECTIVES)
+    for shared_template in SHARED_TEMPLATES:
+        assert shared_template.read_text(encoding="utf-8").splitlines() == list(DIRECTIVES)
 
     for unit_path, tasks_path in zip(SERVICE_UNITS, SERVICE_TASKS, strict=True):
         unit = unit_path.read_text(encoding="utf-8")

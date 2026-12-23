@@ -217,7 +217,12 @@ def self_check() -> int:
     mapping = scenario_roles(known)
     failures: list[str] = []
 
-    empty = sorted(s for s, roles in mapping.items() if not roles)
+    # A scenario for a role of an installed collection resolves no local role; requirements.yml selects it.
+    empty = sorted(
+        s
+        for s, roles in mapping.items()
+        if not roles and "name: jacobpevans." not in (SCENARIO_DIR / s / "converge.yml").read_text(encoding="utf-8")
+    )
     if empty:
         failures.append(f"scenarios resolving no roles at all: {empty}")
 
