@@ -229,6 +229,20 @@
     fail_msg: "llm_to_clickhouse_{{ item }} does not mask credentials"
   loop: "{{ _ch.cribl_stream_clickhouse_tables }}"
 
+- name: Every mapping pipeline parses the raw line first and gives each line its own message id
+  ansible.builtin.assert:
+    quiet: true
+    that:
+      - "(_functions | selectattr('id', 'equalto', 'serde') | first).conf.srcField == '_raw'"
+      - "'C.Mask.md5(_raw)' in (_mapping[0].conf.add | items2dict(key_name='name'))['ch_message_id']"
+    fail_msg: "llm_to_clickhouse_{{ item }} maps an unparsed line, or lines without an id share one key"
+  loop: "{{ _ch.cribl_stream_clickhouse_tables }}"
+  vars:
+    _functions: >-
+      {{ (lookup('file', _fixture_dir ~ '/test_llm_to_clickhouse_' ~ item ~ '.yml') | from_yaml).functions }}
+    _ids: "{{ _functions | map(attribute='id') | list }}"
+    _mapping: "{{ _functions[(_ids.index('serde') + 1):] | selectattr('id', 'equalto', 'eval') | list }}"
+
 - name: Every mapping pipeline defines each ch_* field its columns read
   ansible.builtin.assert:
     quiet: true

@@ -17,23 +17,24 @@ functions:
     filter: "!(datatype || '').startsWith('antigravity-')"
     disabled: false
     conf: {}
+{{ lookup('ansible.builtin.template', cribl_stream_role_dir ~ '/templates/pipelines/session_fields.yml.j2') }}
   - id: eval
     filter: "true"
     disabled: false
     conf:
       add:
         # Antigravity events carry conversationId, type, created_at, workspace,
-        # tool_calls and content, with no id field and no model.
+        # tool_calls and content, with no id field.
         - name: ch_event_time
           value: "Number.isFinite(Date.parse(created_at || timestamp)) ? Date.parse(created_at || timestamp) / 1000 : _time"
         - name: ch_session_id
-          value: "String(conversationId || '')"
+          value: "String(conversationId || ch_source)"
         - name: ch_message_id
-          value: "String(step_index !== undefined && step_index !== null ? `${conversationId}:${step_index}` : '')"
+          value: "String(step_index !== undefined && step_index !== null ? step_index : C.Mask.md5(_raw))"
         - name: ch_role
           value: "String(type || '')"
         - name: ch_model
-          value: "''"
+          value: "String(model || '')"
         - name: ch_repo
           value: "String(repo || '')"
         - name: ch_cwd
