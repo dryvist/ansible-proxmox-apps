@@ -181,6 +181,23 @@ status_stack_guest_health_probes:
     port: 3000
     path: /api/health
 
+# Package caches, by kind: every cache host the inventory publishes plus the
+# image registry. Each host is probed with the request below for its kind.
+status_stack_package_cache_urls: >-
+  {{ tofu_data.cache_proxy_urls | default({})
+     | combine({'registry': ['http://' ~ package_cache_registry]}
+               if package_cache_registry | default('', true) else {}) }}
+# A small file a client really fetches, so a listening port with a broken
+# cache behind it still fails. The registry gets the API check only: a manifest
+# request would count against the pull limit of its upstream.
+status_stack_package_cache_probes:
+  apt_cache: /deb.debian.org/debian/dists/stable/InRelease
+  pypi_cache: /root/pypi/+simple/pip/
+  npm_cache: /is-number
+  raw_cache: /nixos_cache/nix-cache-info
+  registry: /v2/
+status_stack_package_cache_interval: 10m
+
 # --- AutoKuma sidecar (BigBoot/AutoKuma) — syncs Uptime Kuma monitors from
 # status_stack_monitor_targets via its own socket.io API, so Ansible never
 # needs the first-party Kuma API this role's README previously ruled out.

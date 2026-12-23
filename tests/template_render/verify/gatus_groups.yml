@@ -68,6 +68,16 @@
       langflow:
         port: 7860
         path: /health
+    status_stack_package_cache_interval: 10m
+    status_stack_package_cache_urls:
+      pypi_cache:
+        - "http://cache-a.example.test:3141"
+        - "http://cache-b.example.test:3141"
+      unknown_cache:
+        - "http://cache-a.example.test:9999"
+    status_stack_package_cache_probes:
+      pypi_cache: /root/pypi/+simple/pip/
+      npm_cache: /is-number
     dashboard_catalog_group_titles:
       apps: Apps
       ai: AI
@@ -281,6 +291,18 @@
         _dify_probe: "{{ status_stack_guest_health_probes.dify }}"
         _langflow: "{{ status_stack_monitor_targets.icmp | selectattr('name', 'eq', 'langflow') | first }}"
         _langflow_probe: "{{ status_stack_guest_health_probes.langflow }}"
+
+    - name: Assert every published cache host is probed and alerts on its first failure
+      ansible.builtin.assert:
+        that:
+          - _caches | map(attribute='name') | list == ['pypi-cache-cache-a', 'pypi-cache-cache-b']
+          - _caches[0].url == 'http://cache-a.example.test:3141/root/pypi/+simple/pip/'
+          - _caches[0].interval == '10m'
+          - _caches[0].conditions == ['[STATUS] == 200']
+          - _caches | map(attribute='alerts') | flatten | map(attribute='failure-threshold') | unique == [1]
+        fail_msg: "Package cache endpoints are wrong: {{ _caches }}"
+      vars:
+        _caches: "{{ _gatus.endpoints | selectattr('group', 'eq', 'package-cache') | list }}"
 
     - name: Assert ntfy urgent-topic routing still targets the real endpoint groups
       ansible.builtin.assert:
