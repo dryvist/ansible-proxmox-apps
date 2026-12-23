@@ -1,5 +1,14 @@
 # Changelog
 
+## [5.179.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.178.0...v5.179.0) (2026-12-23)
+
+
+### Features
+
+* **agent_sandbox:** set the shared telemetry labels on every job ([#4968](https://github.com/dryvist/ansible-proxmox-apps/issues/4968)) ([7c86519](https://github.com/dryvist/ansible-proxmox-apps/commit/7c865194be0b4eed94ab91d5d6770c09de0c378c))
+* **cribl_stream:** store the router's text once in the raw archive ([#4970](https://github.com/dryvist/ansible-proxmox-apps/issues/4970)) ([f049f6e](https://github.com/dryvist/ansible-proxmox-apps/commit/f049f6eb99c4bdb70b93c0f0b6853e673107a1bb))
+* **grafana_stack:** alert before a Cribl Stream disk reaches its write limit ([#4971](https://github.com/dryvist/ansible-proxmox-apps/issues/4971)) ([92c381f](https://github.com/dryvist/ansible-proxmox-apps/commit/92c381fce9e2c737966617595c7f9e3e7d03cd54))
+
 ## [5.178.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.177.0...v5.178.0) (2026-12-23)
 
 
