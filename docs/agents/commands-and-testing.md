@@ -196,6 +196,7 @@ levers, in order of effect:
 | Check | Command | When |
 | --- | --- | --- |
 | Ansible lint | `ansible-lint` | pre-commit, every PR |
+| Test suite and template rendering | `pre-commit run pytest --hook-stage pre-push --all-files` | before a push, every PR |
 | Playbook syntax | `ansible-playbook --syntax-check` | every PR (CI) |
 | Inventory group validation | see below | every PR (CI) |
 | Converge-telemetry contract | `python3 tests/test_converge_telemetry.py` | every PR (CI) |
