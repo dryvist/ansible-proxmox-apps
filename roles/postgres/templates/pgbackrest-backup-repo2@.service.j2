@@ -1,0 +1,15 @@
+[Unit]
+# {{ ansible_managed }}
+# Started by pgbackrest-backup@%i.service. After= orders it behind that unit
+# whether the repo1 backup succeeds or fails, so repo2 gets its backup while
+# repo1 is unreachable, and the two never compete for the stanza's backup lock.
+Description=pgBackRest %i backup to repo2 for stanza {{ postgres_pgbackrest_stanza }}
+After=pgbackrest-backup@%i.service
+
+[Service]
+Type=oneshot
+User=postgres
+Group=postgres
+ExecStart=/usr/bin/pgbackrest --stanza={{ postgres_pgbackrest_stanza }} --repo=2 --type=%i backup
+# A base backup to remote S3 can take a long time; never wedge it on a timeout.
+TimeoutStartSec=0

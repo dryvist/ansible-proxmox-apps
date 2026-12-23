@@ -1,8 +1,7 @@
 ---
 # Object-storage PITR tier: pgBackRest archives WAL continuously and takes
 # scheduled base backups to an S3-compatible endpoint (repo1 = RustFS, and the
-# offsite repo2 when enabled — pgBackRest writes both itself; an out-of-band
-# mirror used to fill that role and silently copied a truncated subset, #1027).
+# offsite repo2 when enabled).
 # Archiving and base backups are primary-only — a standby's WAL arrives via
 # streaming, and archive_command runs on the primary. The standby still gets the
 # config file, and gives up any backup timer it kept from an earlier primary
@@ -23,10 +22,8 @@
           - postgres_backup_repo2_s3_access_key_id | length > 0
           - postgres_backup_repo2_s3_secret_access_key | length > 0
         fail_msg: >-
-          The offsite repo2 is enabled but its endpoint/credentials are unset.
-          Set POSTGRES_BACKUP_REPO2_S3_ENDPOINT,
-          POSTGRES_BACKUP_REPO2_S3_ACCESS_KEY_ID, and
-          POSTGRES_BACKUP_REPO2_S3_SECRET_ACCESS_KEY.
+          The offsite repo2 is enabled but the postgres_backup_b2 record is
+          missing or lacks its endpoint or credentials.
         quiet: true
       when: postgres_pgbackrest_repo2_enabled | bool
 
@@ -41,12 +38,13 @@
             postgres_pgbackrest_repo1_cipher_type == 'none'
             or postgres_pgbackrest_repo1_cipher_pass | length > 0
           - >-
-            postgres_pgbackrest_repo2_cipher_type == 'none'
+            not (postgres_pgbackrest_repo2_enabled | bool)
+            or postgres_pgbackrest_repo2_cipher_type == 'none'
             or postgres_pgbackrest_repo2_cipher_pass | length > 0
         fail_msg: >-
           A pgBackRest cipher type is set but its passphrase is empty. Set
-          POSTGRES_PGBACKREST_REPO1_CIPHER_PASS and/or
-          POSTGRES_PGBACKREST_REPO2_CIPHER_PASS. Store the passphrase OFF the
+          POSTGRES_PGBACKREST_REPO1_CIPHER_PASS for repo1, or REPO_CIPHER_PASS
+          in the postgres_backup_b2 record for repo2. Store the passphrase OFF the
           guest and confirm it is readable BEFORE the stanza is created — a
           passphrase that lives only on the guest makes every backup
           unreadable the moment the guest is lost.
@@ -170,6 +168,15 @@
       register: postgres_pgbackrest_info
       changed_when: false
       check_mode: false
+
+    - name: Deploy the instanced pgBackRest repo2 backup service
+      ansible.builtin.template:
+        src: pgbackrest-backup-repo2@.service.j2
+        dest: /etc/systemd/system/pgbackrest-backup-repo2@.service
+        owner: root
+        group: root
+        mode: "0644"
+      when: postgres_pgbackrest_repo2_enabled | bool
 
     - name: Deploy the instanced pgBackRest backup service
       ansible.builtin.template:
@@ -330,7 +337,8 @@
         state: absent
       loop: >-
         {{ (postgres_pgbackrest_stale_timers.files | map(attribute='path') | list)
-           + ['/etc/systemd/system/pgbackrest-backup@.service'] }}
+           + ['/etc/systemd/system/pgbackrest-backup@.service',
+              '/etc/systemd/system/pgbackrest-backup-repo2@.service'] }}
       notify: Reload systemd daemon
 
 # =============================================================================
