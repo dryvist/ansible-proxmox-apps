@@ -5,8 +5,10 @@ from pathlib import Path
 
 import yaml
 
+from health_probes_check_mode_support import role_file
+
 ROOT = Path(__file__).resolve().parent.parent
-ROLE = ROOT / "roles" / "devpi_server"
+ROLE = role_file("roles/devpi_server/tasks/main.yml").parents[1]
 SHORTCUT = (
     "shortcut: no byte cap upstream; the data is a disposable pull-through cache; "
     "if the guest's disk alert fires, stop the service and clear this directory."
@@ -66,7 +68,7 @@ def test_baseline_play_targets_the_apt_cache_group():
     assert play["hosts"] == "apt_cacher_group"
     # raw_cache first: verdaccio_cache fetches its Node.js runtime through it.
     assert play["roles"][0]["role"] == "raw_cache"
-    assert play["roles"][1]["role"] == "devpi_server"
+    assert play["roles"][1]["role"] == "jacobpevans.ci.devpi_server"
     assert play["roles"][2]["role"] == "verdaccio_cache"
     assert play["tags"] == ["package_caches"]
     # Smart gathering skips hosts that hold delegated facts, so the play gathers them itself.

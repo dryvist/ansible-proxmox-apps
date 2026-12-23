@@ -5,6 +5,8 @@ import unittest
 
 import yaml
 
+from health_probes_check_mode_support import role_file
+
 
 REPO = Path(__file__).resolve().parents[1]
 READ_ONLY_PROBES = {
@@ -119,7 +121,7 @@ def load_sandbox_tasks(path):
 class GitHubRunnerDataDiskCheckMode(unittest.TestCase):
     def test_read_only_probes_run_in_check_mode(self):
         for relative_path, task_names in READ_ONLY_PROBES.items():
-            tasks = yaml.safe_load((REPO / relative_path).read_text(encoding="utf-8"))
+            tasks = yaml.safe_load(role_file(relative_path).read_text(encoding="utf-8"))
             for name in task_names:
                 with self.subTest(task=name, path=relative_path):
                     task = task_by_name(tasks, name)
@@ -159,7 +161,7 @@ class GitHubRunnerDataDiskCheckMode(unittest.TestCase):
 
     def test_sandbox_state_changes_keep_check_mode_enabled(self):
         for relative_path in EDITED_SANDBOX_TASK_FILES:
-            tasks = yaml.safe_load((REPO / relative_path).read_text(encoding="utf-8"))
+            tasks = yaml.safe_load(role_file(relative_path).read_text(encoding="utf-8"))
             for task in iter_tasks(tasks):
                 if is_state_changing(task):
                     with self.subTest(task=task.get("name"), path=relative_path):

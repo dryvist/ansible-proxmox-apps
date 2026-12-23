@@ -2,6 +2,8 @@ from pathlib import Path
 
 import yaml
 
+from health_probes_check_mode_support import role_file
+
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -35,7 +37,7 @@ def test_gpu_engine_logs_route_to_ai_ingest_or_timing_sources():
     ]
 
     syslog_defaults = yaml.safe_load(
-        (ROOT / "roles/syslog_forwarder/defaults/main.yml").read_text(encoding="utf-8")
+        role_file("roles/syslog_forwarder/defaults/main.yml").read_text(encoding="utf-8")
     )
     assert syslog_defaults["syslog_forwarder_target_port"] == (
         "{{ tofu_data.constants.syslog_ports.linux }}"

@@ -1,10 +1,9 @@
-from pathlib import Path
-
 import yaml
 
+from health_probes_check_mode_support import role_file
 
-ROOT = Path(__file__).resolve().parents[1]
-MAIN = ROOT / "roles" / "proxmox_backup_server" / "tasks" / "main.yml"
+
+MAIN = role_file("roles/proxmox_backup_server/tasks/main.yml")
 START = "Start and enable the Proxmox Backup Server services"
 
 

@@ -3,7 +3,7 @@
 import pytest
 import yaml
 
-from health_probes_check_mode_support import REPO, _tasks_in
+from health_probes_check_mode_support import REPO, _tasks_in, role_file
 
 
 GUARDED_UNARCHIVES = (
@@ -60,7 +60,7 @@ def test_unarchive_skips_only_when_check_mode_simulates_a_required_input(
 ):
     tasks = {
         task["name"]: task
-        for task in _tasks_in(yaml.safe_load((REPO / relative_path).read_text(encoding="utf-8")))
+        for task in _tasks_in(yaml.safe_load(role_file(relative_path).read_text(encoding="utf-8")))
     }
     unarchive = tasks[unarchive_name]
     condition = unarchive.get("when", "")

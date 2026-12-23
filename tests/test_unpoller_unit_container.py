@@ -4,11 +4,12 @@
 starts unpoller with the role's config file."""
 
 import unittest
-from pathlib import Path
 
 import jinja2
 
-TEMPLATE = Path(__file__).resolve().parent.parent / "roles" / "unpoller" / "templates" / "unpoller.service.j2"
+from health_probes_check_mode_support import role_file
+
+TEMPLATE = role_file("roles/unpoller/templates/unpoller.service.j2")
 
 
 def render(container_rc):
