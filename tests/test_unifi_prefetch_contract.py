@@ -13,7 +13,7 @@ These render the REAL expressions out of the role defaults, never a
 reimplementation, and check every wire this design decision depends on:
   - the "apps" domain declares the infrastructure/unifi path
   - the apps AppRole's policy actually grants read on that exact path
-  - unifi_metrics_group is scoped into the domains this run's --limit fetches
+  - unpoller's group is scoped into the domains this run's --limit fetches
   - the role defaults resolve from the prefetch fact ONLY: an env var of the
     same name is ignored (no hidden second source), and an empty fact fails
     loud (mandatory)
@@ -93,12 +93,10 @@ def test_apps_approle_policy_grants_read_on_infrastructure_unifi():
     assert not any("infrastructure/*" in line for line in path_declarations)
 
 
-def test_unifi_metrics_group_is_scoped_into_the_apps_domain_fetch():
+def test_unpoller_group_is_scoped_into_the_apps_domain_fetch():
     with (ROOT / "playbooks/site/vars/openbao_secrets_domain_groups.yml").open() as f:
         domain_groups = yaml.safe_load(f)["openbao_secrets_domain_groups"]
 
-    assert "unifi_metrics_group" in domain_groups["apps"]
-    # unpoller runs on cribl_stream_group -- must not have regressed.
     assert "cribl_stream_group" in domain_groups["apps"]
 
 
