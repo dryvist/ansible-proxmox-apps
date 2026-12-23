@@ -271,12 +271,15 @@ class TraceContract(unittest.TestCase):
         for name in ['otel_traces', 'otel_traces_phoenix']:
             pipeline = render(name)
             self.assertEqual(pipeline['functions'][0]['id'], 'drop')
-            self.assertTrue(any(step['id'] == 'mask' and step['conf']['rules'] for step in pipeline['functions']))
+            mask = next(step['conf'] for step in pipeline['functions'] if step['id'] == 'mask')
+            self.assertTrue(mask['rules'])
+            self.assertEqual(mask['fields'], ['attributes.*'])
 
 
 class RouterTextCut(unittest.TestCase):
     def test_storage_legs_lose_router_text_and_keep_everything_else(self):
-        text = {'gen_ai.input.messages': 'q', 'output.value': 'a', 'llm.input_messages.0.message.content': 'q'}
+        text = {'gen_ai.input.messages': 'q', 'output.value': 'a', 'llm.input_messages.0.message.content': 'q',
+                'langfuse.observation.input': 'q', 'langfuse.observation.output': 'a'}
         other = {'gen_ai.request.model': 'm', 'llm.token_count.prompt': 5}
         for pipeline in ('otel_traces', 'otel_traces_phoenix'):
             for service, kept in (('litellm', set()), ('another-sender', set(text))):

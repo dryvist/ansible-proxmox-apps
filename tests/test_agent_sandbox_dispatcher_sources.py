@@ -1,6 +1,7 @@
 """The dispatcher wrapper sources every pinned helper, in the upstream build order."""
 
 from pathlib import Path
+import re
 import unittest
 
 import yaml
@@ -62,6 +63,13 @@ class DispatcherSources(unittest.TestCase):
         self.assertEqual(
             defaults["agent_sandbox_dispatch_image"], "{{ agent_sandbox_zcode_web_image }}"
         )
+
+    def test_image_label_is_the_name_without_tag_and_digest(self):
+        defaults = yaml.safe_load((ROLE / "defaults/main/00-runtime.yml").read_text())
+        label = defaults["agent_sandbox_dispatch_otel_resource_attributes"]
+        pattern = re.search(r"agent_sandbox_dispatch_image \| regex_replace\('([^']+)', ''\)", label)[1]
+        for suffix in ("", ":1.2", "@sha256:ab", ":1.2@sha256:ab"):
+            self.assertEqual(re.sub(pattern, "", "registry.example:5000/org/app" + suffix), "registry.example:5000/org/app")
 
 
 if __name__ == "__main__":

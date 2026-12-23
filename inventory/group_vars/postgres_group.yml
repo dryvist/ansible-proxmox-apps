@@ -25,6 +25,11 @@ postgres_database_consumer_cluster: postgres-apps
 # package never follows PGDG's newest major on its own.
 postgres_version: "18"
 
+# Encrypted offsite copy of every backup and WAL segment. pgBackRest drops WAL for
+# every repo once the queue is full, so the queue is sized for a long outage of one.
+postgres_pgbackrest_repo2_enabled: false
+postgres_pgbackrest_queue_max: 16GiB
+
 # Immich accepts pgvector >=0.5 <1, and PGDG also ships 1.x.
 postgres_extension_package_versions:
   vector: "0.8*"
@@ -127,4 +132,4 @@ systemd_restart_policy_services:
 # [.] keeps the dot literal without a backslash, which systemd ExecStart parsing would consume.
 node_exporter_extra_args:
   - --collector.systemd
-  - '--collector.systemd.unit-include=(postgresql@.*|pgbackrest-backup@.*)[.]service'
+  - '--collector.systemd.unit-include=(postgresql@.*|pgbackrest-backup.*)[.]service'
