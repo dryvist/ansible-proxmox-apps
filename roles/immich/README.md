@@ -46,7 +46,7 @@ python3 scripts/install_galaxy_requirements.py
 | `immich_ml_urls` | `[]` | Machine-learning URLs, tried in order |
 | `immich_ml_gpu` | `false` | Run the CUDA image and reserve a GPU |
 | `immich_cpu_cores` | cores the guest may use | Cores the server may use (`CPU_CORES`) |
-| `immich_config` | OIDC only, storage template, no DB dump, weekly integrity checks | Rendered to `IMMICH_CONFIG_FILE` |
+| `immich_config` | OIDC only, storage template, no DB dump, integrity checks weekly on Saturday from 08:07 UTC | Rendered to `IMMICH_CONFIG_FILE` |
 | `immich_manage_services` | `true` | False (molecule) renders config but skips compose up |
 
 ## Usage
