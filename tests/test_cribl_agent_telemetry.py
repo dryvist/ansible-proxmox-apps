@@ -26,6 +26,9 @@ class AgentTelemetry(unittest.TestCase):
                 aliases = {f'litellm.metadata.{k}': v for k, v in self.tags.items()}
                 actual = enrich(leg, aliases)['attributes']
                 self.assertEqual({k: actual[k] for k in self.tags}, self.tags)
+                standard = {'gen_ai.agent.name': 'tool'}
+                self.assertEqual(enrich(leg, standard)['attributes']['agent'], 'tool')
+                self.assertEqual(enrich(leg, {}, resource={'attributes': standard})['attributes']['agent'], 'tool')
 
     def test_start_labels_reach_stores(self):
         labels = {'service.name': 'zcode', 'service.version': '1', 'host.name': 'node',
