@@ -61,13 +61,15 @@ functions:
           value: >-
             /^\d+$/.test(String(attributes['gen_ai.usage.output_tokens']))
             ? Number(attributes['gen_ai.usage.output_tokens']) : undefined
-        # Subtract integer nanoseconds before converting to avoid epoch rounding.
+        # Subtract seconds and nanoseconds apart to avoid epoch rounding.
         - name: duration_seconds
           value: >-
             /^\d+$/.test(String(__e.start_time_unix_nano != null ? __e.start_time_unix_nano : __e.startTimeUnixNano)) &&
             /^\d+$/.test(String(__e.end_time_unix_nano != null ? __e.end_time_unix_nano : __e.endTimeUnixNano))
-            ? Number(BigInt(__e.end_time_unix_nano != null ? __e.end_time_unix_nano : __e.endTimeUnixNano) -
-            BigInt(__e.start_time_unix_nano != null ? __e.start_time_unix_nano : __e.startTimeUnixNano)) / 1e9 : undefined
+            ? Number(String(__e.end_time_unix_nano != null ? __e.end_time_unix_nano : __e.endTimeUnixNano).slice(0, -9)) -
+            Number(String(__e.start_time_unix_nano != null ? __e.start_time_unix_nano : __e.startTimeUnixNano).slice(0, -9)) +
+            (Number(String(__e.end_time_unix_nano != null ? __e.end_time_unix_nano : __e.endTimeUnixNano).slice(-9)) -
+            Number(String(__e.start_time_unix_nano != null ? __e.start_time_unix_nano : __e.startTimeUnixNano).slice(-9))) / 1e9 : undefined
   - id: aggregation
     filter: >-
       __e.__otlp && __e.__otlp.type === 'traces' &&
