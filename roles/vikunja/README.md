@@ -40,8 +40,8 @@ Every caller that the shared registry gives app logins (`agent_callers_app_login
 from `dryvist.homelab.agent_callers`, rows with `app: vikunja` and
 `caller: true`) is an active role too, with no row, switch or variable in this
 repository: the play loads the registry, and `vikunja_agent_caller_scope`
-gives each such caller the workstation's project reach and the workstation
-token with every delete action dropped. Its bot user is `svc-agent-<caller>`,
+gives each such caller the workstation's project reach, with the Hermes board
+read-only, and the workstation token with every delete action dropped. Its bot user is `svc-agent-<caller>`,
 and its store leaves and field names come from its registry row. A login
 password is read from `vikunja_agent_passwords` by the row's `password_field`,
 so a new agent needs no password variable of its own.
