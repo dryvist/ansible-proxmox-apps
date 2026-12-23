@@ -73,6 +73,7 @@ class TraceArchivePath(unittest.TestCase):
 
     def test_the_routers_text_is_stored_once_and_never_lost(self):
         copies = {'input.value': 'Q', 'llm.input_messages.0.message.content': 'Q',
+                  'langfuse.observation.input': '[Q]', 'langfuse.observation.output': '[A]',
                   'output.value': 'A', 'llm.output_messages.0.message.content': 'A', 'llm.is_streaming': True}
         router = {'service.name': 'litellm'}
         both, question_only, other = (stored[1] for stored in archive(
