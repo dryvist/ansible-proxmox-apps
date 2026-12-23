@@ -213,7 +213,7 @@ Production load balancer on a dedicated LXC container.
 - Forwards netflow/IPFIX traffic (TCP/UDP) to Cribl Stream LXC containers
 - HAProxy stats dashboard available (port from `tofu_data.constants`)
 
-See `roles/haproxy/README.md` for details.
+See the `haproxy` role of the [platform collection](https://github.com/jpe-ansible/ansible-collection-platform) for details.
 
 ### apt_cacher_ng
 
@@ -307,19 +307,12 @@ ansible-proxmox-apps/
     │   ├── tasks/main.yml
     │   ├── handlers/main.yml
     │   └── templates/
-    ├── cribl_stream/
-    │   ├── README.md
-    │   ├── defaults/main.yml
-    │   ├── tasks/main.yml
-    │   ├── handlers/main.yml
-    │   └── templates/
-    └── haproxy/
+    └── cribl_stream/
         ├── README.md
         ├── defaults/main.yml
         ├── tasks/main.yml
         ├── handlers/main.yml
         └── templates/
-            └── haproxy.cfg.j2
 ```
 
 ## Linting

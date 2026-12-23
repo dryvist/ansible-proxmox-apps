@@ -7,7 +7,7 @@
   vars:
     ansible_become: false
     _fixture_dir: "{{ render_tmp }}"
-    # Mirror roles/mcp_gateway/defaults/main.yml
+    # Mirror jacobpevans.ci.mcp_gateway defaults/main.yml
     mcp_gateway_port: 4444
     mcp_gateway_db_path: /var/lib/mcp-gateway/mcp.db
     mcp_gateway_admin_user: admin
@@ -15,7 +15,14 @@
     mcp_gateway_jwt_secret: "test-placeholder"
     mcp_gateway_encryption_secret: "test-placeholder"
     mcp_gateway_upstream_servers: []
-    _template_dir: "../../../roles/mcp_gateway/templates"
+    _role_dir: >-
+      {{ lookup('ansible.builtin.first_found',
+                files=['mcp_gateway'],
+                paths=(lookup('ansible.builtin.config', 'COLLECTIONS_PATHS')
+                       | map('regex_replace', '$',
+                             '/ansible_collections/jacobpevans/ci/roles')
+                       | list)) }}
+    _template_dir: "{{ _role_dir }}/templates"
 
   tasks:
     - name: Render mcp-gateway.env.j2 to the fixture directory

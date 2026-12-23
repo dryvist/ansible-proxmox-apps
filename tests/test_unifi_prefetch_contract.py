@@ -27,6 +27,7 @@ import yaml
 from ansible.parsing.dataloader import DataLoader
 from ansible.template import Templar, trust_as_template
 
+from health_probes_check_mode_support import role_file
 from secrets_collection_support import SECRETS_DOMAIN_CATALOG, read_secrets_role
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -38,6 +39,9 @@ FAKE_PASS = "s3cr3t"
 
 def _read_role_defaults(role: str, roles_dir: Path = ROOT / "roles") -> dict:
     """Load role defaults, merging defaults/main/*.yml like Ansible does."""
+    if not (roles_dir / role).is_dir():
+        return yaml.safe_load(role_file(f"roles/{role}/defaults/main.yml").read_text(encoding="utf-8"))
+
     single = roles_dir / role / "defaults" / "main.yml"
     if single.exists():
         return yaml.safe_load(single.read_text(encoding="utf-8"))

@@ -1,10 +1,9 @@
-from pathlib import Path
-
 import yaml
 
+from health_probes_check_mode_support import role_file
 
-ROOT = Path(__file__).resolve().parents[1]
-TASKS_DIR = ROOT / "roles" / "proxmox_backup_server" / "tasks"
+
+TASKS_DIR = role_file("roles/proxmox_backup_server/tasks/main.yml").parent
 REMOVAL_FILE = "remove_enterprise_sources.yml"
 REFRESH_FILE = "apt_refresh.yml"
 

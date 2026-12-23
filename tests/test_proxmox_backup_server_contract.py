@@ -12,8 +12,10 @@ from pathlib import Path
 import yaml
 from jinja2 import Environment
 
+from health_probes_check_mode_support import role_file
+
 REPO = Path(__file__).resolve().parents[1]
-ROLE = REPO / "roles" / "proxmox_backup_server"
+ROLE = role_file("roles/proxmox_backup_server/tasks/main.yml").parents[1]
 TASKS = ROLE / "tasks"
 TEMPLATES = ROLE / "templates"
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.180.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.180.0...v5.180.1) (2026-12-23)
+
+
+### Bug Fixes
+
+* **cribl_stream:** keep stored lines valid JSON after the email mask ([#4988](https://github.com/dryvist/ansible-proxmox-apps/issues/4988)) ([c9cdc20](https://github.com/dryvist/ansible-proxmox-apps/commit/c9cdc20b8605e81a98f05bd542856e5cf61ce8f2))
+
 ## [5.180.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.179.0...v5.180.0) (2026-12-23)
 
 
