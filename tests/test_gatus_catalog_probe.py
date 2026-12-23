@@ -20,7 +20,8 @@ GUEST_HEALTH_PROBES = yaml.safe_load(DEFAULTS.read_text())["status_stack_guest_h
 
 
 def render(services: list[dict], dashboard_catalog_services: list[dict] | None = None,
-           monitor_targets: dict | None = None) -> dict[str, dict]:
+           monitor_targets: dict | None = None, keystones: tuple = (), oidc_clients: tuple = (),
+           authenticated: tuple = ()) -> dict[str, dict]:
     # If dashboard_catalog_services not specified, default to services for backward compatibility.
     if dashboard_catalog_services is None:
         dashboard_catalog_services = services
@@ -45,9 +46,10 @@ def render(services: list[dict], dashboard_catalog_services: list[dict] | None =
         status_stack_ui_dashboard_heading="Homelab Status",
         status_stack_authelia_public_url="https://authelia.example.test",
         status_stack_deadman_token="test-token",
-        status_stack_kuma_keystones=[],
-        status_stack_oidc_clients=[],
-        status_stack_authenticated_endpoints=[],
+        status_stack_kuma_keystones=keystones,
+        status_stack_oidc_clients=oidc_clients,
+        status_stack_oidc_probe_state="probe",
+        status_stack_authenticated_endpoints=authenticated,
         status_stack_monitor_targets=(
             {"icmp": [], "tcp": [], "http": []}
             if monitor_targets is None else monitor_targets
@@ -80,12 +82,28 @@ class GatusCatalogProbe(unittest.TestCase):
                       "probe_url": "http://guest:80"}])["pub"]
         self.assertEqual(ep["url"], "https://pub.example.test")
         self.assertEqual(ep["conditions"], [
+            "[CONNECTED] == true",
             "[STATUS] < 500",
             "[STATUS] != 504",
             "[BODY] != pat(*invalid_client*)",
             "[RESPONSE_TIME] < 3000",
             "[CERTIFICATE_EXPIRATION] > 240h",
         ])
+
+    def test_every_status_limit_also_requires_a_connection(self):
+        # Gatus reports status 0 when nothing answers, and 0 is below any limit.
+        url = "https://app.example.test"
+        endpoints = render(
+            services=[{"name": "app", "url": url}],
+            keystones=({"name": "Key", "url": url},),
+            oidc_clients=({"name": "client", "client_id": "client", "redirect_uri": url},),
+            authenticated=({"name": "api", "url": url},),
+        )
+        self.assertEqual(set(endpoints), {"app", "keystone-Key", "oidc-client", "api-authed"})
+        for name, endpoint in endpoints.items():
+            with self.subTest(endpoint=name):
+                self.assertTrue(any(c.startswith("[STATUS] <") for c in endpoint["conditions"]))
+                self.assertIn("[CONNECTED] == true", endpoint["conditions"])
 
     def test_readiness_path_requires_http_200(self):
         ep = render(services=[{"name": "llm", "sso": False,
@@ -142,6 +160,7 @@ class GatusCatalogProbe(unittest.TestCase):
         }])["catalog-app"]
         self.assertEqual(ep["url"], "https://catalog-app.example.test")
         self.assertEqual(ep["conditions"], [
+            "[CONNECTED] == true",
             "[STATUS] < 500",
             "[STATUS] != 504",
             "[BODY] != pat(*invalid_client*)",
