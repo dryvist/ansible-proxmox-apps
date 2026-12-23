@@ -108,10 +108,11 @@ Every judgment is one request to `hatchet_docker_work_loop_model`, bound to a JS
 holds one judgment's `prompt` and `[schema]`. The worker reads and writes Vikunja through its REST API.
 
 Everything that follows a rule is code. `dispatch` hands the ready tasks with the highest priority, then the oldest, to
-OpenHands while fewer runs than the limit are open; a run without a result counts as open for two hours. `audit` sets
+OpenHands while fewer runs than the limit are open; a run without a result counts as open for 45 minutes, then
+`dev-job` blocks its task with a comment. `audit` sets
 the limit: it starts at 2, rises by one while 7 of the last 10 reviewed pull requests passed, falls to 1 below 5 of 10,
 and never exceeds `hatchet_docker_work_loop_max_runs`. It also asks once on every stale task: a run without a result
-after two hours, or a ready task without a change for seven days. Nothing is dispatched while five open tasks carry
+after 45 minutes, or a ready task without a change for seven days. Nothing is dispatched while five open tasks carry
 the label `review`, so finished pull requests are read before new ones start.
 
 `hatchet_docker_work_loop_dispatch_paused` pauses all three loop workflows. Fan-outs run on.

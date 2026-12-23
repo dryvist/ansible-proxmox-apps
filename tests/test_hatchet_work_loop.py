@@ -102,7 +102,7 @@ def test_the_limit_follows_the_last_ten_reviews(work_loop, monkeypatch, limit, p
 def test_audit_records_the_limit_and_asks_once_about_each_stale_task(loop, monkeypatch):
     monkeypatch.setattr(loop.module, "count_outcomes", lambda pulls, ctx: (len(pulls), len(pulls)))
     vikunja = LoopVikunja(
-        started(10, hours=3), {"id": 9, "project_id": 90, "labels": ["openhands"]}, started(11, hours=1), started(12, DONE.format(12), hours=3),
+        started(10, hours=3), {"id": 9, "project_id": 90, "labels": ["openhands"]}, started(11, minutes=30), started(12, DONE.format(12), hours=3),
         ready(2, updated=utc(days=8)), ready(3),
     )
 
