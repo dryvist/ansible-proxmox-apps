@@ -25,7 +25,7 @@ github_runner_memory_limit: "3520m"
 # At their maximums the sets request 56 GiB (review 27, general 21, heavy 8),
 # inside the guest's 60 GiB minus the 2 GiB reserve. Their limits sum higher,
 # so pods that all burst at once are killed for memory rather than queued. The
-# idle floor requests 12 GiB (4 review pods and 2 general pods).
+# idle floor requests 18 GiB (8 review pods and 2 general pods).
 # One label string per lane, built from the labels the static slots carry.
 github_runner_arc_review_labels: >-
   {{ (github_runner_labels_common.split(',') | reject('equalto', 'self-hosted')
@@ -56,6 +56,8 @@ github_runner_arc_scale_sets:
     name: &arc_review_public arc-review-public
     release_name: *arc_review_public
     group: runners-public
+    # A gate opens several jobs at once. A waiting pod takes a job in a second; a new one needs a minute.
+    min_runners: 6
     max_runners: 12
   - <<: *arc_review
     name: &arc_review_private arc-review-private
