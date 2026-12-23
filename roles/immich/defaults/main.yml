@@ -37,8 +37,7 @@ immich_tz: "UTC"
 # Cores the server may use, which also limits how many files it reads at once.
 # The container counts the cores of the physical host, so the role names the
 # guest's own.
-immich_cpu_cores: >-
-  {{ ansible_facts['processor_vcpus'] | default(ansible_facts['processor_count'] | default(1)) }}
+immich_cpu_cores: "{{ ansible_facts['processor_vcpus'] }}"
 
 # Server: external services and secrets, set in inventory/group_vars.
 immich_db_host: ""
@@ -87,14 +86,14 @@ immich_config:
   backup:
     database:
       enabled: false
-  # Weekly, in immich_tz. Immich runs the three checks one after the other.
+  # Weekly on Sunday, in immich_tz, each check at its own hour.
   integrityChecks:
-    missingFiles:
-      cronExpression: "7 17 * * 0"
     untrackedFiles:
       cronExpression: "7 17 * * 0"
+    missingFiles:
+      cronExpression: "7 19 * * 0"
     checksumFiles:
-      cronExpression: "7 17 * * 0"
+      cronExpression: "7 21 * * 0"
 
 # Test/orchestration toggle. When false (molecule) the role renders all config
 # but skips the live `docker compose up` and health check.
