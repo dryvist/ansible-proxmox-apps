@@ -1,0 +1,109 @@
+---
+# Repository dependency graph, served on its own hostname. Its release is private,
+# so the controller mints a short-lived read token and downloads the asset; the
+# wall host receives only the unpacked files.
+
+- name: Mint a read token for the graph release
+  community.hashi_vault.vault_write:
+    url: "{{ wall_bao_addr }}"
+    auth_method: token
+    token: "{{ wall_bao_token }}"
+    path: github/token
+    data:
+      org_name: "{{ wall_repo_graph_repo.split('/')[0] }}"
+      permissions:
+        contents: read
+        metadata: read
+  register: wall_repo_graph_mint
+  delegate_to: localhost
+  become: false
+  changed_when: false
+  no_log: true
+
+- name: Read the latest graph release
+  ansible.builtin.uri:
+    url: "https://api.github.com/repos/{{ wall_repo_graph_repo }}/releases/latest"
+    headers:
+      Authorization: "Bearer {{ (wall_repo_graph_mint.data.data | default(wall_repo_graph_mint.data)).token }}"
+  register: wall_repo_graph_release
+  delegate_to: localhost
+  become: false
+  no_log: true
+
+- name: Check whether that release is already unpacked
+  ansible.builtin.stat:
+    path: "{{ wall_repo_graph_dir }}/{{ wall_repo_graph_release.json.tag_name }}/index.html"
+  register: wall_repo_graph_page
+
+- name: Fetch and unpack the release
+  when: not wall_repo_graph_page.stat.exists
+  block:
+    - name: Create a download directory on the controller
+      ansible.builtin.tempfile:
+        state: directory
+      register: wall_repo_graph_tmp
+      delegate_to: localhost
+      become: false
+
+    # GitHub redirects the asset to a signed storage URL that rejects a second
+    # credential, so the token stays on the first request.
+    - name: Download the site asset (checksum-verified)
+      ansible.builtin.get_url:
+        url: "{{ _asset.url }}"
+        dest: "{{ wall_repo_graph_tmp.path }}/site.tar.gz"
+        checksum: "{{ _asset.digest }}"
+        mode: "0600"
+        headers:
+          Accept: application/octet-stream
+          Authorization: "Bearer {{ (wall_repo_graph_mint.data.data | default(wall_repo_graph_mint.data)).token }}"
+        unredirected_headers:
+          - Authorization
+      vars:
+        _asset: >-
+          {{ wall_repo_graph_release.json.assets
+             | selectattr('name', 'equalto', wall_repo_graph_asset) | first }}
+      delegate_to: localhost
+      become: false
+      no_log: true
+      check_mode: false
+
+    - name: Create the release directory
+      ansible.builtin.file:
+        path: "{{ wall_repo_graph_dir }}/{{ wall_repo_graph_release.json.tag_name }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Unpack the site on the wall
+      ansible.builtin.unarchive:
+        src: "{{ wall_repo_graph_tmp.path }}/site.tar.gz"
+        dest: "{{ wall_repo_graph_dir }}/{{ wall_repo_graph_release.json.tag_name }}"
+        owner: root
+        group: root
+        mode: "u=rwX,go=rX"
+  always:
+    - name: Remove the controller's copy
+      ansible.builtin.file:
+        path: "{{ wall_repo_graph_tmp.path }}"
+        state: absent
+      delegate_to: localhost
+      become: false
+      when: wall_repo_graph_tmp.path is defined
+
+- name: Serve that release
+  ansible.builtin.file:
+    path: "{{ wall_repo_graph_dir }}/current"
+    src: "{{ wall_repo_graph_release.json.tag_name }}"
+    state: link
+
+# A plain request to the port must be refused, or the page is open to anyone who
+# can reach this host.
+- name: Verify the graph refuses a request without a session
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ wall_port }}/"
+    headers:
+      Host: "{{ wall_repo_graph_fqdn }}"
+      Remote-User: probe
+    status_code: 401
+  changed_when: false

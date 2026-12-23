@@ -58,15 +58,13 @@ with the shared bearer token (`bao_monitoring_secrets.GATUS_EXTERNAL_TOKEN`)
 and `GET /api/push/<token>?status=up|down&msg=…` to Kuma, where the push token
 is `sha256("<gatus token>:<endpoint name>")[:20]`; a pusher silent for longer than its
 `heartbeat` goes unhealthy in both and alerts on ntfy. The
-pushers are `roles/service_deadman` (this repo), the media stack's validators,
-and the mlx watchdog.
+pushers are `roles/service_deadman` (this repo) and the media stack's validators.
 
 | Endpoint source | Name | Heartbeat |
 | --- | --- | --- |
 | Shared `service_deadman_group_checks`, selected per inventory host | `<check>-<inventory_hostname>` | `5m` |
 | `status_stack_deadman_single_endpoints` | `download-vpn` | `10m` |
 | `status_stack_deadman_single_endpoints` | `sqlite-backup` | `26h` |
-| `status_stack_deadman_single_endpoints` | `mlx-watchdog` | `15m` |
 
 The shared catalog and skip rules live in `inventory/group_vars/all/service_deadman.yml`.
 Selection uses each host's groups and variables; a zero-replica host has a

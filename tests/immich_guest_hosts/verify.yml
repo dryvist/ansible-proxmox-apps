@@ -8,6 +8,8 @@
   vars:
     ingress_domain: ingress.example.test
     immich_ml_port: 3003
+    guest_os_upgrade_window_weekday: 7
+    guest_os_upgrade_window_start_hour: 1
   tasks:
     - name: Set the published inventory domain fixture
       ansible.builtin.set_fact:
@@ -27,3 +29,9 @@
         that:
           - immich_valkey_host == 'immich-valkey.example.test'
           - immich_ml_urls == ['http://immich-ml-gpu.example.test:3003', 'http://immich-ml-cpu.example.test:3003']
+
+    - name: Assert the integrity checks follow the upgrade window
+      ansible.builtin.assert:
+        that:
+          - immich_integrity_checks_weekday | int == 0
+          - immich_integrity_checks_start_hour | int == 3

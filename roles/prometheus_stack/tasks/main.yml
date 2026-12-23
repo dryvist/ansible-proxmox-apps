@@ -187,6 +187,9 @@
     group: "{{ prometheus_stack_config_group }}"
     mode: "0640"
     unsafe_writes: true
+    validate: >-
+      docker run --rm --user 0:0 --volume %s:/config.yml:ro --entrypoint promtool
+      {{ prometheus_stack_image }} check config --syntax-only /config.yml
   no_log: true
   notify: Restart prometheus stack
 
@@ -197,6 +200,9 @@
     owner: root
     group: root
     mode: "0644"
+    validate: >-
+      docker run --rm --user 0:0 --volume %s:/config.yml:ro
+      {{ prometheus_stack_blackbox_image }} --config.file=/config.yml --config.check
   notify: Restart prometheus stack
 
 - name: Deploy prometheus stack docker-compose template

@@ -14,13 +14,15 @@
     cribl_stream_github_actions_api_base_url: https://api.github.com
     cribl_stream_github_actions_graphql_url: https://api.github.com/graphql
     cribl_stream_github_actions_schedule: "*/5 * * * *"
-    cribl_stream_github_actions_lookback_seconds: 7200
+    cribl_stream_github_actions_runner_schedule: "*/5 * * * *"
+    cribl_stream_github_actions_lookback_seconds: 1500
     cribl_stream_github_actions_repo_page_size: 100
     cribl_stream_github_actions_max_discovery_pages: 0
     cribl_stream_github_actions_open_pr_page_size: 100
+    cribl_stream_github_actions_active_pr_page_size: 20
     cribl_stream_github_actions_commit_page_size: 5
-    cribl_stream_github_actions_suite_page_size: 5
-    cribl_stream_github_actions_check_run_page_size: 10
+    cribl_stream_github_actions_suite_page_size: 30
+    cribl_stream_github_actions_check_run_page_size: 100
     cribl_stream_github_actions_agent_proxy_address: "127.0.0.1:8200"
     cribl_stream_github_actions_agent_proxy_url: "http://127.0.0.1:8200"
     cribl_stream_github_actions_openbao_addr: https://openbao.example.invalid
@@ -108,10 +110,13 @@
           - _schedule.collector.type == 'rest'
           - _collector.conf.discovery.discoverType == 'http'
           - _collector.conf.discovery.pagination.maxPages | int == 0
-          - "'repo.archived' in _collector.conf.discovery.discoverCode"
+          - "'repo.archived' in _collector.conf.discovery.formatResultCode"
           - _collector.conf.collectMethod == 'post_with_body'
           - "'${name}' in _collector.conf.collectBody"
-          - "'refs/heads/develop' in _collector.conf.collectBody"
+          # Cribl evaluates the body as a JavaScript template string, which turns \\" into the \" that JSON needs.
+          - >-
+            (_collector.conf.collectBody[1:-1] | replace('\\\\', '\\')
+            | from_json).query is search('refs/heads/develop')
           - _collector.conf.authentication == 'login'
           - _collector.conf.tokenRespAttribute == 'data.token'
           - "'pull_requests' in _collector.conf.loginBody"
@@ -177,6 +182,13 @@
             (_metrics_pipeline.functions | selectattr('filter', 'equalto', "__e.metric === 'github_pr_open_count'")
             | map(attribute='conf.fields.0.metricType') | first) == 'gauge'
         fail_msg: "The GitHub Actions pipelines do not render the expected split outputs and metrics."
+
+    - name: Test which GitHub Actions jobs are sent with Node
+      ansible.builtin.command:
+        argv:
+          - node
+          - "{{ playbook_dir }}/../../cribl_stream_github_actions_jobs.test.cjs"
+      changed_when: false
 
     - name: Assert the Agent is a loopback proxy with auto-auth token forwarding
       ansible.builtin.assert:

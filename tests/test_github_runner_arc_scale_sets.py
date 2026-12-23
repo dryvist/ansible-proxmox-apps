@@ -41,7 +41,7 @@ def test_enterprise_defaults_render_the_enterprise_url():
     )
 
 
-def test_runner_container_names_its_image_and_command():
+def _pod_spec():
     scale_set_task = next(
         task
         for task in TASKS
@@ -49,12 +49,45 @@ def test_runner_container_names_its_image_and_command():
             "gha-runner-scale-set"
         )
     )
-    containers = scale_set_task["kubernetes.core.helm"]["values"]["template"]["spec"]["containers"]
-    runner = next(container for container in containers if container["name"] == "runner")
+    return scale_set_task["kubernetes.core.helm"]["values"]["template"]["spec"]
+
+
+def test_the_caches_reach_docker_pip_and_k3s_and_none_is_named_without_one():
+    dind = next(c for c in _pod_spec()["initContainers"] if c["name"] == "dind")
+    runner = _pod_spec()["containers"][0]
+    env = {entry["name"]: entry["value"] for entry in runner["env"]}
+    k3s = yaml.safe_load((ROLE / "tasks" / "k3s.yml").read_text(encoding="utf-8"))
+    registries = next(t for t in k3s if t["name"].startswith("Install k3s"))["vars"]["k3s_registries"]
+    registry = "registry-1.example.com:5000"
+    index = "http://pypi.example.com:3141/root/pypi/+simple/"
+
+    args = _render_value(dind["args"], package_cache_registry=registry)
+    assert args[-2:] == [f"--registry-mirror=http://{registry}", f"--insecure-registry={registry}"]
+    assert _render_value(registries, package_cache_registry=registry) == {
+        "mirrors": {"docker.io": {"endpoint": [f"http://{registry}"]}}
+    }
+    assert _render_value(env["PIP_INDEX_URL"], package_cache_pypi_index_url=index) == index
+    assert _render_value(env["PIP_TRUSTED_HOST"], package_cache_pypi_index_url=index) == "pypi.example.com"
+    assert env["PIP_QUIET"] == "1"
+
+    assert "mirror" not in str(_render_value(dind["args"], package_cache_registry=""))
+    assert _render_value(registries, package_cache_registry="") == {}
+    assert not _render_value(env["PIP_INDEX_URL"], package_cache_pypi_index_url="")
+    assert not _render_value(env["PIP_TRUSTED_HOST"], package_cache_pypi_index_url="")
+
+
+def test_runner_container_names_its_image_command_and_environment():
+    runner = next(container for container in _pod_spec()["containers"] if container["name"] == "runner")
 
     assert _render_value(runner["image"]) == DEFAULTS["github_runner_arc_runner_image"]
-    assert DEFAULTS["github_runner_arc_runner_image"].startswith("ghcr.io/actions/actions-runner:")
+    assert DEFAULTS["github_runner_arc_runner_image"].startswith("ghcr.io/jacobpevans/actions-runner:")
     assert runner["command"] == ["/home/runner/run.sh"]
+    env = {entry["name"]: entry["value"] for entry in runner["env"]}
+    cache = "http://cache.example.com:3142"
+    assert _render_value(env["APT_PROXY_URL"], github_runner_apt_proxy_url=cache) == cache
+    assert not _render_value(env["APT_PROXY_URL"], github_runner_apt_proxy_url=None)
+    address = "https://openbao.example.com"
+    assert _render_value(env["OPENBAO_ADDR"], github_runner_bao_addr=address) == address
 
 
 def test_listener_pods_and_their_metrics_service_use_the_controller_namespace():

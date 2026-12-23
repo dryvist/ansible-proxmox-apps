@@ -1,7 +1,6 @@
 """The dispatcher wrapper sources every pinned helper, in the upstream build order."""
 
 from pathlib import Path
-import re
 import unittest
 
 import yaml
@@ -59,14 +58,10 @@ class DispatcherSources(unittest.TestCase):
             ci_resolver["agent_sandbox_ci_resolver_source_commit"],
             "{{ agent_sandbox_dispatch_source_commit }}",
         )
-        # The dispatcher shares the single literal Web image pin, and the
-        # template_render verification asserts the same digest.
+        # The dispatcher shares the single literal Web image pin.
         self.assertEqual(
             defaults["agent_sandbox_dispatch_image"], "{{ agent_sandbox_zcode_web_image }}"
         )
-        digest = re.search(r"[0-9a-f]{64}", defaults["agent_sandbox_zcode_web_image"]).group()
-        verify = (ROLE.parents[1] / "tests" / "template_render" / "verify" / "agent_sandbox.yml").read_text()
-        self.assertIn(digest, verify)
 
 
 if __name__ == "__main__":

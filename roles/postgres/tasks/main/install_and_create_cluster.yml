@@ -55,11 +55,11 @@
 # Extension packages must be present on primary AND standbys (the standby
 # replays the catalog state but still needs the shared library on disk).
 - name: Install PGDG extension packages required by managed databases
-  ansible.builtin.apt:
-    name: >-
-      postgresql-{{ postgres_cluster_version }}-{{ postgres_extension_packages[item] }}{{
-      ('=' ~ postgres_extension_package_versions[item]) if item in postgres_extension_package_versions else '' }}
-    state: present
+  ansible.builtin.include_role:
+    name: apt_pinned_package
+  vars:
+    apt_pinned_package_name: "postgresql-{{ postgres_cluster_version }}-{{ postgres_extension_packages[item] }}"
+    apt_pinned_package_version: "{{ postgres_extension_package_versions[item] | default('') }}"
   loop: >-
     {{ postgres_managed_databases_effective | map(attribute='extensions', default=[])
        | flatten | unique | select('in', postgres_extension_packages) | list }}

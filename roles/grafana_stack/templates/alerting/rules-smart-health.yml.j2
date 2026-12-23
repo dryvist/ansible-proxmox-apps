@@ -26,9 +26,10 @@ groups:
       'operator': 'gt', 'threshold': grafana_stack_alert_smart_stale_seconds},
      {'uid': 'smart-data-missing', 'title': 'Physical disk has no SMART data',
       'expr': (
-        'count by (instance, device) (node_disk_info{device=~"sd[a-z]+|nvme[0-9]+n[0-9]+"}) '
-        ~ 'unless on (instance, device) count by (instance, device) '
-        ~ '(label_replace(smartmon_device_info, "device", "$1", "disk", "/dev/(.+)"))'
+        'count by (instance, disk) (label_replace('
+        ~ 'node_disk_info{device=~"sd[a-z]+|nvme[0-9]+n[0-9]+", path!~".*-usb-.*"}, '
+        ~ '"disk", "/dev/$1", "device", "(sd[a-z]+|nvme[0-9]+)(n[0-9]+)?")) '
+        ~ 'unless on (instance, disk) smartmon_device_info'
       ),
       'operator': 'gt', 'threshold': 0}
    ] %}
@@ -56,7 +57,7 @@ groups:
         for: {{ grafana_stack_alert_smart_for }}
         noDataState: OK
         execErrState: Error
-        labels: {severity: critical}
+        labels: {severity: critical, repeat: 24h}
         annotations:
 {% if rule.uid == 'smart-disk-unhealthy' %}
           summary: >-
@@ -72,7 +73,7 @@ groups:
             is older than {{ (grafana_stack_alert_smart_stale_seconds / 60) | int }} minutes.
 {% else %}
           summary: >-
-            Physical disk {{ '{{' }} $labels.device {{ '}}' }} on instance
+            Physical disk {{ '{{' }} $labels.disk {{ '}}' }} on instance
             {{ '{{' }} $labels.instance {{ '}}' }} has no SMART data.
 {% endif %}
 {% endfor %}

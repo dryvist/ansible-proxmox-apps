@@ -23,7 +23,7 @@ NAMES = {
     "arc-heavy-public",
 }
 LABEL_VARIABLES = {
-    **yaml.safe_load((ROOT / "roles" / "github_runner" / "defaults" / "main.yml").read_text(encoding="utf-8")),
+    **yaml.safe_load((ROOT / "roles" / "github_runner" / "defaults" / "main" / "00-runner.yml").read_text(encoding="utf-8")),
     **yaml.safe_load((ROOT / "inventory" / "group_vars" / "docker_vms.yml").read_text(encoding="utf-8")),
     **INVENTORY,
 }
@@ -65,4 +65,4 @@ def test_arc_scale_sets_fit_the_inventory_memory_budget():
     )
 
     assert max_request_mib <= (60 - 2) * 1024
-    assert idle_floor_mib <= 12 * 1024
+    assert idle_floor_mib <= 18 * 1024

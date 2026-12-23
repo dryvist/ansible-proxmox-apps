@@ -31,7 +31,7 @@ keepalived_vlan_vrid_base: 100
 
 # Deterministic master election with NO per-node manual flag: priority decreases
 # with this node's position in the sorted ingress_hosts list, so the first
-# instance is MASTER and the rest are ordered BACKUPs. keepalived preempts on
+# instance becomes MASTER and the rest are ordered behind it. keepalived preempts on
 # priority; the track_script weight below lets a Traefik failure hand off the VIP
 # without the host going down.
 keepalived_priority_base: 200
@@ -62,7 +62,7 @@ keepalived_auth_pass: "{{ lookup('env', 'KEEPALIVED_AUTH_PASS') | default('', tr
 # 404s on a perfectly healthy Traefik — any completed response (any status) proves
 # liveness; only a connect failure or timeout (wedged/down) should count as bad.
 keepalived_track_command: >-
-  curl --silent --show-error --max-time 2 --insecure
+  /usr/bin/curl --silent --show-error --max-time 2 --insecure
   https://127.0.0.1:443/ -o /dev/null
 keepalived_track_interval: 2
 keepalived_track_fall: 2

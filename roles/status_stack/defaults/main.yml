@@ -109,7 +109,6 @@ status_stack_kuma_keystones:
 status_stack_deadman_single_endpoints:
   - { name: download-vpn, heartbeat: 10m }
   - { name: sqlite-backup, heartbeat: 26h }
-  - { name: mlx-watchdog, heartbeat: 15m }
 # hostvars evaluates the shared selection and skip rules in each pusher's
 # context, including its group membership and runner replica count.
 status_stack_deadman_endpoints: >-
@@ -140,8 +139,11 @@ status_stack_authenticated_endpoints: []
 # service whose generic `< 500` catalog condition would itself BE the failure
 # — LiteLLM's /health is an authenticated router that answers 401 when it is
 # healthy and unauthenticated, so a bare 200 would be the actual problem.
+# The OTLP receiver behind `otel` takes POST only and answers a GET with 501; the
+# ingress answers 502 or 504 when the receiver is down.
 status_stack_catalog_status_overrides:
   litellm: [401]
+  otel: [501]
 
 # --- monitor_targets — ICMP/TCP/HTTP endpoints derived from tofu inventory
 # (inventory/load_tofu/monitor_targets.yml), propagated to every host. Same
@@ -174,6 +176,10 @@ status_stack_guest_health_probes:
   langflow:
     port: 7860
     path: /health
+  # The public address answers with the login page even when Grafana is down.
+  grafana:
+    port: 3000
+    path: /api/health
 
 # --- AutoKuma sidecar (BigBoot/AutoKuma) — syncs Uptime Kuma monitors from
 # status_stack_monitor_targets via its own socket.io API, so Ansible never

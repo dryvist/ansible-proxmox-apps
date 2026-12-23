@@ -12,7 +12,25 @@ from app_agent_helpers import (
     _yaml,
 )
 
-LABEL_TITLES = ["epic", "needs:split", "needs:info", "from:untrusted", "operator:step", "openhands:ready"]
+LABEL_TITLES = [
+    "epic",
+    "needs:split",
+    "needs:info",
+    "from:untrusted",
+    "operator:step",
+    "openhands:ready",
+    "gpu:yes",
+    "gpu:no",
+    "check:stale",
+    "check:duplicate",
+    "check:priority",
+    "coding:no",
+    "dev-job",
+    "dev-job:planned",
+    "dev-job:validated",
+    "dev-job:blocked",
+    "review",
+]
 LABEL_RENAMES = {
     "needs-split": "needs:split",
     "needs-info": "needs:info",
@@ -123,6 +141,15 @@ def test_already_renamed_label_needs_no_rename_or_create():
     assert variables["vikunja_tracker_labels_to_rename"] == []
     assert _label_fact("vikunja_tracker_labels_missing", variables) == []
     assert _label_fact("vikunja_tracker_label_ids", variables) == {"openhands:ready": 180}
+
+
+def test_the_catalog_task_gets_only_the_labels_it_lacks():
+    tasks = _yaml(str(TASK_FILES[0]))
+    loop = next(t["loop"] for t in tasks if t["name"] == "Put every declared label on the label catalog task")
+    ids = {"vikunja_tracker_label_ids": {"a": 1, "b": 2}}
+    for labels, expected in (([{"id": 1}], ["b"]), (None, ["a", "b"])):
+        missing = _render(loop, ids | {"vikunja_tracker_label_catalog_task": {"id": 9, "labels": labels}})
+        assert [row["key"] for row in missing] == expected
 
 
 # --- 2: the declared buckets --------------------------------------------------

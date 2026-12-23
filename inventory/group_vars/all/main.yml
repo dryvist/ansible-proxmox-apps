@@ -19,6 +19,13 @@ ansible_become_method: sudo
 # storage-driver restart).
 plane_host: iac-platform
 
+# The business applications publish their routes in their own inventory object.
+# A run on a local inventory file and the object-store repair run read nothing
+# from the store.
+inventory_apps_ingress_s3_uris: >-
+  {{ [] if lookup('env', 'TOFU_INVENTORY_PATH') | length > 0 or object_storage_repair_run | default(false) | bool
+     else ['s3://iac-inventory/apps/biz/docker/inventory.json'] }}
+
 # Shared media request-quality default. Define the profile name once so every
 # media consumer uses the same existing *arr profile.
 media_default_quality_profile: "HD - 720p/1080p"
@@ -54,7 +61,7 @@ object_storage_url: >-
   http://{{ tofu_data.containers['s3'].ip }}:{{
   tofu_data.constants.service_ports.object_storage_s3 }}
 # Same bucket, same anonymous-read pattern, for the dryvist.homelab.cribl_packs
-# role: playbooks/sync-cribl-packs.yml mirrors every dryvist/cc-* pack release
+# role: playbooks/sync-cribl-packs.yml mirrors every Cribl pack release
 # here and publishes cribl-packs/manifest.json; the role installs by NAME from
 # that manifest, never a literal version or GitHub URL.
 cribl_packs_object_storage_base_url: "{{ object_storage_url }}/splunk-addons/cribl-packs"

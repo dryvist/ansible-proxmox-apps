@@ -1,17 +1,9 @@
-"""Cribl's built-in internal source (cribl:CriblLogs / cribl:CriblMetrics)
-must fan CriblMetrics -- and only CriblMetrics -- to victoriametrics_rw.
+"""Cribl's built-in metrics source, and only that one, feeds victoriametrics_rw.
 
-CriblMetrics events are native Cribl metrics (they carry __criblMetrics), so
-they fit the Prometheus remote-write sink; CriblLogs events are raw log
-lines and don't. The internal telemetry pack remains on the Splunk legs;
-this test also verifies the metrics-only VictoriaMetrics connection.
-
-Exact metric names in VictoriaMetrics (Cribl docs, docs.cribl.io/stream/
-internal-metrics/ + destinations-prometheus/): the per-output counters are
-`total.out_events` and `total.dropped_events` (dimension `output=<id>`,
-e.g. `output=splunk_hec_cribl_internal`); the Prometheus destination's
-default renaming expression replaces every `.` with `_`, so they arrive as
-`total_out_events{output="..."}` and `total_dropped_events{output="..."}`.
+The source type is `criblmetrics`; the type `cribl` carries log lines. The names
+in VictoriaMetrics have the source's default prefix `cribl.logstream.`, and the
+Prometheus destination turns every `.` into `_`, for example
+`cribl_logstream_total_dropped_events{output="..."}`.
 """
 
 from __future__ import annotations
@@ -65,22 +57,12 @@ def _connections(inputs: dict, input_id: str) -> list[dict]:
     return inputs["inputs"][input_id]["connections"]
 
 
-def test_cribl_metrics_connects_to_victoriametrics_and_splunk():
-    for hec_namespace in ("", "prod"):
-        inputs = _render_inputs(hec_namespace)
-        connections = _connections(inputs, "cribl:CriblMetrics")
-        outputs = [c["output"] for c in connections]
+def test_cribl_metrics_source_feeds_victoriametrics():
+    metrics = _render_inputs("prod")["inputs"]["CriblMetrics"]
 
-        assert "victoriametrics_rw" in outputs
-        vm_conn = next(c for c in connections if c["output"] == "victoriametrics_rw")
-        assert "pipeline" not in vm_conn, (
-            "CriblMetrics -> victoriametrics_rw must be a bare passthrough "
-            "(no internal telemetry pack, which stamps Splunk metadata)"
-        )
-
-        splunk_output = "splunk_hec_host_metrics" if hec_namespace else "splunk_hec"
-        splunk_conn = next(c for c in connections if c["output"] == splunk_output)
-        assert splunk_conn["pipeline"] == "pack:cc-stream-cribl-internal-telemetry"
+    assert metrics["type"] == "criblmetrics"
+    assert metrics["id"] == "CriblMetrics"
+    assert metrics["connections"] == [{"output": "victoriametrics_rw"}]
 
 
 def test_cribl_logs_does_not_connect_to_victoriametrics():

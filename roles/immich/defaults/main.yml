@@ -34,6 +34,16 @@ immich_web_port: "{{ tofu_data.constants.service_ports.immich_web }}"
 immich_ml_port: "{{ tofu_data.constants.service_ports.immich_ml }}"
 immich_valkey_port: "{{ tofu_data.constants.service_ports.immich_valkey }}"
 immich_tz: "UTC"
+# Cores the server may use, which also limits how many files it reads at once.
+# processor_nproc is what the guest may use; processor_vcpus follows the socket
+# lines of /proc/cpuinfo, which describe the physical host in a container guest.
+immich_cpu_cores: "{{ ansible_facts['processor_nproc'] }}"
+
+# When the three integrity checks run, in immich_tz. Each one starts an hour
+# after the one before. Cron weekday, 0 is Sunday.
+immich_integrity_checks_weekday: 0
+immich_integrity_checks_start_hour: 3
+immich_integrity_checks_minute: 7
 
 # Server: external services and secrets, set in inventory/group_vars.
 immich_db_host: ""
@@ -82,6 +92,19 @@ immich_config:
   backup:
     database:
       enabled: false
+  integrityChecks:
+    untrackedFiles:
+      cronExpression: >-
+        {{ immich_integrity_checks_minute }} {{ immich_integrity_checks_start_hour }}
+        * * {{ immich_integrity_checks_weekday }}
+    missingFiles:
+      cronExpression: >-
+        {{ immich_integrity_checks_minute }} {{ immich_integrity_checks_start_hour | int + 1 }}
+        * * {{ immich_integrity_checks_weekday }}
+    checksumFiles:
+      cronExpression: >-
+        {{ immich_integrity_checks_minute }} {{ immich_integrity_checks_start_hour | int + 2 }}
+        * * {{ immich_integrity_checks_weekday }}
 
 # Test/orchestration toggle. When false (molecule) the role renders all config
 # but skips the live `docker compose up` and health check.

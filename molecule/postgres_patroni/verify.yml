@@ -60,6 +60,25 @@
       ansible.builtin.set_fact:
         postgres_ha_test_is_leader: "{{ (postgres_ha_test_primary_check.status | default(0)) == 200 }}"
 
+    - name: Simulate a distribution upgrade
+      ansible.builtin.command:
+        argv: [apt-get, --simulate, dist-upgrade]
+      register: postgres_ha_test_dist_upgrade
+      changed_when: false
+
+    - name: List the vector package versions on offer
+      ansible.builtin.shell:
+        cmd: apt-cache madison "$(dpkg-query -W -f '${Package}' 'postgresql-*-pgvector')"
+      register: postgres_ha_test_vector_versions
+      changed_when: false
+
+    - name: Assert a distribution upgrade keeps the declared extension version
+      ansible.builtin.assert:
+        that:
+          - "'| 1.' in postgres_ha_test_vector_versions.stdout"
+          - "'pgvector' not in postgres_ha_test_dist_upgrade.stdout"
+        fail_msg: "{{ postgres_ha_test_vector_versions.stdout }} {{ postgres_ha_test_dist_upgrade.stdout }}"
+
 - name: Verify cluster-wide leader election and failover
   hosts: localhost
   connection: local

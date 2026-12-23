@@ -131,7 +131,8 @@ def main() -> None:
     # Checked against the deployed directory rather than against a copy of the
     # same tuple — restating the list would assert only that I typed it twice.
     shipped = {path.stem for path in JOBS_DIR.glob("*.py")}
-    missing = set(module.INGEST_JOB_MODULES) - shipped
+    # The smart-home job ships in the ansible-smarthome repository.
+    missing = set(module.INGEST_JOB_MODULES) - shipped - {"smart_home.jobs.ssot_smart_home"}
     assert not missing, f"INGEST_JOB_MODULES names non-existent job modules: {sorted(missing)}"
     assert module.EXPORT_JOB_MODULE in shipped, module.EXPORT_JOB_MODULE
 
@@ -140,8 +141,7 @@ def main() -> None:
     # could publish ahead of it.
     unregistered = {n for n in shipped if n.startswith("ssot_")} - set(
         module.INGEST_JOB_MODULES
-    ) - {"ssot_common", "ssot_hardware_fields", "ssot_smart_home_fetch",
-         "ssot_smart_home_models"}  # helper modules, no Job
+    ) - {"ssot_common", "ssot_hardware_fields"}  # helper modules, no Job
     assert not unregistered, f"seed job(s) missing from INGEST_JOB_MODULES: {sorted(unregistered)}"
 
     print("nautobot export ordering guard: 4 cases OK (2 refuse, 2 pass) + modules match shipped files")

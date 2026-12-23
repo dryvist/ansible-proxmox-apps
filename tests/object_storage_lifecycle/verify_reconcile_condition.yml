@@ -13,6 +13,12 @@
     live_events_missing: >-
       {"Rules":[{"ID":"expire-noncurrent","Status":"Enabled","Filter":{"Prefix":""},
       "NoncurrentVersionExpiration":{"NoncurrentDays":1},"Expiration":{"ExpiredObjectDeleteMarker":true}}]}
+    bucket_events_90:
+      name: b
+      noncurrent_expiration_days: 1
+      expire_delete_markers: true
+      prefix_lifecycle_rules:
+        - {prefix: events/, expiration_days: 90}
     live_3650: >-
       {"Rules":[{"ID":"expire-noncurrent","Status":"Enabled",
       "NoncurrentVersionExpiration":{"NoncurrentDays":3650}}]}
@@ -57,16 +63,16 @@
       "NoncurrentVersionExpiration":{"NoncurrentDays":14}}]}
     cases:
       - name: current-prefix-matching-days
-        item: {rc: 0, stdout: "{{ live_events_90 }}", item: "{{ _langfuse_bucket }}"}
+        item: {rc: 0, stdout: "{{ live_events_90 }}", item: "{{ bucket_events_90 }}"}
         expect: false
       - name: current-prefix-different-days
         item:
           rc: 0
           stdout: "{{ live_events_90 | replace('Days\":90', 'Days\":89') }}"
-          item: "{{ _langfuse_bucket }}"
+          item: "{{ bucket_events_90 }}"
         expect: true
       - name: current-prefix-missing-rule
-        item: {rc: 0, stdout: "{{ live_events_missing }}", item: "{{ _langfuse_bucket }}"}
+        item: {rc: 0, stdout: "{{ live_events_missing }}", item: "{{ bucket_events_90 }}"}
         expect: true
       # backups bucket declares 30 but live is 3650 -> MUST fire
       - name: declared-30-live-3650
@@ -168,7 +174,7 @@
         expect: false
     guard_cases:
       - name: declared-current-and-base-ids
-        item: {rc: 0, stdout: "{{ live_events_90 }}", item: "{{ _langfuse_bucket }}"}
+        item: {rc: 0, stdout: "{{ live_events_90 }}", item: "{{ bucket_events_90 }}"}
         expect: true
       - name: foreign-live-rule-id
         item: {rc: 0, stdout: "{{ live_extra_scoped_rule }}", item: {name: a}}

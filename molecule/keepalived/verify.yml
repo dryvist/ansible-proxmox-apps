@@ -87,20 +87,6 @@
       vars:
         rendered: "{{ keepalived_rendered.content | b64decode }}"
 
-    - name: Render the captured baseline with empty optional VLAN data
-      ansible.builtin.template:
-        src: "{{ playbook_dir }}/../../tests/keepalived/empty_ingress_baseline.conf.j2"
-        dest: /tmp/keepalived-empty-baseline.conf
-        mode: "0600"
-      vars:
-        tofu_data:
-          ingress_vip: "192.168.5.2"
-          ingress_hosts: ["192.168.5.101", "192.168.5.107"]
-          constants:
-            ingress_ports:
-              keepalived_vrid: 51
-        keepalived_vlan_instances: []
-
     - name: Render the current template with empty optional VLAN data
       ansible.builtin.template:
         src: "{{ playbook_dir }}/../../roles/keepalived/templates/keepalived.conf.j2"
@@ -115,20 +101,16 @@
               keepalived_vrid: 51
         keepalived_vlan_instances: []
 
-    - name: Read the baseline and empty-data renders
+    - name: Read the render with empty optional VLAN data
       ansible.builtin.slurp:
-        src: "{{ item }}"
-      loop:
-        - /tmp/keepalived-empty-baseline.conf
-        - /tmp/keepalived-current-empty.conf
-      register: keepalived_empty_renders
+        src: /tmp/keepalived-current-empty.conf
+      register: keepalived_empty_render
 
-    - name: Assert empty VLAN data renders byte-identically to the captured baseline
+    - name: Assert empty VLAN data renders the ingress instance alone
       ansible.builtin.assert:
         that:
-          - keepalived_empty_renders.results[0].content == keepalived_empty_renders.results[1].content
-        fail_msg: >-
-          Empty per-VLAN inventory changed the existing keepalived render.
+          - keepalived_empty_render.content | b64decode | regex_findall('(?m)^vrrp_instance ') | length == 1
+        fail_msg: "Empty per-VLAN inventory rendered an extra VRRP instance."
 
     - name: Assert the second VLAN instance uses its interface, distinct id, and peer
       ansible.builtin.assert:

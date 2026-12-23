@@ -1,5 +1,5 @@
 ---
-# Cribl pack mirror — resolves the LATEST GitHub release of every `cc-*` pack
+# Cribl pack mirror — resolves the LATEST GitHub release of every `cc-*` and `vct-*` pack
 # repo in the pack-owning orgs (`cribl_packs_github_orgs`), mirrors its `.crbl`
 # asset into object storage (RustFS) at a version-free key, and publishes a manifest the `cribl_packs` role
 # installs from. Same shape as ansible-splunk's `sync-splunkbase.yml`:
@@ -12,7 +12,7 @@
 # under a `cribl-packs/` prefix, rather than standing up a second bucket for
 # the same access pattern.
 #
-# The pack list is DERIVED from the pack-owning orgs (repos named `cc-*`), never
+# The pack list is DERIVED from the pack-owning orgs (repos named `cc-*` or `vct-*`), never
 # hand-listed: a new pack repo is picked up on the next run with no edit here.
 # Additional pack-owning orgs can be appended through CRIBL_PACKS_EXTRA_GITHUB_ORGS.
 #
@@ -51,7 +51,7 @@
 - name: Load OpenTofu inventory (for object-storage endpoint)
   ansible.builtin.import_playbook: ../inventory/load_tofu.yml
 
-- name: Mirror latest cc-* Cribl pack releases into object storage
+- name: Mirror latest Cribl pack releases into object storage
   hosts: localhost
   connection: local
   gather_facts: false
@@ -65,7 +65,7 @@
     cribl_packs_github_api: "{{ cribl_packs_github_api_url | default('https://api.github.com') }}"
     cribl_packs_extra_orgs_raw: "{{ lookup('env', 'CRIBL_PACKS_EXTRA_GITHUB_ORGS') }}"
     cribl_packs_github_orgs: >-
-      {{ (['dryvist', 'jpe-cribl'] +
+      {{ (['dryvist', 'jpe-cribl', 'vct-cribl'] +
           (cribl_packs_extra_orgs_raw | split(',') | map('trim')
            | reject('equalto', '') | list)) | unique | list }}
     # Pinned packs from the public Cribl Packs Dispensary. Each entry:
@@ -92,7 +92,7 @@
     addon_mirror_object_storage_prefix: "{{ cribl_packs_object_storage_prefix }}"
     addon_mirror_sync_tmpdir: "{{ cribl_packs_sync_tmpdir }}"
     addon_mirror_extension: crbl
-    addon_mirror_label: cc-* pack
+    addon_mirror_label: Cribl pack
     addon_mirror_fail_open: "{{ cribl_packs_sync_fail_open | default(true) }}"
     addon_mirror_discover_tasks: "{{ playbook_dir }}/tasks/sync-cribl-packs/discover-and-resolve.yml"
 

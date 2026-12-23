@@ -65,32 +65,30 @@
       {{ vikunja_task_webhook_current.json | default([], true)
          | selectattr('target_url', 'equalto', vikunja_task_webhook.target_url) | list }}
 
-# Update only a webhook whose target matches ours. The API does not return the
-# Basic password, so password rotation cannot be compared from readback.
-- name: "Update the task-event webhook that drifted on project {{ vikunja_task_webhook.project_id }}"
+# Update only a webhook whose target matches ours. The API requires target_url
+# but changes nothing except the events; secret and Basic credentials stay.
+- name: "Update the events of the webhook on project {{ vikunja_task_webhook.project_id }}"
   ansible.builtin.uri:
     url: >-
       http://localhost:{{ vikunja_port }}/api/v1/projects/{{
       vikunja_task_webhook.project_id }}/webhooks/{{ (_matches | first).id }}
-    method: PUT
+    method: POST
     headers:
-      Authorization: "Bearer {{ vikunja_task_events_login.json.token }}"
+      Authorization: >-
+        Bearer {{ vikunja_task_events_login.json.token
+                  if vikunja_task_webhook.task_events | default(false) | bool
+                  else vikunja_task_webhook_login.json.token }}
     body_format: json
     body:
       target_url: "{{ vikunja_task_webhook.target_url }}"
       events: "{{ vikunja_task_webhook.events }}"
-      basic_auth_user: "{{ vikunja_task_events_basic_user }}"
-      basic_auth_password: "{{ vikunja_task_events_basic_password }}"
-    status_code: [200, 201]
+    status_code: [200]
     timeout: "{{ vikunja_api_timeout }}"
   when:
-    - vikunja_task_webhook.task_events | default(false) | bool
     - _matches | length == 1
     - >-
       ((_matches | first).events | default([], true) | sort)
       != (vikunja_task_webhook.events | sort)
-      or (_matches | first).basic_auth_user | default('', true)
-      != vikunja_task_events_basic_user
   changed_when: true
   no_log: true
   vars:

@@ -9,29 +9,30 @@
 #
 # The sibling playbooks are imported below so each file stays within the
 # repository token budget while this entry point retains the full suite.
-- name: Test cc- repo-name filtering
+- name: Test pack repo-name filtering
   hosts: localhost
   gather_facts: false
   vars:
     org_repos:
       - {name: cc-stream-unifi-firewall-io}
       - {name: cc-edge-vscode-io}
+      - {name: vct-edge-example-io}
       - {name: not-a-pack}
       - {name: homelab-contracts}
       - {name: cc-stream-unifi-firewall-io} # duplicate: a second page re-listing the same repo
   tasks:
-    - name: Filter to cc-* names, deduped and sorted
+    - name: Filter to pack names, deduped and sorted
       ansible.builtin.set_fact:
         filtered: >-
-          {{ org_repos | map(attribute='name') | select('match', '^cc-')
+          {{ org_repos | map(attribute='name') | select('match', '^(cc|vct)-')
              | unique | sort | list }}
 
-    - name: Only cc-* repos survive, deduplicated
+    - name: Only pack repos survive, deduplicated
       ansible.builtin.assert:
         that:
-          - filtered == ['cc-edge-vscode-io', 'cc-stream-unifi-firewall-io']
+          - filtered == ['cc-edge-vscode-io', 'cc-stream-unifi-firewall-io', 'vct-edge-example-io']
         fail_msg: "unexpected filtered set: {{ filtered }}"
-        success_msg: "cc- filter is correct: {{ filtered }}"
+        success_msg: "pack filter is correct: {{ filtered }}"
 
 - name: Test org repo page continuation decisions
   hosts: localhost

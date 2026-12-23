@@ -1,11 +1,14 @@
 {#-
   Shared status renderer for every entry in vars/status-posts.yml. The ntfy
   title header supplies the Slack title; the body starts with the run time so
-  the title appears once. Change reports include only metrics whose scale mark
-  changed since one period earlier. A grouped daily report combines its metric
-  fields into one line per group.
+  the title appears once. A report with a line_group prints one line per
+  group of its first row's series, in label order: the first row's mark leads
+  report.line_format filled in with each row's value for that group. A change
+  report keeps only the groups whose mark differs from one period earlier, so
+  it posts nothing until a group changes. Every other report prints one
+  status_line per metric row.
 -#}
-{%- from 'status-lines.j2' import status_line, status_change_line, status_mark, status_value -%}
+{%- from 'status-lines.j2' import status_line, status_mark, status_value -%}
 {%- set report = status_post_report -%}
 {%- set rows = status_post_rows -%}
 {%- set scale = status_metric_scale -%}
@@ -17,87 +20,41 @@
 {%- set dashboard_base = status_post_dashboard_base | default('', true) -%}
 {%- set ns = namespace(lines=[]) -%}
 
+{%- if report.line_group is defined -%}
+{%- set by = report.line_group -%}
+{%- set instant = status_post_instant_reads.results[0] | default({}) -%}
+{%- set firsts = instant.json.data.result | default([])
+     if instant.status | default(0) | int == 200 else [] -%}
 {%- if report.mode == 'change' -%}
-{%- for row in rows -%}
-{%- set row_index = loop.index0 -%}
-{%- set current_read = status_post_instant_reads.results[row_index] | default({}) -%}
-{%- set previous_read = status_post_previous_reads.results[row_index] | default({}) -%}
-{%- set current_series = current_read.json.data.result | default([])
-     if current_read.status | default(0) | int == 200 else [] -%}
+{%- set previous_read = status_post_previous_reads.results[0] | default({}) -%}
 {%- set previous_series = previous_read.json.data.result | default([])
      if previous_read.status | default(0) | int == 200 else [] -%}
-{%- set groups = namespace(values=[]) -%}
-{%- if row.by is defined -%}
-{%- for series in current_series + previous_series -%}
-{%- set group = series.metric.get(row.by, '') -%}
-{%- if group not in groups.values -%}
-{%- set groups.values = groups.values + [group] -%}
 {%- endif -%}
-{%- endfor -%}
-{%- else -%}
-{%- set groups.values = [''] -%}
-{%- endif -%}
-{%- for group in groups.values | sort -%}
-{%- if row.by is defined -%}
-{%- set current = current_series | selectattr('metric.' ~ row.by, 'equalto', group) | list | first | default({}) -%}
-{%- set previous = previous_series | selectattr('metric.' ~ row.by, 'equalto', group) | list | first | default({}) -%}
-{%- set component = group -%}
-{%- else -%}
-{%- set current = current_series | first | default({}) -%}
-{%- set previous = previous_series | first | default({}) -%}
-{%- set component = row.component | default('') -%}
-{%- endif -%}
-{%- set current_value = current.value[1] if current.value is defined else none -%}
+{%- for first in firsts | sort(attribute='metric.' ~ by) -%}
+{%- set group = first.metric.get(by, '') -%}
+{%- if group -%}
+{%- set mark = status_mark(rows[0], first.value[1] if first.value is defined else none, scale) -%}
+{%- set keep = true -%}
+{%- if report.mode == 'change' -%}
+{%- set previous = previous_series | selectattr('metric.' ~ by, 'equalto', group) | list | first | default({}) -%}
 {%- set previous_value = previous.value[1] if previous.value is defined else none -%}
-{%- set current_mark = status_mark(row, current_value, scale) -%}
-{%- set previous_mark = status_mark(row, previous_value, scale) -%}
-{%- if current_mark != previous_mark -%}
-{%- set line = status_change_line(row, component, previous_value, current_value, scale) -%}
-{%- set ns.lines = ns.lines + [line | trim] -%}
+{%- set keep = mark != status_mark(rows[0], previous_value, scale) -%}
 {%- endif -%}
-{%- endfor -%}
-{%- endfor -%}
-{%- elif report.line_group is defined -%}
-{%- set groups = namespace(values=[]) -%}
+{%- if keep -%}
+{%- set values = namespace(fields={'group': group}) -%}
 {%- for row in rows -%}
-{%- set row_index = loop.index0 -%}
-{%- set instant = status_post_instant_reads.results[row_index] | default({}) -%}
+{%- if row.id is defined -%}
+{%- set instant = status_post_instant_reads.results[loop.index0] | default({}) -%}
 {%- set series = instant.json.data.result | default([])
      if instant.status | default(0) | int == 200 else [] -%}
-{%- for item in series -%}
-{%- set group = item.metric.get(report.line_group, '') -%}
-{%- if group and group not in groups.values -%}
-{%- set groups.values = groups.values + [group] -%}
-{%- endif -%}
-{%- endfor -%}
-{%- endfor -%}
-{%- for group in groups.values | sort -%}
-{%- set line = namespace(text='') -%}
-{%- for row in rows -%}
-{%- set row_index = loop.index0 -%}
-{%- set instant = status_post_instant_reads.results[row_index] | default({}) -%}
-{%- set series = instant.json.data.result | default([])
-     if instant.status | default(0) | int == 200 else [] -%}
-{%- set item = series | selectattr('metric.' ~ report.line_group, 'equalto', group) | list | first | default({}) -%}
+{%- set item = series | selectattr('metric.' ~ by, 'equalto', group) | list | first | default({}) -%}
 {%- set value = item.value[1] if item.value is defined else none -%}
-{%- if loop.first -%}
-{%- set history_result = (status_post_history_reads.results | default([])
-     | selectattr('status_post_row.query', 'equalto', row.query) | list | first) | default({}) -%}
-{%- set histories = history_result.json.data.result | default([])
-     if history_result.status | default(0) | int == 200 else [] -%}
-{%- set history = (histories | selectattr('metric.' ~ report.line_group, 'equalto', group)
-     | list | first | default({})).get('values', []) -%}
-{%- set line.text = status_line(dict(row, component=group), value, history, scale, '') -%}
-{%- else -%}
-{%- set label = row.label | default('') -%}
-{%- if label and label[-1] == ':' -%}
-{%- set label = label[:-1] -%}
-{%- endif -%}
-{%- set shown = status_value(row, value) -%}
-{%- set line.text = line.text ~ ' · ' ~ label ~ ' ' ~ shown -%}
+{%- set values.fields = dict(values.fields, **{row.id: 'no data' if value is none else status_value(row, value)}) -%}
 {%- endif -%}
 {%- endfor -%}
-{%- set ns.lines = ns.lines + [line.text] -%}
+{%- set ns.lines = ns.lines + [mark ~ ' ' ~ (report.line_format | format(**values.fields))] -%}
+{%- endif -%}
+{%- endif -%}
 {%- endfor -%}
 {%- else -%}
 {%- for row in rows -%}

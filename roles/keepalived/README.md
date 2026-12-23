@@ -13,7 +13,7 @@ node loss or a local Traefik failure — there is no manual DR step.
   `constants.ingress_ports.keepalived_vrid`) — no hardcoded IPs or ids.
 - **Deterministic master election, no manual flag.** Priority decreases with the
   node's position in the sorted `ingress_hosts` list, so the first instance is
-  MASTER and the rest are ordered BACKUPs. keepalived preempts on priority, with
+  MASTER and the rest follow in order. keepalived preempts on priority, with
   a `preempt_delay` so a flapping Traefik does not bounce the VIP twice per
   incident.
 - **Health-aware.** A `track_script` — an HTTPS request to the local Traefik on

@@ -60,7 +60,6 @@ def test_deadman_endpoints_follow_host_checks_and_pusher_urls(tmp_path, monkeypa
         "github-runner-data-disk-runner.beta_2": "5m",
         "download-vpn": "10m",
         "sqlite-backup": "26h",
-        "mlx-watchdog": "15m",
     }
     assert {name: ep["heartbeat"]["interval"] for name, ep in by_name.items()} == expected
     assert len(endpoints) == len(expected)

@@ -40,8 +40,8 @@ Every caller that the shared registry gives app logins (`agent_callers_app_login
 from `dryvist.homelab.agent_callers`, rows with `app: vikunja` and
 `caller: true`) is an active role too, with no row, switch or variable in this
 repository: the play loads the registry, and `vikunja_agent_caller_scope`
-gives each such caller the workstation's project reach and the workstation
-token with every delete action dropped. Its bot user is `svc-agent-<caller>`,
+gives each such caller the workstation's project reach, with the Hermes board
+read-only, and the workstation token with every delete action dropped. Its bot user is `svc-agent-<caller>`,
 and its store leaves and field names come from its registry row. A login
 password is read from `vikunja_agent_passwords` by the row's `password_field`,
 so a new agent needs no password variable of its own.
@@ -97,11 +97,18 @@ Agents and people follow one set of tracker conventions, and the role keeps
 the tracker matching it on every run. Two lists live in
 `defaults/main/17-tracker-conventions.yml`: `vikunja_tracker_labels` declares
 the labels `epic`, `needs:split`, `needs:info`, `from:untrusted`,
-`operator:step` and `openhands:ready`, each with a colour and a description, and
-`vikunja_tracker_buckets` declares the kanban buckets `Backlog`, `Ready`,
-`In progress`, `Blocked` and `Done` — only `Ready` carries a work-in-progress
-limit (10; 0 means no limit). The declared default bucket is `Backlog` and the
+`operator:step`, `openhands:ready`, `gpu:yes`, `gpu:no`, `check:stale`,
+`check:duplicate`, `coding:no`, `dev-job`, `dev-job:planned`,
+`dev-job:validated`, `dev-job:blocked` and `review`, each with a colour and a
+description, and `vikunja_tracker_buckets` declares the kanban buckets
+`Backlog`, `Ready`, `In progress`, `Blocked` and `Done` — only `Ready` carries
+a work-in-progress limit (10; 0 means no limit). The declared default bucket is `Backlog` and the
 declared done bucket is `Done`.
+
+An account sees a label only when it created the label or can read a task that
+carries it. The role therefore keeps one finished task, `Label catalog (keep)`,
+in the first board project the label owner can write, with every declared label
+on it.
 
 `vikunja_tracker_bucket_renames` maps old titles to declared ones for a board
 that still uses them (`To-Do` to `Backlog`, `Doing` to `In progress`): a

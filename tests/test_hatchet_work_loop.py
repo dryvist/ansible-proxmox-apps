@@ -1,247 +1,213 @@
-"""Unit tests for the Hatchet work-loop worker in roles/hatchet_docker/files/work_loop."""
+"""Unit tests for the dispatch and audit workflows in roles/hatchet_docker/files/work_loop."""
 
 from __future__ import annotations
 
 import json
 import re
-from pathlib import Path
 import sys
+from pathlib import Path
 
 import pytest
+import yaml
 
-KINDS = ["classify", "dedupe", "estimate", "start_or_halt", "pick_next", "throughput", "stale", "dev_plan", "dev_validate"]
+from hatchet_work_loop_support import LoopVikunja, loop, utc, work_loop  # noqa: F401
+
 SETTING_PLACEHOLDERS = ["{openhands_project}", "{repo_allowlist}", "{audit_task}", "{max_runs}"]
-from hatchet_work_loop_support import PEPPER, FakeContext, FakeRouter, work_loop  # noqa: F401
+DONE = "openhands:done https://github.com/o/r/pull/{0} task={0} attempt=a repo=o/r head=abc reason=ok"
 
 
-def test_answer_json_reads_fenced_object_and_rejects_reply_without_one(work_loop):
-    reply = 'Here is the answer:\n```json\n{"decisions": [], "clerk_requests": ["Update task 1"]}\n```'
-    assert work_loop.answer_json(reply) == {"decisions": [], "clerk_requests": ["Update task 1"]}
-    with pytest.raises(ValueError):
-        work_loop.answer_json("no object here")
+def ready(number, **fields):
+    return {"id": number, "labels": ["dev-job", "openhands:ready"], **fields}
 
 
-def test_judge_sends_decision_tier_instruction_and_data_and_raises_on_refusal(work_loop, monkeypatch):
-    router = FakeRouter({"classify": {"class": "homelab"}})
-    monkeypatch.setattr(work_loop, "ask", router)
-
-    result = work_loop.judge("classify", {"id": "5"}, FakeContext(), "run-1")
-
-    assert result == {"class": "homelab"}
-    payload = json.loads(router.requests(PEPPER)[0])
-    assert payload["decision"] == "classify" and payload["tier"] == "fast"
-    assert "homelab" in payload["instruction"]
-    assert payload["data"] == {"id": "5"}
-
-    def refuse(model, content):
-        return json.dumps({"status": "refused", "decision": "dedupe", "result": {}, "reason": "unclear"})
-
-    monkeypatch.setattr(work_loop, "ask", refuse)
-    with pytest.raises(RuntimeError, match="dedupe.*refused.*unclear"):
-        work_loop.judge("dedupe", {}, FakeContext(), "run-2")
+def started(number, *results, **ago):
+    dispatch = (f"openhands:dispatch task={number} attempt=a", utc(**ago))
+    return {"id": number, "project_id": 90, "labels": ["openhands"], "comments": [dispatch, *results]}
 
 
-def test_judge_prints_one_json_event_line_to_stdout(work_loop, monkeypatch, capsys):
-    monkeypatch.setattr(work_loop, "ask", FakeRouter({"classify": {"class": "homelab"}}))
+def test_decide_sends_the_fixed_prompt_first_and_binds_the_answer_to_the_schema(work_loop, monkeypatch):
+    router_io = sys.modules["router_io"]
+    monkeypatch.setenv("WORK_LOOP_MODEL", "judge-model")
+    sent = []
+    monkeypatch.setattr(router_io, "chat", lambda body: sent.append(body) or '{"verdict": "pass", "reason": "none"}')
+    entry = work_loop.DECISIONS["dev_validate"]
 
-    work_loop.judge("classify", {"id": "5"}, FakeContext(), "run-1")
+    assert router_io.decide(entry, {"id": 7}) == {"verdict": "pass", "reason": "none"}
 
-    lines = capsys.readouterr().out.splitlines()
-    assert len(lines) == 1
-    event = json.loads(lines[0])
-    assert event["source"] == "hatchet-work-loop"
-    assert event["event"] == "judgment"
-    assert event["kind"] == "classify"
+    assert sent[0]["model"] == "judge-model"
+    assert [message["role"] for message in sent[0]["messages"]] == ["system", "user"]
+    assert sent[0]["messages"][1]["content"] == '{"id": 7}'
+    assert sent[0]["response_format"]["json_schema"]["schema"] == entry["schema"]
 
 
-@pytest.mark.parametrize("task_class", ["homelab", "client-or-work"])
-def test_intake_adds_openhands_ready_only_for_non_client_work(work_loop, monkeypatch, task_class):
-    task = {"id": "5", "title": "t", "description": "repo: o/r", "project_id": "9", "latest_comment": ""}
-    router = FakeRouter(
-        {
-            "start_or_halt": {"start": True, "slots": 0},
-            "classify": {"class": task_class},
-            "dedupe": {"duplicate_of": None},
-            "estimate": {"effort": 2, "openhands_ready": True},
-        },
-        {
-            "List open tasks created or changed": {"status": "ok", "items": [task]},
-            "Return the text of the latest comment": {"status": "ok", "items": []},
-        },
+def test_dispatch_takes_the_highest_priority_then_the_oldest_and_comments_last(loop):
+    vikunja = LoopVikunja(
+        ready(2, priority=3, created="2026-12-02T00:00:00Z"),
+        ready(3, priority=3, created="2026-12-01T00:00:00Z"),
+        ready(4, priority=5, created="2026-12-03T00:00:00Z"),
+        {"id": 5, "priority": 5, "labels": ["openhands:ready", "dev-job:blocked"]},
     )
-    monkeypatch.setattr(work_loop, "ask", router)
 
-    work_loop.run_workflow("intake", FakeContext(), {}, work_loop.intake_steps)
+    assert loop("dispatch", vikunja)["dispatched"] == [4, 3]
 
-    updates = [text for text in router.requests(work_loop.CLERK) if text.startswith("Update Vikunja task 5:")]
-    assert len(updates) == 1
-    assert "effort:2" in updates[0]
-    if task_class == "homelab":
-        assert "openhands:ready" in updates[0]
-        assert "openhands-ready" not in updates[0]
-    else:
-        assert "openhands:ready" not in updates[0]
-        assert "openhands-ready" not in updates[0]
+    assert vikunja.titles(4) == {"dev-job", "openhands"} and vikunja.tasks[4]["project_id"] == 90
+    comments = [body["comment"] for _method, path, body in vikunja.writes if path.endswith("/comments")]
+    attempts = [re.fullmatch(r"openhands:dispatch task=[43] attempt=([0-9a-f]{32})", text)[1] for text in comments]
+    assert len(set(attempts)) == 2
+    assert vikunja.writes[-1][1] == "v1/tasks/3/comments"
+    assert vikunja.titles(2) == {"dev-job", "openhands:ready"}
+    assert loop.model.asked == []
 
 
-def test_intake_halts_after_audit_read_when_gate_says_no(work_loop, monkeypatch):
-    router = FakeRouter({"start_or_halt": {"start": False, "slots": 0}})
-    monkeypatch.setattr(work_loop, "ask", router)
-
-    result = work_loop.run_workflow("intake", FakeContext(), {}, work_loop.intake_steps)
-
-    assert result == {"intake": "closed"}
-    assert router.judged() == ["start_or_halt"]
-    clerk_requests = router.requests(work_loop.CLERK)
-    assert len(clerk_requests) == 1
-    assert clerk_requests[0].startswith("Return the text of the latest comment starting 'work-loop audit:'")
-
-
-def test_dispatch_applies_only_candidate_ids_up_to_slots_in_pepper_order(work_loop, monkeypatch):
-    monkeypatch.setitem(work_loop.SETTINGS, "dispatch_paused", "false")
-    candidates = [{"id": "1"}, {"id": "2"}, {"id": "3"}]
-    router = FakeRouter(
-        {
-            "start_or_halt": {"start": True, "slots": 2},
-            "pick_next": {"task_ids": [3, 99, 1, 2, 3]},
-        },
-        {
-            "labelled openhands. Return each": {"status": "ok", "items": []},
-            "labelled openhands:ready or openhands-ready. Return each": {"status": "ok", "items": candidates},
-        },
+def test_the_dispatch_comment_repeats_the_latest_plan_and_the_other_comments(loop, work_loop):
+    old, new = (f"<pre>dev-job plan:\nrepo: o/r\n{text}</pre>" for text in ("1. Old.", "1. Add &lt;x&gt;."))
+    vikunja = LoopVikunja(ready(2, comments=["first", old, DONE.format(2), new, "a &lt;b&gt; remark"]))
+    loop("dispatch", vikunja)
+    first, rest = vikunja.texts(2)[0].split("\n", 1)
+    assert first.startswith("<pre>openhands:dispatch task=2 attempt=") and rest == (
+        "dev-job plan:\nrepo: o/r\n1. Add &lt;x&gt;.\nEarlier comments, newest first:\na &lt;b&gt; remark\n---\nfirst</pre>"
     )
-    monkeypatch.setattr(work_loop, "ask", router)
-
-    result = work_loop.run_workflow("dispatch", FakeContext(), {}, work_loop.dispatch_steps)
-
-    assert result["dispatched"] == ["3", "1"]
-    updates = [text for text in router.requests(work_loop.CLERK) if text.startswith("Update Vikunja task")]
-    assert [text.split(":", 1)[0] for text in updates] == ["Update Vikunja task 3", "Update Vikunja task 1"]
+    assert work_loop.job_state({"id": 2})["plan"] == "dev-job plan:\nrepo: o/r\n1. Add <x>."
 
 
-def test_dispatch_matches_int_pick_to_string_candidate_id(work_loop, monkeypatch):
-    monkeypatch.setitem(work_loop.SETTINGS, "dispatch_paused", "false")
-    router = FakeRouter(
-        {
-            "start_or_halt": {"start": True, "slots": 1},
-            "pick_next": {"task_ids": [10739]},
-        },
-        {
-            "labelled openhands. Return each": {"status": "ok", "items": []},
-            "labelled openhands:ready or openhands-ready. Return each": {"status": "ok", "items": [{"id": "10739"}]},
-        },
+def test_only_a_fresh_dispatch_without_a_result_takes_a_slot(loop):
+    vikunja = LoopVikunja(
+        started(10, minutes=5),
+        started(11, DONE.format(11), minutes=5),
+        started(12, "openhands:failed the login was refused", minutes=5),
+        started(13, hours=3),
+        ready(2),
+        ready(3),
     )
-    monkeypatch.setattr(work_loop, "ask", router)
-
-    result = work_loop.run_workflow("dispatch", FakeContext(), {}, work_loop.dispatch_steps)
-
-    assert result["dispatched"] == ["10739"]
-    updates = [text for text in router.requests(work_loop.CLERK) if text.startswith("Update Vikunja task 10739:")]
-    assert len(updates) == 1
+    result = loop("dispatch", vikunja)
+    assert result["running"] == [10] and len(result["dispatched"]) == 1
 
 
-def test_dispatch_counts_only_dispatched_tasks_without_a_later_result_as_running(work_loop, monkeypatch):
-    monkeypatch.setitem(work_loop.SETTINGS, "dispatch_paused", "false")
-    open_tasks = [
-        {"id": "7", "dispatched_at": "", "result_at": ""},
-        {"id": "8", "dispatched_at": "2026-12-06T10:00:00Z", "result_at": ""},
-        {"id": "9", "dispatch": "openhands:dispatch task=9 attempt=a",
-         "result": "openhands:done https://github.com/o/r/pull/3 task=9 attempt=a repo=o/r head=abc reason=ok"},
-    ]
-    router = FakeRouter(
-        {"start_or_halt": {"start": False, "slots": 0}},
-        {"labelled openhands. Return each": {"status": "ok", "items": open_tasks}},
+@pytest.mark.parametrize(("recorded", "started_runs"), [(1, 1), (9, 2)])
+def test_the_latest_audit_comment_sets_the_limit_below_the_maximum(loop, recorded, started_runs):
+    vikunja = LoopVikunja(ready(2), ready(3), ready(4))
+    text = f"work-loop audit: limit {recorded}; passed 4 of 10 reviewed; stale none."
+    vikunja.comments[1] = [{"comment": text, "created": utc()}]
+    assert len(loop("dispatch", vikunja)["dispatched"]) == started_runs
+
+
+@pytest.mark.parametrize(("limit", "passed", "reviewed", "expected"), [
+    (2, 7, 10, 3), (3, 10, 10, 3), (2, 6, 10, 2), (2, 5, 10, 2), (3, 4, 10, 1), (2, 0, 9, 2),
+])
+def test_the_limit_follows_the_last_ten_reviews(work_loop, monkeypatch, limit, passed, reviewed, expected):
+    monkeypatch.setitem(work_loop.SETTINGS, "max_runs", "3")
+    assert work_loop.next_limit(limit, passed, reviewed) == expected
+
+
+def test_audit_records_the_limit_and_asks_once_about_each_stale_task(loop, monkeypatch):
+    monkeypatch.setattr(loop.module, "count_outcomes", lambda pulls, ctx: (len(pulls), len(pulls)))
+    vikunja = LoopVikunja(
+        started(10, hours=3), {"id": 9, "project_id": 90, "labels": ["openhands"]}, started(11, minutes=30), started(12, DONE.format(12), hours=3),
+        ready(2, updated=utc(days=8)), ready(3),
     )
-    monkeypatch.setattr(work_loop, "ask", router)
 
-    work_loop.run_workflow("dispatch", FakeContext(), {}, work_loop.dispatch_steps)
+    assert loop("audit", vikunja) == {"limit": 2, "passed": 1, "reviewed": 1, "stale": [10, 9, 2]}
+    assert vikunja.texts(1) == ["work-loop audit: limit 2; passed 1 of 1 reviewed; stale 10, 9, 2."]
+    loop("audit", vikunja)
 
-    gate = [data for data in router.judgment_data("start_or_halt")][0]
-    assert gate["running"] == 1
+    question = "work-loop audit: stale, what blocks this?"
+    assert [vikunja.texts(number).count(question) for number in (10, 9, 11, 12, 2, 3)] == [1, 1, 0, 0, 1, 0]
 
 
-def test_memory_recalls_both_banks_before_first_judgment_and_retains_after_last_request(work_loop, monkeypatch):
+@pytest.mark.parametrize("workflow", ["dispatch", "audit", "dev_job_run"])
+@pytest.mark.parametrize("value", ["true", "invalid"])
+def test_the_pause_stops_every_loop_workflow_before_its_first_request(loop, monkeypatch, workflow, value):
+    monkeypatch.setenv("WORK_LOOP_DISPATCH_PAUSED", value)
+
+    def no_request(*_args):
+        raise AssertionError("a paused workflow sends no request")
+
+    assert loop(workflow, no_request) == {}
+
+
+@pytest.mark.parametrize(("waiting", "started_runs"), [(4, 1), (5, 0)])
+def test_nothing_starts_while_five_pull_requests_wait_for_a_reader(loop, waiting, started_runs):
+    vikunja = LoopVikunja(ready(2), *({"id": number, "labels": ["review"]} for number in range(20, 20 + waiting)))
+    assert len(loop("dispatch", vikunja)["dispatched"]) == started_runs
+
+
+def test_a_dispatch_that_cannot_move_the_task_leaves_it_ready(loop):
+    vikunja = LoopVikunja(ready(2))
+
+    def api(path, body=None, method=None):
+        if method == "PATCH":
+            raise OSError("refused")
+        return vikunja(path, body, method)
+
+    with pytest.raises(OSError):
+        loop("dispatch", api)
+    assert vikunja.titles(2) == {"dev-job", "openhands:ready"} and vikunja.texts(2) == []
+
+
+def test_dispatch_stops_when_the_pause_starts_mid_run(loop, monkeypatch):
+    vikunja = LoopVikunja(ready(2), ready(3))
+
+    def api(path, body=None, method=None):
+        if path.endswith("/comments") and method:
+            monkeypatch.setenv("WORK_LOOP_DISPATCH_PAUSED", "true")
+        return vikunja(path, body, method)
+
+    assert len(loop("dispatch", api)["dispatched"]) == 1
+
+
+def test_each_run_logs_its_outcome_and_keeps_it_in_both_memory_banks(loop, monkeypatch, capsys):
     monkeypatch.setenv("WORK_LOOP_HINDSIGHT_URL", "https://memory.example.invalid")
     monkeypatch.setenv("WORK_LOOP_HINDSIGHT_SHARED_BANK", "shared-bank")
-    events = []
+    kept = []
+    monkeypatch.setattr(sys.modules["hindsight"], "memory_post", lambda path, body: kept.append((path, body)))
 
-    def fake_memory_post(path, body):
-        events.append(("memory", path))
-        return {"results": []}
+    loop("dispatch", LoopVikunja(ready(2)))
 
-    router = FakeRouter({"start_or_halt": {"start": False, "slots": 0}})
-
-    def recording_ask(model, content):
-        events.append(("ask", model))
-        return router(model, content)
-
-    monkeypatch.setattr(sys.modules["hindsight"], "memory_post", fake_memory_post)
-    monkeypatch.setattr(work_loop, "ask", recording_ask)
-
-    work_loop.run_workflow("intake", FakeContext(), {}, work_loop.intake_steps)
-
-    first_ask = events.index(("ask", PEPPER))
-    assert events.index(("memory", "work-loop-intake/memories/recall")) < first_ask
-    assert events.index(("memory", "shared-bank/memories/recall")) < first_ask
-    last_ask = max(index for index, (kind, _) in enumerate(events) if kind == "ask")
-    assert events.index(("memory", "work-loop-intake/memories")) > last_ask
-    assert events.index(("memory", "shared-bank/memories")) > last_ask
+    outcome = {"run": "dispatch-run-1", "running": [], "ready": 1, "in_review": 0, "dispatched": [2]}
+    event = json.loads(capsys.readouterr().out.splitlines()[-1])
+    assert event == {"source": "hatchet-work-loop", "event": "dispatch", **outcome}
+    assert [path for path, _body in kept] == ["work-loop-dispatch/memories", "shared-bank/memories"]
+    assert json.loads(kept[0][1]["items"][0]["content"]) == outcome
 
 
-@pytest.mark.parametrize("kind", KINDS)
-def test_decision_file_exists_and_fills_every_setting_placeholder(work_loop, kind):
-    text = work_loop.decision_text(kind)
-    assert text.startswith("# ")
-    for placeholder in SETTING_PLACEHOLDERS:
-        assert placeholder not in text
+def test_every_catalog_entry_has_a_closed_schema_and_no_unfilled_setting(work_loop):
+    assert set(work_loop.DECISIONS) == {"dev_plan", "dev_validate"}
+    assert set(work_loop.FANOUTS) == {"coding", "triage"}
+    for entry in [*work_loop.DECISIONS.values(), *work_loop.FANOUTS.values()]:
+        schema = entry["schema"]
+        assert schema["additionalProperties"] is False
+        assert schema["required"] == list(schema["properties"])
+        assert not any(placeholder in entry["prompt"] for placeholder in SETTING_PLACEHOLDERS)
+    for entry in work_loop.FANOUTS.values():
+        assert set(entry["fill"] + entry["add_labels"]) <= set(entry["schema"]["properties"])
 
 
-@pytest.mark.parametrize("value", ["true", "1", "yes", "invalid"])
-def test_paused_dispatch_selects_nothing(work_loop, monkeypatch, value):
-    monkeypatch.setitem(work_loop.SETTINGS, "dispatch_paused", value)
-    router = FakeRouter({"start_or_halt": {"start": True, "slots": 6}})
-    monkeypatch.setattr(work_loop, "ask", router)
-    assert work_loop.dispatch_steps(FakeContext(), "paused", {}, {}) == {"dispatched": []}
-    assert router.calls == []
+def test_a_filter_names_labels_by_title_and_lists_empty_fields_only_when_asked(work_loop, monkeypatch):
+    listed, module, vikunja = [], sys.modules["task_item"], LoopVikunja()
+
+    def api(path, body=None, method=None):
+        if path.startswith("v1/tasks?"):
+            listed.append(path)
+            return []
+        return vikunja(path)
+
+    monkeypatch.setattr(module, "api", api)
+    module.label_id.cache_clear()
+    for name in ("coding", "triage"):
+        module.list_ids(work_loop.FANOUTS[name], 50)
+    coding, triage = listed
+    assert "labels+not+in+103%2C+108%2C+101%2C+110" in coding and "filter_include_nulls=false" in coding
+    assert "filter_include_nulls=true" in triage
 
 
-def test_dispatch_writes_a_unique_attempt_for_each_task_and_run(work_loop, monkeypatch):
-    monkeypatch.setitem(work_loop.SETTINGS, "dispatch_paused", "false")
-    router = FakeRouter(
-        {"start_or_halt": {"start": True, "slots": 2}, "pick_next": {"task_ids": [1, 2]}},
-        {"labelled openhands:ready or openhands-ready": {"status": "ok", "items": [{"id": "1"}, {"id": "2"}]}},
+def test_no_search_returns_a_task_on_a_topic_that_belongs_to_a_person(loop):
+    vikunja = LoopVikunja(
+        ready(2), {**ready(3), "title": "Fix the Private-Thing"}, {**ready(4), "description": "for private thing"}
     )
-    monkeypatch.setattr(work_loop, "ask", router)
-    for run in ("first", "second"):
-        work_loop.dispatch_steps(FakeContext(), run, {}, {})
-    writes = [text for text in router.requests(work_loop.CLERK) if text.startswith("Update Vikunja task")]
-    attempts = [re.search(r"openhands:dispatch task=\d+ attempt=([^']+)", text).group(1) for text in writes]
-    assert len(attempts) == len(set(attempts)) == 4
-    assert all("add the label openhands," in text for text in writes)
-    assert all("remove the labels openhands:ready, openhands-ready" in text for text in writes)
-
-
-def test_dispatch_stops_after_pause_is_enabled_mid_run(work_loop, monkeypatch):
-    monkeypatch.setenv("WORK_LOOP_DISPATCH_PAUSED", "false")
-    router = FakeRouter(
-        {"start_or_halt": {"start": True, "slots": 2}, "pick_next": {"task_ids": [1, 2]}},
-        {"labelled openhands:ready or openhands-ready": {"status": "ok", "items": [{"id": "1"}, {"id": "2"}]}},
-    )
-
-    def pause_after_first_write(model, content):
-        response = router(model, content)
-        if model == work_loop.CLERK and "Update Vikunja task 1:" in content:
-            monkeypatch.setenv("WORK_LOOP_DISPATCH_PAUSED", "true")
-        return response
-
-    monkeypatch.setattr(work_loop, "ask", pause_after_first_write)
-    assert work_loop.dispatch_steps(FakeContext(), "pause", {}, {}) == {"dispatched": ["1"]}
-    assert len([text for text in router.requests(work_loop.CLERK) if text.startswith("Update")]) == 1
+    assert loop("dispatch", vikunja)["dispatched"] == [2]
 
 
 def test_pause_default_reaches_worker_compose_environment():
-    import yaml
-
     role = Path(__file__).resolve().parent.parent / "roles/hatchet_docker"
     defaults = yaml.safe_load((role / "defaults/main.yml").read_text())
     assert defaults["hatchet_docker_work_loop_dispatch_paused"] is True

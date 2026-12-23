@@ -152,13 +152,16 @@ outputs:
     authType: basic
     username: "{{ cribl_stream_langfuse_public_key }}"
     password: "{{ cribl_stream_langfuse_secret_key }}"
-    # WHAT: a secondary sink dropping must not gate in_otel admission.
-    onBackpressure: drop
-    pqEnabled: true
+    # Every trace goes through the disk queue, so a slow or absent Langfuse
+    # delays traces instead of losing them. Only a full queue drops new events,
+    # so this secondary sink never gates in_otel admission.
+    onBackpressure: queue
+    pqMode: always
+    pqOnBackpressure: drop
     pqPath: "$CRIBL_HOME/state/queues"
-    pqMaxFileSize: "1 GB"
+    pqMaxFileSize: "100 MB"
     pqMaxSize: "5 GB"
-    pqCompress: none
+    pqCompress: gzip
 
 {% if cribl_stream_unifi_insights_syslog_host | length > 0 %}
   # UniFi gateway syslog to the UniFi Insights VM, over UDP. The

@@ -1,70 +1,74 @@
 ---
-# Weekly Debian guest OS upgrade: LXC containers, split into upgrade_wave_<n>
-# groups that Semaphore runs as separate tasks, then VMs one at a time, then
-# the execution plane last with a deferred reboot. Semaphore runs it every
-# Saturday, and every run upgrades the guests it targets, inside the window
-# declared in inventory/group_vars/all/guest_os_upgrade.yml: a run that starts,
-# or reaches a host, outside the window skips it.
+# Weekly Debian guest OS upgrade: LXC containers, then VMs one at a time, then the
+# execution plane last with a deferred reboot. Semaphore starts it on the first
+# night. The inventory (group_vars/all/guest_os_upgrade.yml) declares the window,
+# which groups belong to the first night, and which guests this run does not own;
+# every other guest belongs to the second night. A run names each guest it leaves
+# out, and it is red when a guest failed or when it upgraded no guest.
 #
-# Stateless containers upgrade in batches of a tenth of the targeted hosts.
-# Stateful and user-facing containers, and every VM, upgrade one at a time, each
-# between a health snapshot and a health verification. In every play one failed
-# host stops the run before the next batch (max_fail_percentage: 0).
+# Two containers go first, each alone, then batches of ten. Members of a cluster
+# go one at a time. Every guest upgrades between a health record and a health
+# check; every container also gets a snapshot on its node. One failed guest does
+# not stop the others (tasks/guest-os-upgrade-isolated.yml).
 - name: Start the wall-clock budget
   import_playbook: site/budget-gate.yml
 
 - name: Load infrastructure inventory
   import_playbook: site/00-load-and-telemetry.yml
 
+- name: Sort out the guests this run does not upgrade
+  hosts: lxc_containers:vms:docker_vms:splunk_vms
+  gather_facts: false
+  tasks:
+    - name: Check the upgrade window
+      ansible.builtin.import_tasks: tasks/guest-os-upgrade-window.yml
+
+    - name: Leave out a guest with another upgrade path
+      ansible.builtin.set_fact:
+        guest_os_upgrade_left_out: >-
+          {{ inventory_hostname }}: {{ guest_os_upgrade_left_out_groups[_left_out_by | first] }}
+      vars:
+        _left_out_by: "{{ guest_os_upgrade_left_out_groups | list | intersect(group_names) }}"
+      when: _left_out_by | length > 0
+
+    - name: Take the guest out of the upgrade plays
+      ansible.builtin.group_by:
+        key: guest_os_upgrade_left_out
+      changed_when: false
+      when: guest_os_upgrade_left_out is defined
+
 - name: Upgrade stateless Debian LXC containers
-  hosts: "lxc_containers:!windows_group:!llm_vllm_group:!nixos_guests:!unmanaged_guests:!zammad_group:\
+  hosts: "lxc_containers:!guest_os_upgrade_left_out:!zammad_group:\
       !vikunja_group:!postgres_group:!postgres_ai_group:!mssql_group:!clickhouse_group:!authelia_group:\
       !openbao_group:!llm_router_group:!haproxy_group:!traefik_group:!technitium_dns_group:\
       !object_storage_group"
-  serial: "10%"
-  max_fail_percentage: 0
+  serial: [1, 1, 10]
   gather_facts: false
   tasks:
-    - name: Stay inside the upgrade window
-      ansible.builtin.import_tasks: tasks/guest-os-upgrade-window.yml
-
     - name: Upgrade the container
-      ansible.builtin.import_tasks: tasks/guest-os-upgrade.yml
+      ansible.builtin.import_tasks: tasks/guest-os-upgrade-isolated.yml
 
 - name: Upgrade stateful and user-facing Debian LXC containers one at a time
   hosts: "zammad_group:vikunja_group:postgres_group:postgres_ai_group:mssql_group:clickhouse_group:\
       authelia_group:openbao_group:llm_router_group:haproxy_group:traefik_group:technitium_dns_group:\
-      object_storage_group:&lxc_containers:!windows_group:!llm_vllm_group:!nixos_guests:\
-      !unmanaged_guests"
+      object_storage_group:&lxc_containers:!guest_os_upgrade_left_out"
   serial: 1
-  max_fail_percentage: 0
   gather_facts: false
-  vars:
-    guest_os_upgrade_health_check: true
   tasks:
-    - name: Stay inside the upgrade window
-      ansible.builtin.import_tasks: tasks/guest-os-upgrade-window.yml
-
     - name: Upgrade the container between a health snapshot and a health check
-      ansible.builtin.import_tasks: tasks/guest-os-upgrade.yml
+      ansible.builtin.import_tasks: tasks/guest-os-upgrade-isolated.yml
 
 - name: Upgrade Debian virtual machines
-  hosts: "vms:docker_vms:splunk_vms:!windows_group:!llm_vllm_group"
+  hosts: "vms:docker_vms:splunk_vms:!guest_os_upgrade_left_out"
   serial: 1
-  max_fail_percentage: 0
   gather_facts: false
-  vars:
-    guest_os_upgrade_health_check: true
   tasks:
-    - name: Stay inside the upgrade window
-      ansible.builtin.import_tasks: tasks/guest-os-upgrade-window.yml
-
     - name: Leave the execution plane to the last play
       ansible.builtin.meta: end_host
       when: inventory_hostname == plane_host
 
     - name: Upgrade the virtual machine
-      ansible.builtin.import_tasks: tasks/guest-os-upgrade.yml
+      ansible.builtin.import_tasks: tasks/guest-os-upgrade-isolated.yml
 
     - name: Reboot the virtual machine when required
       ansible.builtin.reboot:
@@ -75,18 +79,15 @@
       when: guest_os_upgrade_reboot_required.stat.exists
 
 - name: Upgrade the execution plane
-  hosts: docker_vms
+  hosts: "docker_vms:!guest_os_upgrade_left_out"
   gather_facts: false
   tasks:
-    - name: Stay inside the upgrade window
-      ansible.builtin.import_tasks: tasks/guest-os-upgrade-window.yml
-
     - name: End the host outside the execution plane
       ansible.builtin.meta: end_host
       when: inventory_hostname != plane_host
 
     - name: Upgrade the execution plane
-      ansible.builtin.import_tasks: tasks/guest-os-upgrade.yml
+      ansible.builtin.import_tasks: tasks/guest-os-upgrade-isolated.yml
 
     # A deferred reboot lets the running Semaphore task finish first.
     - name: Schedule the execution plane reboot after the run
@@ -94,6 +95,32 @@
         cmd: shutdown -r +2
       changed_when: true
       when: guest_os_upgrade_reboot_required.stat.exists
+
+- name: Report the run
+  hosts: localhost
+  gather_facts: false
+  become: false
+  vars:
+    _guests: "{{ groups['all'] | map('extract', hostvars) }}"
+    _failed: >-
+      {{ _guests | selectattr('site_isolated_failures', 'defined')
+         | map(attribute='site_isolated_failures') | flatten }}
+  tasks:
+    - name: Name the guests this run left out
+      ansible.builtin.debug:
+        msg: >-
+          {{ _guests | selectattr('guest_os_upgrade_left_out', 'defined')
+             | map(attribute='guest_os_upgrade_left_out') | sort }}
+
+    - name: Fail the run when a guest failed
+      ansible.builtin.fail:
+        msg: "{{ _failed | length }} guest(s) failed, the others went on: {{ _failed | join('; ') }}"
+      when: _failed | length > 0
+
+    - name: Fail a run that upgraded no guest
+      ansible.builtin.fail:
+        msg: This run upgraded no guest. The list above names the reason for each one.
+      when: _guests | selectattr('guest_os_upgrade_done', 'defined') | length == 0
 
 - name: Enforce the wall-clock budget
   import_playbook: site/budget-gate.yml
