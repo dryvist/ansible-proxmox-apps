@@ -8,7 +8,8 @@ ROLE = "roles/apt_pinned_package/tasks/main.yml"
 
 
 def _tasks(tasks):
-    for task in tasks or []:
+    # Variable files are mappings, not task lists.
+    for task in tasks if isinstance(tasks, list) else []:
         yield task
         for section in ("block", "rescue", "always", "tasks", "pre_tasks", "post_tasks", "handlers"):
             yield from _tasks(task.get(section))
