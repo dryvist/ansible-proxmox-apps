@@ -22,7 +22,6 @@ BASE = {
     "immich_library_dir": "/var/lib/immich",
     "immich_cache_dir": "/var/cache/immich",
     "immich_tz": "UTC",
-    "immich_cpu_cores": 4,
     "immich_server_image": "server@sha256:" + "a" * 64,
     "immich_machine_learning_image": "ml@sha256:" + "b" * 64,
     "immich_machine_learning_cuda_image": "ml-cuda@sha256:" + "c" * 64,
@@ -68,7 +67,9 @@ def test_server_keeps_cache_on_its_own_mount_and_reads_the_config_file():
 
 
 def test_server_env_points_at_external_database_and_valkey():
-    env = _render("env.j2", immich_component="server")
+    facts = {"processor_vcpus": 80, "processor_nproc": 4}
+    cores = Environment().from_string(_defaults()["immich_cpu_cores"]).render(ansible_facts=facts)
+    env = _render("env.j2", immich_component="server", immich_cpu_cores=cores)
     assert "DB_HOSTNAME=db.example.test" in env
     assert "CPU_CORES=4" in env.splitlines()
     assert "DB_PASSWORD=db-pw" in env
@@ -79,7 +80,7 @@ def test_server_env_points_at_external_database_and_valkey():
 
 
 def test_server_selects_the_vector_extension_the_shared_cluster_provides():
-    assert "DB_VECTOR_EXTENSION=pgvector" in _render("env.j2", immich_component="server")
+    assert "DB_VECTOR_EXTENSION=pgvector" in _render("env.j2", immich_component="server", immich_cpu_cores=4)
     assert _defaults()["immich_db_vector_extension"] == "vectorchord"
     group = yaml.safe_load((ROOT / "inventory/group_vars/immich_group.yml").read_text(encoding="utf-8"))
     assert group["immich_db_vector_extension"] == "pgvector"
