@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.182.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.181.2...v5.182.0) (2026-12-24)
+
+
+### Features
+
+* **ci:** remove the unused agent jobs ([#5019](https://github.com/dryvist/ansible-proxmox-apps/issues/5019)) ([7a662a4](https://github.com/dryvist/ansible-proxmox-apps/commit/7a662a4e988db7b6b43463352b0afbb2c06d8b30))
+
 ## [5.181.2](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.181.1...v5.181.2) (2026-12-24)
 
 

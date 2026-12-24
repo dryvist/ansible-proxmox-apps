@@ -1,7 +1,6 @@
 ---
-# Push tofu_data (and the derived monitor_targets fact) onto every
-# dynamically-added host so roles can access tofu_data.constants.* / the
-# monitor target lists directly without hostvars['localhost'] indirection,
+# Push tofu_data onto every dynamically-added host so roles can access
+# tofu_data.constants.* directly without hostvars['localhost'] indirection,
 # and set the guest hostname fact at the same time (add_host cannot set a
 # var literally named `hostname` — see below).
 #
@@ -16,9 +15,9 @@
 # real per-host fact, written here, is the only mechanism that works.
 #
 # What IS avoidable is the per-host overhead of doing this in two separate
-# looped tasks, and of writing the two heavy facts (tofu_data, monitor_targets)
+# looped tasks, and of writing the heavy tofu_data fact
 # to hosts this run never touches. Ansible only ever executes ordinary tasks
-# on hosts inside --limit, so a full-fleet copy of the two heavy facts is dead
+# on hosts inside --limit, so a full-fleet copy of tofu_data is dead
 # weight on every run scoped by --limit. `hostname` is needed fleet-wide only
 # when selected plays have cross-host consumers:
 # roles/technitium_dns/tasks/main/build_records.yml and
@@ -28,7 +27,7 @@
 # The always-tagged telemetry setup reads the same roster, so it derives FQDNs
 # from the localhost tofu_data map instead of forcing remote connections on
 # unrelated hosts in every scoped run. Grepped the full tree for
-# `hostvars[...].tofu_data` / `.monitor_targets` and found no cross-host reads.
+# `hostvars[...].tofu_data` and found no cross-host reads.
 - name: Determine which hosts this run's --limit actually targets
   ansible.builtin.set_fact:
     propagate_facts_limited_hosts: >-
@@ -68,13 +67,11 @@
 # `ansible_connection: local` on the task works for any host, --limit and tags.
 # `hostname` is passed through `omit` for hosts outside
 # propagate_facts_hostname_hosts and absent from propagate_facts_guests.
-# `tofu_data`/`monitor_targets` are passed through `omit` outside this run's
-# --limit, where no selected task reads those per-host copies.
+# `tofu_data` is passed through `omit` outside this run's
+# --limit, where no selected task reads that per-host copy.
 - name: Propagate selected OpenTofu facts to their consumers
   ansible.builtin.set_fact:
     tofu_data: "{{ tofu_data if item in propagate_facts_limited_hosts else omit }}"
-    monitor_targets: >-
-      {{ monitor_targets if item in propagate_facts_limited_hosts else omit }}
     hostname: >-
       {{ propagate_facts_guests[item].hostname
          if item in propagate_facts_guests

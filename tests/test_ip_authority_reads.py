@@ -61,7 +61,6 @@ READS = {
     # Not covered by a documented exception. Each one either moves to a name,
     # or becomes an exception in docs/IP_AUTHORITY.md before it is exempted.
     "inventory/group_vars/all/main.yml": 1,
-    "inventory/group_vars/all/service_deadman.yml": 1,
     "inventory/group_vars/haproxy_group.yml": 1,
     "playbooks/hatchet-killtest.yml": 1,
     "playbooks/tasks/hatchet_killtest_phases.yml": 1,
