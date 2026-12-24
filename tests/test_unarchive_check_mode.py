@@ -23,9 +23,6 @@ GUARDED_UNARCHIVES = (
     ("roles/cribl_stream/tasks/pipelines.yml", "Ship and extract every pipeline directory and config in one transfer", (
         ("Ensure the pipeline configs parent directory exists", "cribl_stream_pipelines_parent_directory"),
     )),
-    ("roles/github_runner_arc/tasks/k3s.yml", "Extract the Helm binary", (
-        ("Download the Helm release archive", "github_runner_arc_helm_archive"),
-    )),
     ("roles/glance/tasks/main.yml", "Unpack the verified archive", (
         ("Create the unpack staging directory", "glance_unpack_directory"),
         ("Fetch the pinned glance release (checksum-verified)", "glance_fetch"),

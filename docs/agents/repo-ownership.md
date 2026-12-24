@@ -18,10 +18,6 @@
   `site.yml`, falling back to DIRECT when none answer)
 - **Mailpit** (LXC container, SMTP relay with web UI)
 - **ntfy** (LXC container, push notification server)
-- **GitHub Actions Runners** (`github_runner` role — one systemd unit per
-  ephemeral runner on the docker-host VM, each a `docker run --rm` of the
-  upstream maintained image). Registration tokens are minted on the host
-  for each run, so the guests hold no personal access token.
 - **iDRAC KVM** (`idrac_kvm_docker` role — domistyle/idrac6 HTML5 KVM viewer +
   host `ipmitool`, Docker on dedicated VM 251). A Mac-only OrbStack exploratory
   variant lives at `orbstack-kubernetes/docker/idrac-webtop` (webtop +
@@ -87,11 +83,9 @@ Docker's virtualized networking stack.
 
 | Class | Services | Network | Ansible Tags |
 | --- | --- | --- | --- |
-| **CI (production)** | GitHub Actions runners | `ci_runners` bridge | `github_runner` |
 | **Dev/Test** | Cribl Docker Stack, mssql, etc. | Swarm overlay / default bridge | `cribl_docker_stack`, `mssql_docker` |
 
 These workload classes are isolated by Docker network and Compose project.
-CI runners MUST NOT share Docker networks with dev/test services.
 
 ### Syslog Port Assignments (from tofu pipeline_constants)
 
