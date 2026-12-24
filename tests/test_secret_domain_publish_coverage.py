@@ -10,6 +10,9 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 DOMAIN_GROUPS_FILE = (
     REPO_ROOT / "playbooks" / "site" / "vars" / "openbao_secrets_domain_groups.yml"
 )
+INVENTORY_GROUPS_FILE = (
+    REPO_ROOT / "inventory" / "load_tofu" / "add_splunk_and_docker_hosts.yml"
+)
 PUBLISH_TASK_FILE = REPO_ROOT / "playbooks" / "tasks" / "publish_secret_domain_facts.yml"
 PUBLISH_TASK_NAMES = (
     "Publish each domain's merged secrets to application hosts",
@@ -54,6 +57,14 @@ class TestSecretDomainPublishCoverage(unittest.TestCase):
                 f"{task_name!r} does not publish the fact(s) for domain(s) "
                 f"{sorted(missing_facts)}",
             )
+
+    def test_the_openhands_host_is_tagged_and_outside_the_apps_domain(self):
+        self.assertIn(
+            "(['openhands_host'] if 'openhands' in (item.value.tags | default([])) else [])",
+            INVENTORY_GROUPS_FILE.read_text(),
+        )
+        domains = yaml.safe_load(DOMAIN_GROUPS_FILE.read_text())["openbao_secrets_domain_groups"]
+        self.assertNotIn("openhands_host", domains["apps"])
 
 
 if __name__ == "__main__":
