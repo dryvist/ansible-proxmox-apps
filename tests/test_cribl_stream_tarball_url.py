@@ -13,7 +13,6 @@ from health_probes_check_mode_support import role_file
 ROOT = Path(__file__).resolve().parent.parent
 ALL_VARS = ROOT / "inventory" / "group_vars" / "all" / "main.yml"
 CRIBL_EDGE_VARS = ROOT / "inventory" / "group_vars" / "cribl_edge.yml"
-CRIBL_STREAM_VARS = ROOT / "inventory" / "group_vars" / "cribl_stream_group.yml"
 CRIBL_STREAM_DEFAULTS = role_file("roles/cribl_stream") / "defaults" / "main" / "00-install.yml"
 CRIBL_DOCKER_STACK_DEFAULTS = role_file("roles/cribl_docker_stack") / "defaults" / "main.yml"
 OBJECT_STORAGE_DEFAULTS = ROOT / "roles" / "object_storage" / "defaults" / "main" / "00-core.yml"
@@ -67,14 +66,12 @@ class CriblConsumersReadTheSharedCatalog(unittest.TestCase):
         self.assertIn("cribl_stream_version", url)
         self.assertNotIn("latest", url)
 
-    def test_cribl_edge_and_stream_share_catalog_versioned_mirror_key(self):
+    def test_cribl_edge_uses_the_catalog_versioned_mirror_key(self):
         all_variables = yaml.safe_load(ALL_VARS.read_text(encoding="utf-8"))
         edge = yaml.safe_load(CRIBL_EDGE_VARS.read_text(encoding="utf-8"))
-        stream = yaml.safe_load(CRIBL_STREAM_VARS.read_text(encoding="utf-8"))
 
         self.assertIn("cribl_version", all_variables["cribl_tarball_url"])
         self.assertEqual(edge["cribl_edge_tarball_url"], "{{ cribl_tarball_url }}")
-        self.assertEqual(stream["cribl_stream_tarball_url"], "{{ cribl_tarball_url }}")
 
     def test_docker_tag_derives_from_the_catalog_version(self):
         variables = yaml.safe_load(ALL_VARS.read_text(encoding="utf-8"))
@@ -96,9 +93,7 @@ class CriblConsumersReadTheSharedCatalog(unittest.TestCase):
 
     def test_pack_sets_are_not_duplicated_in_group_vars(self):
         edge = yaml.safe_load(CRIBL_EDGE_VARS.read_text(encoding="utf-8"))
-        stream = yaml.safe_load(CRIBL_STREAM_VARS.read_text(encoding="utf-8"))
         self.assertNotIn("cribl_packs_for_edge", edge)
-        self.assertNotIn("cribl_packs_for_stream", stream)
 
 
 class CriblVersionIsNotDuplicatedInRenovate(unittest.TestCase):

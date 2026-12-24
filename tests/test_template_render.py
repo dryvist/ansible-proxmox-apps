@@ -13,7 +13,6 @@ PLAYBOOKS = [
     for path in [
         *sorted(TESTS.glob("template_render/verify/*.yml")),
         *sorted(TESTS.glob("cribl_stream_rotation/verify_*.yml")),
-        TESTS / "authelia_household_inventory/verify.yml",
     ]
     if "\n  hosts:" in path.read_text(encoding="utf-8")
 ]

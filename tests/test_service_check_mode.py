@@ -31,11 +31,6 @@ CASES = [
         "handlers": [("Restart chrony", "not (ansible_check_mode and ntp_chrony_install is changed)")],
     },
     {
-        "role": "proxmox_backup_server",
-        "installs": [("tasks/main.yml", "Install Proxmox Backup Server", "proxmox_backup_server_package_install")],
-        "tasks": [("tasks/main.yml", "Start and enable the Proxmox Backup Server services", "not (ansible_check_mode and proxmox_backup_server_package_install is changed)")],
-    },
-    {
         "role": "git_mirror",
         "installs": [("tasks/main.yml", "Install Git mirror packages", "git_mirror_packages_install")],
         "probes": [

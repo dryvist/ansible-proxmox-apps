@@ -6,7 +6,7 @@
 # is how independent leaf-app plays avoid that; see
 # tasks/record_isolated_failure.yml), and several plays depend on state a
 # prior phase left behind (DNS before anything that resolves a hostname,
-# Postgres before Nautobot/Zammad/Vikunja, Authelia before Traefik, etc — see
+# Postgres before Nautobot/Zammad/Vikunja, etc — see
 # each file's own phase-comment banners for the specific dependency).
 #
 # `--tags`/`--limit` from any caller of this file work exactly as before:
@@ -33,13 +33,13 @@
 - name: Budget gate before DNS and pipeline
   import_playbook: site/budget-gate.yml
 
-- name: DNS and the syslog/netflow pipeline (Technitium, Cribl, netmon)
+- name: DNS and the syslog/netflow pipeline (Technitium, Cribl, Prometheus)
   import_playbook: site/02-dns-and-pipeline.yml
 
 - name: Budget gate before notifications and core apps
   import_playbook: site/budget-gate.yml
 
-- name: Notifications and core apps (mailpit, ntfy, healthchecks, postgres, ...)
+- name: Notifications and core apps (mailpit, ntfy, postgres, ...)
   import_playbook: site/03-notifications-and-core-apps.yml
 
 - name: OpenHands automation status (tagged never; runs only with --tags openhands_automation_status)
@@ -51,7 +51,7 @@
 - name: OpenBao secrets-management engine
   import_playbook: site/04a-openbao.yml
 
-- name: Collaboration apps, SSO, and ingress (Authelia, Traefik, ...)
+- name: Collaboration apps
   import_playbook: site/04-secrets-and-collab-apps.yml
 
 - name: Vikunja project webhooks and the OpenHands events probe (tagged never; each runs only with its own tag)

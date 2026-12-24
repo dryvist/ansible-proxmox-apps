@@ -26,7 +26,6 @@ ROOT = Path(__file__).resolve().parents[1]
 GATE = "site/budget-gate.yml"
 BRACKETED = [
     "playbooks/validate-pipeline.yml",
-    "playbooks/verify-grafana-dashboards.yml",
     "playbooks/verify-approle-ttls.yml",
     "playbooks/nautobot-drift.yml",
     "playbooks/nautobot-sync-in.yml",

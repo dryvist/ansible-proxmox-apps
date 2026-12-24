@@ -12,6 +12,7 @@ from ansible.plugins.loader import init_plugin_loader
 from ansible.template import Templar, trust_as_template
 from ansible.utils.collection_loader import AnsibleCollectionConfig
 
+from health_probes_check_mode_support import role_file
 from test_openbao_denied_vs_absent_writes import _find, _render
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -102,7 +103,7 @@ class AppsIngress(unittest.TestCase):
         self.assertEqual(_render(body["domain"], dns_variables, wrap=False), "crm.pve.example.com")
         self.assertEqual(_render(body["ipAddress"], dns_variables, wrap=False), "192.0.2.50")
 
-        variables = loader.load_from_file(str(ROOT / "roles/traefik/defaults/main.yml"), trusted_as_template=True)
+        variables = loader.load_from_file(str(role_file("roles/traefik/defaults/main.yml")), trusted_as_template=True)
         variables.update({
             "traefik_base_domain": "pve.example.com", "traefik_ingress_routes": ingress,
             "traefik_dashboard_enabled": False, "traefik_dashboard_breakglass_enabled": False,
@@ -113,7 +114,7 @@ class AppsIngress(unittest.TestCase):
         for item in ingress:
             variables["item"] = item
             variables["traefik_routes"] = _render(builder["ansible.builtin.set_fact"]["traefik_routes"], variables, wrap=False)
-        template_dir = ROOT / "roles/traefik/templates"
+        template_dir = role_file("roles/traefik/templates")
         templar = Templar(loader=loader, variables=variables).copy_with_new_env(searchpath=[str(template_dir)])
         rendered = yaml.safe_load(templar.template(trust_as_template((template_dir / "dynamic.yml.j2").read_text())))
         router = rendered["http"]["routers"]["twenty"]

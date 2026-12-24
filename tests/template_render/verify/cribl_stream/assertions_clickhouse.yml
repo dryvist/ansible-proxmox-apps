@@ -1,46 +1,34 @@
 ---
-- name: Load Cribl Stream Prometheus keep-job defaults and inventory
+- name: Load Cribl Stream Prometheus keep-job defaults
   ansible.builtin.include_vars:
     file: "{{ observability_roles_dir }}/cribl_stream/defaults/main/30-workers-metrics.yml"
     name: _cribl_stream_metrics_defaults
 
-- name: Load the live Cribl Stream Prometheus keep-job list
-  ansible.builtin.include_vars:
-    file: "../../../../inventory/group_vars/cribl_stream_group.yml"
-    name: _cribl_stream_group_vars
-
 # ClickHouse alerting runs in Grafana on VictoriaMetrics; no Splunk search
 # reads clickhouse:metrics, so the job stays off the Splunk allow-list.
-- name: Assert ClickHouse is off the Splunk allow-lists and MacMon is retained
+- name: Assert ClickHouse is off the Splunk allow-list
   ansible.builtin.assert:
     quiet: true
     that:
       - "'clickhouse' not in _cribl_stream_metrics_defaults.cribl_stream_prometheus_splunk_keep_jobs"
-      - "'clickhouse' not in _cribl_stream_group_vars.cribl_stream_prometheus_splunk_keep_jobs"
-      - "'macmon' in _cribl_stream_group_vars.cribl_stream_prometheus_splunk_keep_jobs"
 
 - name: Assert the unified LLM engine job replaces the per-engine allow-list entries
   ansible.builtin.assert:
     quiet: true
     that:
       - "'llm_gpu_engine' in _cribl_stream_metrics_defaults.cribl_stream_prometheus_splunk_keep_jobs"
-      - "'llm_gpu_engine' in _cribl_stream_group_vars.cribl_stream_prometheus_splunk_keep_jobs"
       - >-
         (_cribl_stream_metrics_defaults.cribl_stream_prometheus_splunk_keep_jobs
          | intersect(['llama_server', 'sglang_server', 'vllm_server', 'strata_server'])
          | length) == 0
-      - >-
-        (_cribl_stream_group_vars.cribl_stream_prometheus_splunk_keep_jobs
-         | intersect(['llama_server', 'sglang_server', 'vllm_server', 'strata_server'])
-         | length) == 0
 
-- name: Render prometheus_to_netmon with the live ClickHouse keep-job list
+- name: Render prometheus_to_netmon with the role's keep-job list
   ansible.builtin.set_fact:
     _clickhouse_prom_pipeline: >-
       {{ lookup('template', _template_dir ~ '/pipelines/prometheus_to_netmon/conf.yml.j2') }}
   vars:
     cribl_stream_prometheus_splunk_keep_jobs: >-
-      {{ _cribl_stream_group_vars.cribl_stream_prometheus_splunk_keep_jobs }}
+      {{ _cribl_stream_metrics_defaults.cribl_stream_prometheus_splunk_keep_jobs }}
 
 - name: Assert the ClickHouse Prometheus route uses host_metrics identity
   ansible.builtin.assert:
