@@ -1,6 +1,6 @@
 # Idempotent Ticket custom-field seed — run via `zammad run rails r
-# object_manager_attributes.rb`. Adds the incident-tracking fields used by
-# zz_incidents.rb: incident_start/end, affected_services, root_cause,
+# object_manager_attributes.rb`. Adds the incident-tracking fields:
+# incident_start/end, affected_services, root_cause,
 # detection_method, source_issue. All optional (null: true), shown on
 # create/edit/view. Guarded by ObjectManager::Attribute.get so a re-run is a
 # no-op; only actually-new/changed attrs trigger migration_execute, mirroring
