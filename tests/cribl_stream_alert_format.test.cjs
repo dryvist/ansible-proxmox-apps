@@ -12,12 +12,12 @@ assert.ok(renderedOutputsPath, 'pass the rendered outputs.yml fixture path');
 const pipelinePath = `${role}/templates/pipelines/grafana_alerts_ntfy/conf.yml.j2`;
 const pipeline = fs.readFileSync(pipelinePath, 'utf8');
 const codeMarker = '      code: |\n';
-const formatterOffset = pipeline.indexOf('            const clean =');
+const formatterOffset = pipeline.indexOf('        const byteLength =');
 const codeStart = pipeline.lastIndexOf(codeMarker, formatterOffset);
 assert.notEqual(formatterOffset, -1, 'Grafana formatter Code function exists');
 const bodyStart = codeStart + codeMarker.length;
-const bodyEnd = pipeline.length;
-assert.notEqual(bodyEnd, -1, 'Grafana formatter is followed by end of file');
+const bodyEnd = pipeline.indexOf('\n  - id: unroll', bodyStart);
+assert.notEqual(bodyEnd, -1, 'Grafana formatter is followed by native Unroll');
 const code = pipeline.slice(bodyStart, bodyEnd)
   .split('\n')
   .map((line) => line.startsWith('        ') ? line.slice(8) : line)
@@ -35,8 +35,16 @@ function format(payload, extra = {}) {
   vm.runInNewContext(code, { __e, C: { Encode: {
     base64: (value) => Buffer.from(String(value), 'utf8').toString('base64'),
   } } });
-  return __e;
+  return __e.ntfy_parts;
 }
+
+const unroll = pipeline.match(/  - id: unroll\n([\s\S]*?)\n  - id: code\n/);
+assert.ok(unroll, 'Grafana ntfy pipeline has a native Unroll function');
+const unrollSource = unroll[1].match(/^\s+srcExpr: (\S+)$/m)?.[1];
+const unrollDestination = unroll[1].match(/^\s+dstField: (\S+)$/m)?.[1];
+assert.ok(unrollSource && unrollDestination, 'Unroll source and destination fields are configured');
+assert.ok(!unrollSource.startsWith('__') && !unrollDestination.startsWith('__'),
+  'the Unroll srcExpr and dstField use no __-prefixed fields');
 
 const pipelineTemplatesDirectory = `${role}/templates/pipelines`;
 const pipelineTemplates = fs.readdirSync(pipelineTemplatesDirectory, { withFileTypes: true })
@@ -112,74 +120,101 @@ const over4k = format({
   alerts: [{ labels: { alertname: 'LongSummary', severity: 'warning', instance: 'node-a' },
     annotations: { summary: longSummary }, generatorURL: 'https://grafana.example.test/alert/1' }],
 });
-assert.ok(over4k.message, 'over-4k alert produces a message');
-assert.ok(over4k.title, 'over-4k alert produces a title');
-assert.ok(over4k.priority, 'over-4k alert has priority');
-assert.ok(over4k.click, 'over-4k alert has click URL');
+assert.equal(over4k.length, 1, 'one compact alert record stays whole');
+const rendered = contents(over4k);
+assert.ok(rendered.includes('[shortened; full event link below]'), 'oversized summaries get an explicit marker');
+const sourceEvidence = rendered.match(/Evidence \(source\): `([^`\n]+)`/);
+assert.ok(sourceEvidence, 'source evidence link remains visible');
+const sourceEvidenceUrl = new URL(sourceEvidence[1]);
+assert.equal(sourceEvidenceUrl.protocol, 'https:');
+assert.equal(sourceEvidenceUrl.hostname, 'grafana.example.test');
+assert.equal(sourceEvidenceUrl.pathname, '/alert/1');
+const fullEventSearch = rendered.match(/Full event search: (\S+)/);
+assert.ok(fullEventSearch, 'full event search link remains visible');
+const fullEventSearchUrl = new URL(fullEventSearch[1]);
+assert.equal(fullEventSearchUrl.protocol, 'https:');
+assert.equal(fullEventSearchUrl.hostname, 'splunk.example.test');
+assert.equal(over4k[0].priority, 3, 'warnings use the ntfy default priority and reach Zammad');
+assert.equal(over4k[0].title, 'Grafana alerts', 'formatted alert title reaches the ntfy part');
+assert.equal(over4k[0].click, 'https://splunk.example.test/en-US/app/search/search?q=search%20sourcetype%3Dgrafana%3Aalert%2A',
+  'notification click uses the derived trusted full-event search, not an incoming alert URL');
+assert.match(contents(over4k), /Evidence \(source\): `https:\/\/grafana\.example\.test\/alert\/1`/,
+  'incoming evidence URLs remain visible without becoming active Slack links');
 
 const manyAlerts = Array.from({ length: 14 }, (_, index) => ({
   labels: { alertname: `Many${index}`, severity: 'warning', instance: `entity-${index}` },
   annotations: { summary: `finding-marker-${index}-${'b'.repeat(2700)}` },
 }));
 const over32k = format({ status: 'firing', alerts: manyAlerts });
-assert.ok(over32k.message, 'many alerts still produce a message');
-assert.ok(over32k.title, 'many alerts still produce a title');
-assert.ok(over32k.priority, 'many alerts have priority');
+const largeBody = contents(over32k);
+assert.ok(over32k.length > 1, 'an envelope with many alerts becomes bounded continuations');
+for (let index = 0; index < manyAlerts.length; index += 1) {
+  const message = over32k.find((part) => part.message.includes(`alert=Many${index}`));
+  assert.ok(message, `alert ${index} remains present`);
+  assert.ok(message.message.includes(`finding-marker-${index}-`), `alert ${index} summary stays with its record`);
+}
+assert.ok(!largeBody.includes('...and '), 'no alert count cutoff is used');
 
 const unicode = '火🔥é'.repeat(1600);
-const unicodeResult = format({
+const unicodeParts = format({
   status: 'firing',
   alerts: [{ labels: { alertname: 'Unicode', severity: 'warning' }, annotations: { summary: unicode } }],
 });
-assert.ok(unicodeResult.message, 'Unicode alert produces a message');
-assert.ok(unicodeResult.title, 'Unicode alert produces a title');
-assert.ok(!unicodeResult.message.includes('\uFFFD'), 'Unicode formatting does not introduce replacement characters');
+assert.equal(unicodeParts.length, 1, 'Unicode alert record remains whole');
+assert.ok(contents(unicodeParts).includes('[shortened; full event link below]'), 'Unicode summary receives byte-safe compaction');
+assert.ok(!contents(unicodeParts).includes('\uFFFD'), 'Unicode compaction does not introduce replacement characters');
 
 const malformed = format('{"alerts":[', { index: 'ansible' });
-assert.ok(malformed.message, 'malformed JSON produces a message');
-assert.ok(malformed.title, 'malformed JSON produces a title');
-assert.ok(malformed.priority, 'malformed JSON has priority');
-assert.ok(malformed.click, 'malformed JSON has click URL');
+assert.equal(malformed.length, 1);
+assert.match(malformed[0].message, /could not be parsed/);
+assert.match(malformed[0].message, /https:\/\/splunk\.example\.test/);
+assert.ok(!malformed[0].message.includes('{"alerts"'), 'malformed raw JSON is not sent');
+assert.equal(malformed[0].priority, 4, 'malformed data fails conservatively');
 const malformedEntry = format({ status: 'firing', alerts: [null] });
-assert.ok(malformedEntry.message, 'malformed alert entry produces a message');
-assert.ok(malformedEntry.priority, 'malformed alert entry has priority');
+assert.match(contents(malformedEntry), /malformed alert entry 1/);
+assert.equal(malformedEntry[0].priority, 4, 'malformed alert entries fail conservatively');
 
 const resolved = format({ status: 'resolved', alerts: [{ status: 'resolved',
   labels: { alertname: 'Recovered', severity: 'critical' }, annotations: { summary: 'recovered' } }] });
-assert.match(resolved.message, /recovered/);
-assert.ok(resolved.priority, 'resolved alert has priority');
+assert.match(resolved[0].message, /RESOLVED/);
+assert.match(resolved[0].message, /recovered/);
+assert.equal(resolved[0].priority, 4, 'critical recovery is preserved at high priority');
 
 const noData = format({ status: 'firing', alerts: [{ status: 'firing', value: null,
   labels: { alertname: 'DatasourceNoData', severity: 'critical' },
   annotations: { grafana_state_reason: 'NoData' } }] });
-assert.ok(noData.message, 'NoData alert produces a message');
-
+assert.match(noData[0].message, /Reason: NoData/);
+assert.match(noData[0].message, /Summary: \(not provided\)/);
+assert.match(noData[0].message, /Value: \(not provided\)/);
 const queryError = format({ status: 'firing', alerts: [{ status: 'firing', value: null,
   labels: { alertname: 'DatasourceError', severity: 'critical' },
   annotations: { grafana_state_reason: 'Error' }, values: { A: { value: null } } }] });
-assert.ok(queryError.message, 'query error alert produces a message');
+assert.match(queryError[0].message, /Reason: Error/);
+assert.match(queryError[0].message, /Value: A=null/);
 
 const summaryReason = format({ alerts: [{ labels: { alertname: 'SummaryReason' },
   annotations: { summary: 'x' } }] });
-assert.ok(summaryReason.message, 'summary reason alert produces a message');
+assert.match(summaryReason[0].message, /Reason: x/);
 
 const linkless = format({ status: 'firing', alerts: [{ labels: { alertname: 'NoLink', severity: 'warning' },
   annotations: { summary: 'still retained' } }] });
-assert.ok(linkless.message, 'linkless alert produces a message');
-assert.ok(linkless.click, 'linkless alert has click URL');
+assert.match(linkless[0].message, /no source URL in this alert/);
+assert.match(linkless[0].message, /Full event search:/);
+assert.match(linkless[0].click, /^https:\/\/splunk\.example\.test/);
 
 const maliciousLink = format({ status: 'firing', alerts: [{
   labels: { alertname: 'UntrustedLink', severity: 'warning' },
   annotations: { summary: 'link is displayed as code' },
   generatorURL: 'https://evil.example.test/<@everyone>',
 }] });
-assert.ok(maliciousLink.message, 'malicious link alert produces a message');
-assert.ok(maliciousLink.click, 'malicious link alert has click URL');
+assert.equal(maliciousLink[0].click, over4k[0].click, 'untrusted links never control the notification click target');
+assert.match(contents(maliciousLink), /`https:\/\/evil\.example\.test\/&lt;@everyone&gt;`/,
+  'untrusted evidence is escaped and rendered as inert inline code');
 
 const unknown = format({ status: 'firing', alerts: [{ labels: { alertname: 'UnknownSeverity' }, annotations: {} }] });
-assert.ok(unknown.priority, 'unknown severity alert has priority');
+assert.equal(unknown[0].priority, 4, 'unknown severity uses conservative priority');
 const info = format({ status: 'firing', alerts: [{ labels: { alertname: 'Informational', severity: 'info' }, annotations: {} }] });
-assert.ok(info.priority, 'informational alert has priority');
+assert.equal(info[0].priority, 3, 'informational severity remains on the noncritical ntfy priority');
 
 const inputTemplate = fs.readFileSync(`${role}/templates/inputs.yml.j2`, 'utf8');
 assert.match(inputTemplate, /output: ntfy_grafana_alerts[\s\S]*?pipeline: grafana_alerts_ntfy/);
