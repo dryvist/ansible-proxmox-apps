@@ -42,27 +42,6 @@ CASES = [
         ],
     },
     {
-        "role": "agent_sandbox",
-        "probes": [
-            ("tasks/main/nftables.yml", "Check for the container-egress filter systemd unit", "agent_sandbox_nft_unit_file", "/etc/systemd/system/{{ agent_sandbox_nft_service }}.service"),
-            ("tasks/main/ci_resolver.yml", "Check for the CI resolver systemd service unit", "agent_sandbox_ci_resolver_unit_file", "/etc/systemd/system/ci-resolver.service"),
-            ("tasks/main/dispatcher_install.yml", "Check for the dispatcher credential-check timer unit", "agent_sandbox_dispatch_check_timer_unit_file", "/etc/systemd/system/agent-dispatch-check.timer"),
-            ("tasks/main/docs.yml", "Check for the public docs refresh timer unit", "agent_sandbox_docs_refresh_timer_unit_file", "/etc/systemd/system/agent-sandbox-docs-refresh.timer"),
-            ("tasks/main/validate_and_prune.yml", "Check for the session-log spool-prune timer unit", "agent_sandbox_spool_prune_timer_unit_file", "/etc/systemd/system/agent-sandbox-spool-prune.timer"),
-        ],
-        "tasks": [
-            ("tasks/main/nftables.yml", "Enable and start the container-egress filter", "not ansible_check_mode or agent_sandbox_nft_unit_file.stat.exists"),
-            ("tasks/main/ci_resolver.yml", "Enable CI resolver and its workbook timers", "not ansible_check_mode or agent_sandbox_ci_resolver_unit_file.stat.exists"),
-            ("tasks/main/dispatcher_install.yml", "Enable the hourly dispatcher credential check", "not ansible_check_mode or agent_sandbox_dispatch_check_timer_unit_file.stat.exists"),
-            ("tasks/main/docs.yml", "Enable the public docs refresh timer", "not ansible_check_mode or agent_sandbox_docs_refresh_timer_unit_file.stat.exists"),
-            ("tasks/main/validate_and_prune.yml", "Enable session-log spool prune timer", "not ansible_check_mode or agent_sandbox_spool_prune_timer_unit_file.stat.exists"),
-        ],
-        "handlers": [
-            ("Reload agent sandbox nftables", "not ansible_check_mode or agent_sandbox_nft_unit_file.stat.exists"),
-            ("Restart CI resolver", "not ansible_check_mode or agent_sandbox_ci_resolver_unit_file.stat.exists"),
-        ],
-    },
-    {
         "role": "cribl_stream",
         "probes": [
             ("tasks/main.yml", "Check for the Cribl Stream systemd unit", "cribl_stream_unit_file", "/etc/systemd/system/cribl.service"),

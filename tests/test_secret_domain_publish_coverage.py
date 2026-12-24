@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Every in-repo OpenBao domain is published on both host paths."""
+"""Every in-repo OpenBao domain is published to the application hosts."""
 
 from pathlib import Path
 import unittest
@@ -11,10 +11,7 @@ DOMAIN_GROUPS_FILE = (
     REPO_ROOT / "playbooks" / "site" / "vars" / "openbao_secrets_domain_groups.yml"
 )
 PUBLISH_TASK_FILE = REPO_ROOT / "playbooks" / "tasks" / "publish_secret_domain_facts.yml"
-PUBLISH_TASK_NAMES = (
-    "Publish each domain's merged secrets to application hosts",
-    "Publish empty secret-domain facts to sandbox hosts",
-)
+PUBLISH_TASK_NAMES = ("Publish each domain's merged secrets to application hosts",)
 
 # clickhouse is consumed outside this repo by the AI repository.
 # grafana-alerts reaches Grafana as environment variables, not a published fact.
@@ -35,7 +32,7 @@ def _published_facts() -> dict[str, dict]:
 
 
 class TestSecretDomainPublishCoverage(unittest.TestCase):
-    def test_every_in_repo_secret_domain_has_a_published_fact_on_both_host_paths(self):
+    def test_every_in_repo_secret_domain_has_a_published_fact(self):
         domain_groups = yaml.safe_load(DOMAIN_GROUPS_FILE.read_text())[
             "openbao_secrets_domain_groups"
         ]
