@@ -1,5 +1,5 @@
 ---
-# propagate_facts.yml scopes tofu_data and monitor_targets to --limit. It also
+# propagate_facts.yml scopes tofu_data to --limit. It also
 # scopes hostname there unless this run selects DNS/OpenBao tasks that read
 # other hosts' hostvars. Always-tagged telemetry derives FQDNs from the
 # localhost OpenTofu map instead. Requires ansible_limit to be a real magic var
@@ -42,29 +42,25 @@
           hostvars['immich'].hostname is defined }}
       when: "'immich' in groups['all']"
 
-    - name: Verify tofu_data/monitor_targets are NOT copied to an out-of-limit host
+    - name: Verify tofu_data is NOT copied to an out-of-limit host
       ansible.builtin.assert:
         that:
           - hostvars['immich'].tofu_data is not defined
-          - hostvars['immich'].monitor_targets is not defined
         fail_msg: >-
-          tofu_data/monitor_targets were propagated to 'immich', which is
+          tofu_data was propagated to 'immich', which is
           outside --limit haproxy,localhost — the scoping in
           inventory/load_tofu/propagate_facts.yml did not take effect.
           tofu_data={{ hostvars['immich'].tofu_data is defined }}
-          monitor_targets={{ hostvars['immich'].monitor_targets is defined }}
 
-    - name: Verify tofu_data/monitor_targets ARE still copied to an in-limit host
+    - name: Verify tofu_data IS still copied to an in-limit host
       ansible.builtin.assert:
         that:
           - hostvars['haproxy'].tofu_data is defined
-          - hostvars['haproxy'].monitor_targets is defined
           - hostvars['haproxy'].hostname == 'haproxy'
         fail_msg: >-
-          tofu_data/monitor_targets/hostname must all still reach a host
+          tofu_data and hostname must both still reach a host
           inside --limit haproxy,localhost —
           tofu_data={{ hostvars['haproxy'].tofu_data is defined }}
-          monitor_targets={{ hostvars['haproxy'].monitor_targets is defined }}
           hostname={{ hostvars['haproxy'].hostname | default('(undefined)') }}
 
     - name: Verify telemetry FQDNs use the localhost OpenTofu guest map
@@ -92,11 +88,11 @@
       ansible.builtin.debug:
         msg: >-
           propagate_facts.yml scoping verified for tags={{ ansible_run_tags }};
-          tofu_data/monitor_targets reached only the in-limit host.
+          tofu_data reached only the in-limit host.
 
     # omit resolved inside a set_fact argument removes that key entirely
     # rather than setting a placeholder — proves the same idiom
-    # propagate_facts.yml uses to skip hostname/tofu_data/monitor_targets for
+    # propagate_facts.yml uses to skip hostname/tofu_data for
     # a host it decides to leave out. A sibling literal key is set alongside
     # the omit-resolved one, matching propagate_facts.yml's real shape: a
     # single-key set_fact that resolves to omit has nothing left to set and

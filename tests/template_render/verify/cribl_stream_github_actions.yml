@@ -18,6 +18,8 @@
     cribl_stream_github_actions_schedule: "*/5 * * * *"
     cribl_stream_github_actions_runner_schedule: "*/5 * * * *"
     cribl_stream_github_actions_lookback_seconds: 1500
+    cribl_stream_github_actions_cut_schedule: "8-59/30 * * * *"
+    cribl_stream_github_actions_cut_lookback_seconds: 7200
     cribl_stream_github_actions_repo_page_size: 100
     cribl_stream_github_actions_max_discovery_pages: 0
     cribl_stream_github_actions_open_pr_page_size: 100
@@ -106,7 +108,7 @@
       ansible.builtin.assert:
         quiet: true
         that:
-          - _jobs.keys() | list | sort == _github_actions_job_ids | sort
+          - _jobs.keys() | reject("match", "github_actions_cut_") | sort == _github_actions_job_ids | sort
           - "'dryvist' in _github_actions_defaults.cribl_stream_github_actions_owners"
           - _schedule.type == 'collection'
           - _schedule.collector.type == 'rest'

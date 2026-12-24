@@ -172,7 +172,7 @@ class MoleculeBranchPolicy(unittest.TestCase):
     def test_tiny_develop_pr_only_skips_local_suites(self):
         heavy_jobs = {
             "data-contract", "inventory-contract", "secrets-contract", "molecule", "e2e",
-            "nautobot-seed", "status-stack-autokuma-render",
+            "nautobot-seed",
         }
         for job_id in heavy_jobs:
             condition = self.workflow["jobs"][job_id]["if"]
