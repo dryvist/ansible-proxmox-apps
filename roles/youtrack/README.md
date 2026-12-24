@@ -78,6 +78,8 @@ create it or manage its client secret.
 | `youtrack_hub_identity_links` | `DEFAULT_USERNAME` for both login and identifier | Hub logins and matching provider usernames to link |
 | `youtrack_validate_certs` | `true` | TLS validation for the service-token collection role |
 | `youtrack_projects_declared` | `[]` | YouTrack projects to ensure through `jpe_ansible.youtrack.projects` |
+| `youtrack_admin_sharing_declared` | `[]` | Admin-owned tags and saved searches to share through `jpe_ansible.youtrack.sharing` |
+| `youtrack_agent_write_sharing_declared` | `[]` | The same for those that `youtrack_agent_write_login` owns |
 | `youtrack_agent_token_publish_openbao` | `false`; true in `playbooks/site/04e-youtrack.yml` | Enables the agent-token publisher |
 | `youtrack_agent_write_login` | `svc-ai` | Existing YouTrack service-user login for the token |
 | `youtrack_agent_write_token_name` | `agent-tier-youtrack-write` | Permanent YouTrack token name |

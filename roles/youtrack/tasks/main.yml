@@ -295,3 +295,36 @@
         youtrack_apps_closure_log_slack_token: >-
           {{ bao_apps_secrets.YOUTRACK_MAIN_RW_BOT_TOKEN
              | mandatory('YOUTRACK_MAIN_RW_BOT_TOKEN is required for the YouTrack closure-log app') }}
+
+# Last, because a missing or hidden name stops the run. Only its owner can share a tag or saved search.
+- name: Share the declared YouTrack tags and saved searches that the admin owns
+  ansible.builtin.include_role:
+    name: jpe_ansible.youtrack.sharing
+  vars:
+    youtrack_url: "{{ youtrack_hub_base_url }}"
+    youtrack_api_key: "{{ youtrack_admin_api_token }}"
+    sharing_declared: "{{ youtrack_admin_sharing_declared }}"
+  when: youtrack_admin_sharing_declared | length > 0
+
+- name: Read the write account's token for the tags and saved searches that it owns
+  ansible.builtin.uri:
+    url: >-
+      {{ youtrack_openbao_addr ~ '/v1/' ~ youtrack_agent_write_openbao_mount
+         ~ '/data/' ~ youtrack_agent_write_openbao_path }}
+    headers:
+      X-Vault-Token: "{{ youtrack_openbao_token }}"
+    ca_path: "{{ openbao_ca_path }}"
+  register: youtrack_agent_write_token_read
+  changed_when: false
+  check_mode: false
+  when: youtrack_agent_write_sharing_declared | length > 0
+  no_log: true
+
+- name: Share the declared YouTrack tags and saved searches that the write account owns
+  ansible.builtin.include_role:
+    name: jpe_ansible.youtrack.sharing
+  vars:
+    youtrack_url: "{{ youtrack_hub_base_url }}"
+    youtrack_api_key: "{{ youtrack_agent_write_token_read.json.data.data[youtrack_agent_write_openbao_field] }}"
+    sharing_declared: "{{ youtrack_agent_write_sharing_declared }}"
+  when: youtrack_agent_write_sharing_declared | length > 0
