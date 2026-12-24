@@ -49,15 +49,12 @@ zammad_agent_token_publish_openbao: "{{ zammad_token_publish_openbao }}"
 # Keep clerk-token publication disabled until its OpenBao grant is installed.
 zammad_clerk_token_publish_openbao: false
 
-# --- Incident schema + backdated history seed --------------------------------
+# --- Incident custom-field seed ----------------------------------------------
 # Adds the Ticket custom fields incident tracking needs (incident_start/end,
-# affected_services, root_cause, detection_method, source_issue) and seeds the
-# backdated incident history. Zammad's REST API ignores created_at on create,
-# so the seed is a rails runner using update_column — the same escape hatch
-# zammad_bootstrap.rb already uses for API tokens.
-# Inert by default — the operator enables it with
-# -e '{"zammad_seed_incidents": true}' to backfill history. Both scripts are
-# idempotent (find-or-create; existing tickets get changed fields backfilled).
+# affected_services, root_cause, detection_method, source_issue) with a rails
+# runner. Inert by default — the operator enables it with
+# -e '{"zammad_seed_incidents": true}'. The script is idempotent (guarded by
+# ObjectManager::Attribute.get).
 zammad_seed_incidents: false
 
 zammad_token_openbao_addr: "{{ lookup('env', 'BAO_ADDR') | default('', true) }}"
