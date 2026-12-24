@@ -1,5 +1,13 @@
 # Changelog
 
+## [5.181.2](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.181.1...v5.181.2) (2026-12-24)
+
+
+### Bug Fixes
+
+* **wall:** run the map controller steps without privilege escalation ([#5015](https://github.com/dryvist/ansible-proxmox-apps/issues/5015)) ([cafaef3](https://github.com/dryvist/ansible-proxmox-apps/commit/cafaef3864208dda4584e8fbe51023cc1a017054))
+* **wall:** run the map's controller steps without privilege escalation ([cafaef3](https://github.com/dryvist/ansible-proxmox-apps/commit/cafaef3864208dda4584e8fbe51023cc1a017054))
+
 ## [5.181.1](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.181.0...v5.181.1) (2026-12-23)
 
 
