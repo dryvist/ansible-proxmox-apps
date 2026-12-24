@@ -30,21 +30,11 @@ READ_ONLY_PROBES = {
     "roles/github_runner_arc/tasks/main.yml": (
         "Read the filesystem backing the data directory's parent and root",
     ),
-    "roles/proxmox_backup_server/tasks/datastore_disk.yml": (
-        "Read existing signatures on the datastore device",
-        "Read the datastore filesystem UUID",
-    ),
     "roles/opentofu_cli/tasks/main.yml": (
         "Record the installed OpenTofu version",
     ),
     "roles/mssql_docker/tasks/main.yml": (
         "Verify SQL Server is accepting connections",
-    ),
-    "roles/technitium_install/tasks/main.yml": (
-        "Try login with default password",
-        "Verify login with configured password",
-        "Read the installed Technitium version marker",
-        "Verify Technitium DNS is healthy",
     ),
     "roles/github_runner/tasks/seccomp_profile.yml": (
         "Read the installed Docker Engine server version",

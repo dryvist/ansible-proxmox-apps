@@ -6,6 +6,11 @@
 syslog_forwarder_exclusions:
   winrm: "WinRM guests cannot run the Linux rsyslog role."
 
+# Guests with one of these tags get their baseline from their group repository.
+# The loader puts them into group_repository_guests, which the baseline plays skip.
+group_repository_tags:
+  - pbs # ansible-storage
+
 # System
 ansible_become: true
 ansible_become_method: sudo
@@ -87,25 +92,6 @@ openbao_ca_path: >-
 # renovate: datasource=github-releases depName=prometheus/node_exporter
 node_exporter_version: "1.13.1"
 
-# Single org-wide unpoller version, same shape as node_exporter_version above:
-# one Renovate-managed edit, no literal in the role. jacobpevans.observability.unpoller stages the
-# release tarball once on the controller and copies it to the guest; the
-# checksum is derived at run time from the release's own checksums.txt
-# (unpoller_checksums_url in jacobpevans.observability.unpoller defaults/main.yml).
-# renovate: datasource=github-releases depName=unpoller/unpoller
-unpoller_version: "5.12.0"
-
-# PVE API targets use commissioned nodes from tofu_data. This shared inventory
-# variable lets the scrape config and Grafana alert use the same target list.
-pve_exporter_scrape_targets: >-
-  {%- set out = [] -%}
-  {%- for name, node in (hostvars['localhost']['tofu_data']['nodes'] | default({})) | dictsort -%}
-  {%- if node.commissioned | default(true) -%}
-  {%- set _ = out.append(name ~ '.' ~ hostvars['localhost']['tofu_data']['domain']) -%}
-  {%- endif -%}
-  {%- endfor -%}
-  {{ out }}
-
 # Cribl Edge HEC input listener port for the netmon Telegraf push path
 # (jacobpevans.observability.netmon -> roles/cribl_edge). Reuses the standard Splunk-HEC port from
 # the tofu constants so the value stays DRY across both roles; falls back to
@@ -113,45 +99,6 @@ pve_exporter_scrape_targets: >-
 cribl_hec_input_port: >-
   {{ hostvars['localhost']['tofu_data']['constants']['service_ports']['splunk_hec']
      | default(8088) }}
-
-# Heavy-tier LLM serving host — short hostname and reserved address, read from
-# the inventory artifact and NEVER written here.
-#
-# This host is a fixed-address reservation made by the network IaC rather than
-# a PVE guest, so it is absent from the tofu inventory's guest list and its
-# address cannot be derived the way every other host's is. Until
-# tofu-proxmox#827 there was nothing to read, so this repository and
-# ansible-proxmox-ai each carried their own copy of the two values, with a
-# comment in each telling the reader to change both together. Both repositories
-# are PUBLIC, which made those copies committed topology rather than a
-# committed convention.
-#
-# tofu-proxmox now publishes both as constants.serving.host/.ip, supplied from
-# the private deployment object at apply time. The env vars remain as the
-# operator override and as the supply path while the published artifact is
-# still catching up; what is gone is the third option, a value baked into a
-# public file.
-#
-# DELIBERATELY NO FALLBACK VALUE. An address that merely looks plausible is
-# worse here than no address at all, because this repository is where the A
-# record is WRITTEN — a wrong value would not fail on this host, it would be
-# published to the whole estate as authoritative DNS.
-llm_large_serving_host: >-
-  {{ ((tofu_data.constants.serving | default({})).host | default('', true))
-     or (lookup('env', 'LLM_LARGE_RUNNER_HOST') | split('.') | first) }}
-# Resolves empty when an EXTERNAL LLM_LARGE_RUNNER_HOST is configured without
-# its own address: the A-record truthy filter then skips the record, which is
-# correct — an external name must never be pointed at a local address. That is
-# the one legitimate empty case, and it is why absence is asserted where the
-# record is built (technitium_dns_group.yml) rather than unconditionally here.
-llm_large_serving_ip: >-
-  {{ ((tofu_data.constants.serving | default({})).ip | default('', true))
-     or lookup('env', 'LLM_LARGE_RUNNER_IP') }}
-
-# NOTE: the `llm-large` CNAME record lives in group_vars/technitium_dns_group.yml,
-# NOT here — an `extra_cname_records` list defined in the more-specific group file
-# REPLACES (not merges) any list here, so a definition here would be silently
-# ignored for the technitium hosts. Keep the single authoritative definition there.
 
 # Resource-domain secrets fetched from OpenBao by the openbao_secrets pre-play,
 # one dict per domain. Defaults to an empty dict for each so a host outside the

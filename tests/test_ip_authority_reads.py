@@ -53,25 +53,16 @@ PRODUCER_DEFINITION = ROOT / "inventory/load_tofu/add_lxc_hosts.yml"
 # Roles whose job is addresses (docs/IP_AUTHORITY.md, "Where IP-valued
 # variables are still legitimate"). No limit.
 EXEMPT = {
-    "roles/technitium_dns/": "builds the DNS records",
     "roles/nautobot/": "IPAM records addresses by definition",
 }
 
 # Every other file that reads an address today, with its exact line count.
 READS = {
-    # Technitium's own API address and its record inputs. DNS cannot resolve
-    # itself, so this is the DNS tier. It is counted anyway, so these shared
-    # files cannot grow unrelated reads.
-    "inventory/group_vars/technitium_dns_group.yml": 1,
-    "playbooks/site/02-dns-and-pipeline.yml": 2,
     # Not covered by a documented exception. Each one either moves to a name,
     # or becomes an exception in docs/IP_AUTHORITY.md before it is exempted.
     "inventory/group_vars/all/main.yml": 1,
     "inventory/group_vars/all/service_deadman.yml": 1,
     "inventory/group_vars/haproxy_group.yml": 1,
-    "inventory/group_vars/prometheus_group/20-guest-exporters.yml": 1,
-    "inventory/group_vars/prometheus_group/30-tagged-exporters.yml": 3,
-    "inventory/group_vars/prometheus_group/40-gpu-exporters.yml": 2,
     "playbooks/hatchet-killtest.yml": 1,
     "playbooks/tasks/hatchet_killtest_phases.yml": 1,
     "playbooks/tasks/hatchet_killtest_ready_poll.yml": 1,

@@ -14,7 +14,7 @@ Deploy and configure the following application stacks:
 
 - **Cribl Edge**: Syslog ingestion and log processing with persistent queue
 - **Cribl Stream**: Central processing node for log pipeline
-- **HAProxy**: Syslog/netflow load balancer, deployed from [ansible-networking](https://github.com/jpe-ansible/ansible-networking)
+- **HAProxy and Technitium DNS**: Load balancer and name service, deployed from [ansible-networking](https://github.com/jpe-ansible/ansible-networking)
 
 Cribl Edge, Cribl Stream, and HAProxy run natively on LXC containers. Splunk runs
 on a VM. This repository handles application configuration on those hosts; it does
@@ -111,10 +111,6 @@ dev shell for break-glass or local work.
 doppler run -- ansible-playbook \
   -i inventory/hosts.yml playbooks/site.yml --tags cribl_edge
 
-# Deploy Cribl Stream (netflow/IPFIX processing on LXC containers)
-doppler run -- ansible-playbook \
-  -i inventory/hosts.yml playbooks/site.yml --tags cribl_stream
-
 # Deploy all applications
 doppler run -- ansible-playbook \
   -i inventory/hosts.yml playbooks/site.yml
@@ -190,16 +186,6 @@ The role is shared with `ansible-proxmox` and ships in the `dryvist.homelab`
 collection from [homelab-contracts](https://github.com/jpe-ansible/homelab-contracts);
 see `ansible/roles/cribl_edge/README.md` there for detailed configuration.
 
-### cribl_stream
-
-Deploy Cribl Stream as central processing node in the pipeline.
-
-- Installs Cribl Stream from official packages
-- Configures as processing node (not leader)
-- Mounts 100GB persistent queue disk at `/opt/cribl/data`
-
-See the README of `jacobpevans.observability.cribl_stream` for configuration options.
-
 ### apt_cacher_ng
 
 APT package caching proxy to reduce bandwidth usage across containers and VMs.
@@ -223,10 +209,6 @@ Deploy Microsoft SQL Server as a Docker container.
 ### ntfy_docker
 
 Deploy ntfy push notification service as a Docker container.
-
-### technitium_dns
-
-Deploy Technitium DNS server container for local DNS resolution and blocking.
 
 ## Architecture
 
@@ -286,13 +268,7 @@ ansible-proxmox-apps/
 ├── playbooks/
 │   └── site.yml                 Main playbook (all roles)
 └── roles/
-    ├── cribl_edge/
-    │   ├── README.md
-    │   ├── defaults/main.yml
-    │   ├── tasks/main.yml
-    │   ├── handlers/main.yml
-    │   └── templates/
-    └── cribl_stream/
+    └── cribl_edge/
         ├── README.md
         ├── defaults/main.yml
         ├── tasks/main.yml

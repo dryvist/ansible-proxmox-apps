@@ -33,6 +33,7 @@ import yaml
 from ansible.parsing.dataloader import DataLoader
 from ansible.template import Templar, trust_as_template
 
+from health_probes_check_mode_support import role_file
 from secrets_collection_support import HOMELAB_ROLES, SECRETS_DOMAIN_CATALOG, SECRETS_ROLES
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -57,7 +58,7 @@ MOD_DENIED_MSG = "Forbidden: Permission Denied to path ['apps/nope']."
 
 
 def _tasks(path):
-    return yaml.safe_load((ROOT / path).read_text(encoding="utf-8"))
+    return yaml.safe_load(role_file(path).read_text(encoding="utf-8"))
 
 
 def _find(rel, name):
@@ -289,38 +290,6 @@ class KvRetentionProbe(unittest.TestCase):
         self.assertFalse(
             self._write_fires(_cli(0, "", '{"data": {"max_versions": 10}}'))
         )
-
-
-class TechnitiumZoneList(unittest.TestCase):
-    """A bad token answers HTTP 200, so status is the only honest discriminator."""
-
-    REL = ROOT / "roles/technitium_dns/tasks/main/build_records.yml"
-    TASK = "FAIL -- the zone list was not usable, so the live zone type is unknown"
-
-    def _fails(self, zone_list):
-        task = _find(self.REL, self.TASK)
-        variables = {
-            "technitium_dns_zone_list": zone_list,
-            "technitium_dns_apply": True,
-        }
-        variables["_status"] = _render(task["vars"]["_status"], variables, wrap=False)
-        return _all(task["when"], variables)
-
-    def test_an_invalid_token_fails_rather_than_using_the_heuristic(self):
-        # HTTP 200 with an error body -- the shape that caused an earlier failure.
-        self.assertTrue(
-            self._fails({"status": 200, "json": {"status": "invalid-token"}})
-        )
-
-    def test_an_ok_response_does_NOT_fail(self):
-        self.assertFalse(
-            self._fails(
-                {"status": 200, "json": {"status": "ok", "response": {"zones": []}}}
-            )
-        )
-
-    def test_a_transport_failure_fails(self):
-        self.assertTrue(self._fails({"status": -1, "json": {}}))
 
 
 if __name__ == "__main__":

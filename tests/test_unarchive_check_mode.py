@@ -45,9 +45,6 @@ GUARDED_UNARCHIVES = (
     ("roles/status_stack/tasks/autokuma_static_monitors.yml", "Ship and extract the AutoKuma monitor set in one transfer", (
         ("Ensure the AutoKuma static-monitors directory exists", "status_stack_autokuma_directory"),
     )),
-    ("roles/technitium_install/tasks/deploy_app.yml", "Extract the Technitium app distribution", (
-        ("Create Technitium build staging directory", "technitium_install_staging_directory"),
-    )),
     ("roles/wall/tasks/main.yml", "Unpack the verified archives", (
         ("Create the wall directories", "wall_directories"),
     )),
@@ -71,13 +68,6 @@ def test_unarchive_skips_only_when_check_mode_simulates_a_required_input(
     if relative_path == "roles/wall/tasks/main.yml":
         assert "item.changed" in condition
         assert tasks["Fetch the pinned release assets (checksum-verified)"]["register"] == "wall_fetch"
-    if relative_path == "roles/technitium_install/tasks/deploy_app.yml":
-        download_tasks = _tasks_in(
-            yaml.safe_load((REPO / "roles/technitium_install/tasks/download_app.yml").read_text(encoding="utf-8"))
-        )
-        download = next(task for task in download_tasks if task["name"] == "Download the Technitium app from the mirror (checksum-pinned)")
-        assert download["register"] == "technitium_install_app_download"
-        assert "technitium_install_app_download" in condition
     producer_tasks = tasks
     if relative_path == "roles/grafana_stack/tasks/provisioning.yml":
         producer_tasks = {
