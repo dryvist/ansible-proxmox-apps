@@ -101,7 +101,7 @@ publishes the record.
 
 ### Where IP-valued variables are still legitimate
 
-1. **`roles/technitium_dns`** — builds the A records themselves. It publishes a
+1. **`jacobpevans.platform.technitium_dns`** — builds the A records themselves. It publishes a
    record only for a guest that DECLARES an address, i.e. the network/critical
    tier. Leased guests are skipped on purpose: the lease table already answers
    for them, and a record here would be a second copy of an address nothing
@@ -189,7 +189,7 @@ name-based consumers need no change):
    address-shaped filter and the "must be IPv4" assertion to accept either
    family (a bare FQDN still means a leased guest, which is skipped), and extend
    the retired-record prune to enumerate `AAAA` as well as `A`
-   (`roles/technitium_dns/tasks/main.yml`).
+   (`technitium_dns` in `ansible-collection-platform`).
 3. **Nautobot** — bump the export contract to `v1.1.0` with additive v4-or-v6
    patterns, and derive the SSoT `mask_length` from the address family
    (v4→32, v6→128) instead of a hard-coded `/32`

@@ -102,47 +102,6 @@ PROBES = (
         "roles/postgres/tasks/main/patroni_bootstrap.yml",
         "Wait for the cluster to elect a leader",
     ),
-    (
-        "roles/technitium_dns/tasks/main/build_records.yml",
-        "Read this node's live zone type (authoritative over any heuristic)",
-    ),
-    (
-        "roles/technitium_dns/tasks/main/validate_and_auth.yml",
-        "Authenticate to this node's Technitium API (per-host session token)",
-    ),
-    (
-        "roles/technitium_dns/tasks/main/build_records.yml",
-        "Check if DNS zone exists",
-    ),
-    (
-        "roles/technitium_dns/tasks/main/infra_a_records.yml",
-        "Get existing A records for zone",
-    ),
-    (
-        "roles/technitium_dns/tasks/main/infra_a_records.yml",
-        "Look up retired guest A records",
-    ),
-    ("roles/technitium_dns/tasks/query_log.yml", "List installed DNS apps"),
-    (
-        "roles/technitium_dns/tasks/query_log.yml",
-        "Re-read the DNS app list after install or update",
-    ),
-    (
-        "roles/technitium_dns/tasks/query_log.yml",
-        "Read the live Log Exporter app config",
-    ),
-    (
-        "roles/technitium_dns/tasks/main/read_soa_serial.yml",
-        "Read this node's zone SOA serial",
-    ),
-    (
-        "roles/technitium_install/tasks/main.yml",
-        "Read the frameworks the active muxer can resolve",
-    ),
-    (
-        "roles/technitium_install/tasks/upgrade.yml",
-        "Wait for Technitium after the build restart",
-    ),
     ("roles/cadvisor/tasks/main.yml", "Verify cAdvisor metrics endpoint"),
     ("roles/haproxy/tasks/main.yml", "Verify Nginx is listening on UDP ports"),
     ("roles/homarr/tasks/main.yml", "Verify Homarr answers over HTTP"),

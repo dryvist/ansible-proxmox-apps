@@ -24,21 +24,6 @@ CASES = [
         "handlers": [("Reload systemd and restart deadman timer", "not ansible_check_mode or service_deadman_timer_unit_file.stat.exists")],
     },
     {
-        "role": "technitium_dns",
-        "probes": [("tasks/apex_health_check.yml", "Check for the apex health-check systemd timer unit", "technitium_dns_apex_timer_unit_file", "/etc/systemd/system/technitium-apex-health.timer")],
-        "tasks": [("tasks/apex_health_check.yml", "Enable the apex health-check timer", "not ansible_check_mode or technitium_dns_apex_timer_unit_file.stat.exists")],
-        "handlers": [("Restart apex health timer", "not ansible_check_mode or technitium_dns_apex_timer_unit_file.stat.exists")],
-    },
-    {
-        "role": "technitium_install",
-        "tasks": [
-            ("tasks/main.yml", "Try login with default password", "not ansible_check_mode or technitium_install_dns_unit_file.stat.exists"),
-            ("tasks/main.yml", "Verify login with configured password", "not ansible_check_mode or technitium_install_dns_unit_file.stat.exists"),
-            ("tasks/main.yml", "Verify Technitium DNS is healthy", "not ansible_check_mode or technitium_install_dns_unit_file.stat.exists"),
-            ("tasks/upgrade.yml", "Enable and restart Technitium DNS for the changed build", "not ansible_check_mode or technitium_install_dns_unit_file.stat.exists"),
-        ],
-    },
-    {
         "role": "ntfy_docker",
         "probes": [
             ("tasks/slack_fanout.yml", "Check for the ntfy-to-slack systemd unit template", "ntfy_docker_slack_unit_file", "/etc/systemd/system/ntfy-to-slack@.service"),
