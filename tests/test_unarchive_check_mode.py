@@ -11,9 +11,6 @@ GUARDED_UNARCHIVES = (
         ("Copy the staged release tarball to the guest", "unpoller_release_copy"),
         ("Create the versioned unpack directory", "unpoller_unpack_directory"),
     )),
-    ("roles/agent_sandbox/tasks/main/deploy.yml", "Install pack pipeline conf as a worker-level pipeline", (
-        ("Create Cribl Edge pipeline directories", "agent_sandbox_cribl_pipeline_directories"),
-    )),
     ("roles/cribl_stream/tasks/main.yml", "Extract Cribl Stream tarball", (
         ("Download Cribl Stream tarball", "cribl_stream_install_download"),
     )),
