@@ -16,6 +16,8 @@ PLAYBOOKS = [
     ]
     if "\n  hosts:" in path.read_text(encoding="utf-8")
 ]
+
+
 @pytest.mark.parametrize("playbook", PLAYBOOKS, ids=lambda path: path.stem)
 def test_templates_render(playbook, tmp_path):
     result = subprocess.run(
