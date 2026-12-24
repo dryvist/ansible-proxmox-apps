@@ -58,7 +58,7 @@ FRONTED_VARS = (
 FRONTED_ROLE_DEFAULTS = (
     (SECRETS_ROLES / "openbao/defaults/main/09-snapshots-and-rotation.yml", "https://ntfy."),
     (role_file("roles/service_deadman/defaults/main.yml"), "https://ntfy."),
-    (ROOT / "roles/status_stack/defaults/main.yml", "https://ntfy."),
+    (role_file("roles/status_stack/defaults/main.yml"), "https://ntfy."),
     # Homarr's integration URLs. Only the https:// ones are checked -- Jellyseerr
     # deliberately still uses an http:// guest address (it cannot take an API
     # bypass; see dryvist.secrets_management/roles/authelia/defaults/main/00-core.yml), and the marker below does

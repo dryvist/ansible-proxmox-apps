@@ -29,55 +29,6 @@
           vars:
             _isolated_play_name: mailpit
 
-- name: Configure ntfy push notification server
-  hosts: ntfy_group
-  become: true
-  gather_facts: false
-  tags:
-    - ntfy
-    - notifications
-    - push
-  tasks:
-    - name: Converge ntfy_docker (isolated — failure does not abort downstream plays)
-      block:
-        - name: Include ntfy_docker role
-          ansible.builtin.include_role:
-            name: ntfy_docker
-      rescue:
-        - name: Record isolated failure and continue
-          ansible.builtin.include_tasks: ../tasks/record_isolated_failure.yml
-          vars:
-            _isolated_play_name: ntfy
-
-# =============================================================================
-# Phase 4b: Keystone SPOF deadman watchdog
-# A timer-driven liveness validator on each keystone host (DNS, Traefik, the
-# syslog/netflow LB) that pings healthchecks + ntfy so a silent keystone failure
-# pages instead of going unnoticed. Runs after ntfy + healthchecks so both alert
-# receivers exist. Removes the validator from hosts with no matching checks.
-# =============================================================================
-
-- name: Deploy keystone SPOF deadman watchdog
-  hosts: technitium_dns_group:traefik_group:haproxy_group:openbao_group:docker_vms:ntfy_group
-  become: true
-  gather_facts: false
-  tags:
-    - service_deadman
-    - monitoring
-    - deadman
-    - resiliency
-  tasks:
-    - name: Converge service_deadman (isolated — failure does not abort downstream plays)
-      block:
-        - name: Include service_deadman role
-          ansible.builtin.include_role:
-            name: jacobpevans.observability.service_deadman
-      rescue:
-        - name: Record isolated failure and continue
-          ansible.builtin.include_tasks: ../tasks/record_isolated_failure.yml
-          vars:
-            _isolated_play_name: service_deadman
-
 # =============================================================================
 # Phase 5: Microsoft SQL Server
 # Deploy SQL Server 2022 on Docker in LXC container

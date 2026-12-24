@@ -206,10 +206,6 @@ Deploy Mailpit email testing container for local SMTP capture and inspection.
 
 Deploy Microsoft SQL Server as a Docker container.
 
-### ntfy_docker
-
-Deploy ntfy push notification service as a Docker container.
-
 ### technitium_dns
 
 Deploy Technitium DNS server container for local DNS resolution and blocking.

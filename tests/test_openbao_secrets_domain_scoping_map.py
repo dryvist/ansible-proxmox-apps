@@ -244,8 +244,7 @@ def test_openbao_only_limit_fetches_only_its_mapped_domain_set():
 
     requested = _domains_requested_for_active_groups(groups_in_scope)
     unmapped_domains = _declared_domain_names() - set(_domain_groups())
-    assert set(_domain_groups()["monitoring"]) & groups_in_scope == {"openbao_group"}
-    assert requested == unmapped_domains | {"monitoring"}
+    assert requested == unmapped_domains
 
 
 def test_managed_host_limit_keeps_the_original_prefetch_hosts():
