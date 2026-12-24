@@ -32,6 +32,6 @@ def _kept_keys():
         "OPENBAO_GITHUB_PR_RECONCILE_CALLER_OWNERS",
     ],
 )
-def test_the_key_and_no_longer_name_survives_the_load_play(key):
+def test_key_survives_and_suffixed_variant_does_not(key):
     assert re.match(_kept_keys(), key)
     assert not re.match(_kept_keys(), key + "_EXTRA")
