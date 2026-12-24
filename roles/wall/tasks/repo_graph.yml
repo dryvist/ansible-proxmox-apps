@@ -1,7 +1,8 @@
 ---
 # Repository dependency graph, served on its own hostname. Its release is private,
 # so the controller mints a short-lived read token and downloads the asset; the
-# wall host receives only the unpacked files.
+# wall host receives only the unpacked files. The inventory sets ansible_become for
+# every host and that beats the keyword, so each controller step unsets it.
 
 - name: Mint a read token for the graph release
   community.hashi_vault.vault_write:
@@ -17,6 +18,8 @@
   register: wall_repo_graph_mint
   delegate_to: localhost
   become: false
+  vars:
+    ansible_become: false
   changed_when: false
   no_log: true
 
@@ -28,6 +31,8 @@
   register: wall_repo_graph_release
   delegate_to: localhost
   become: false
+  vars:
+    ansible_become: false
   no_log: true
 
 - name: Check whether that release is already unpacked
@@ -44,6 +49,8 @@
       register: wall_repo_graph_tmp
       delegate_to: localhost
       become: false
+      vars:
+        ansible_become: false
 
     # GitHub redirects the asset to a signed storage URL that rejects a second
     # credential, so the token stays on the first request.
@@ -59,6 +66,7 @@
         unredirected_headers:
           - Authorization
       vars:
+        ansible_become: false
         _asset: >-
           {{ wall_repo_graph_release.json.assets
              | selectattr('name', 'equalto', wall_repo_graph_asset) | first }}
@@ -89,6 +97,8 @@
         state: absent
       delegate_to: localhost
       become: false
+      vars:
+        ansible_become: false
       when: wall_repo_graph_tmp.path is defined
 
 - name: Serve that release
