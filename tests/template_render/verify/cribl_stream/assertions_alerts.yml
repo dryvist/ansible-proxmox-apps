@@ -27,22 +27,7 @@
         _cribl_stream_grafana_functions[2].filter ==
         "sourcetype === 'grafana:alert:canary' || (sourcetype ===
         'grafana:alert' && github_actions_ntfy)"
-      - "'JSON.parse(__e._raw)' in _cribl_stream_grafana_functions[2].conf.code"
-      - "'sourceLinks' in _cribl_stream_grafana_functions[2].conf.code"
-      - "'ntfy_parts' in _cribl_stream_grafana_functions[2].conf.code"
-      - "'entityKeys' in _cribl_stream_grafana_functions[2].conf.code"
-      - "'grafana_state_reason' in _cribl_stream_grafana_functions[2].conf.code"
-      - _cribl_stream_grafana_functions[3].id == 'unroll'
-      - _cribl_stream_grafana_functions[3].conf.srcExpr == 'ntfy_parts'
-      - _cribl_stream_grafana_functions[3].conf.dstField == 'ntfy_part'
-      - >-
-        not _cribl_stream_grafana_functions[3].conf.srcExpr.startswith('__')
-        and not _cribl_stream_grafana_functions[3].conf.dstField.startswith('__')
-      - _cribl_stream_grafana_functions[4].id == 'code'
-      - "'ntfy_part' in _cribl_stream_grafana_functions[4].conf.code"
-      - "'delete __e.ntfy_parts;' in _cribl_stream_grafana_functions[4].conf.code"
-      - "'delete __e.ntfy_part;' in _cribl_stream_grafana_functions[4].conf.code"
-      - "'delete __e.github_actions_ntfy;' in _cribl_stream_grafana_functions[4].conf.code"
+      - _cribl_stream_grafana_functions | length == 3
       - _cribl_stream_nautobot_functions[0].filter == "sourcetype === 'nautobot:drift'"
       - _cribl_stream_nautobot_functions[1].filter == "sourcetype === 'grafana:alert'"
       - "'github_actions_ntfy' in _cribl_stream_nautobot_functions[1].conf.code"
@@ -82,7 +67,6 @@
       - _cribl_stream_policy.routes[4].group_interval == '15m'
       - _cribl_stream_policy.routes[4].repeat_interval == '4h'
     fail_msg: >-
-      Grafana alert deliveries must retain all details through bounded ntfy
-      continuations; critical Nautobot must remain on the separate direct Slack
+      Grafana alerts must take one of the two delivery paths; critical Nautobot must remain on the separate direct Slack
       leg; alerts group per rule and folder; warning and info repeat at most daily
       and critical goes to the critical channel at most every four hours.

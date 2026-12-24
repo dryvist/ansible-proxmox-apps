@@ -48,27 +48,6 @@ scripts/run-ansible.sh playbooks/site.yml
 sops exec-env secrets.enc.yaml 'scripts/run-ansible.sh \
   playbooks/site.yml'
 
-# Deploy GitHub runners (reads the runner registration variables)
-scripts/run-ansible.sh playbooks/site.yml \
-  --tags github_runner --limit docker_vms,localhost
-
-# Add runner_prune_now to start github-runner-docker-prune.service and wait
-# for it before the data-disk free-space check; alone, it runs only that.
-scripts/run-ansible.sh playbooks/site.yml \
-  --tags github_runner,runner_prune_now --limit docker_vms,localhost
-
-# Read-only container audit (also the last step of every runner converge).
-# It also reads only the LABELS and NO_DEFAULT_LABELS lines of each review
-# runner's env file and asserts NO_DEFAULT_LABELS=true and no self-hosted.
-scripts/run-ansible.sh playbooks/site.yml \
-  --tags runner_container_audit --limit docker_vms,localhost
-
-# Remove named non-runner containers, logging docker inspect and docker diff
-# for each first; refuses an empty list and any runner container name.
-scripts/run-ansible.sh playbooks/site.yml \
-  --tags runner_remove_containers,runner_container_audit --limit docker_vms,localhost \
-  -e '{"github_runner_remove_containers": ["<name>"]}'
-
 # Edit encrypted secrets
 sops secrets.enc.yaml
 
@@ -175,7 +154,7 @@ levers, in order of effect:
    localhost (e.g., `--limit sortarr,localhost`). This is the lever that
    turns a fleet converge into a minutes-long one.
 2. **Scope with `--tags`**: `--tags <tag-name>` runs only that role's plays
-   (e.g., `--tags github_runner`). Combine with `--limit`.
+   (e.g., `--tags agent_sandbox`). Combine with `--limit`.
 3. **Cut the task count, not the per-task cost**: a loop of `command` tasks
    against one host pays the transport cost once per item. Run read-only
    probes on the controller (`delegate_to: localhost`) or collapse a loop of
