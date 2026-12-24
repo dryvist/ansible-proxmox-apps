@@ -83,7 +83,7 @@ Docker's virtualized networking stack.
 
 | Class | Services | Network | Ansible Tags |
 | --- | --- | --- | --- |
-| **Dev/Test** | Cribl Docker Stack, mssql, etc. | Swarm overlay / default bridge | `cribl_docker_stack`, `mssql_docker` |
+| **Dev/Test** | mssql, etc. | default bridge | `mssql_docker` |
 
 These workload classes are isolated by Docker network and Compose project.
 

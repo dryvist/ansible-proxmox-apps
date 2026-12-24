@@ -192,12 +192,6 @@ APT package caching proxy to reduce bandwidth usage across containers and VMs.
 
 See `roles/apt_cacher_ng/README.md` for configuration.
 
-### cribl_docker_stack (testing/dev only)
-
-Deploy Cribl Stream and Cribl Edge as Docker containers on the docker-host VM.
-This role is for testing and development only. Production pipelines use the
-`cribl_edge` and `cribl_stream` roles on native LXC containers.
-
 ### mailpit_docker
 
 Deploy Mailpit email testing container for local SMTP capture and inspection.
