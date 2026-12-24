@@ -7,7 +7,6 @@
   vars_files:
     - ../../collection_roles.yml
     - "{{ playbook_dir }}/../../../roles/idrac_kvm_docker/defaults/main.yml"
-    - "{{ playbook_dir }}/../../../roles/technitium_install/defaults/main.yml"
     - "{{ playbook_dir }}/../../../inventory/group_vars/cribl_edge.yml"
 
   vars:
@@ -62,8 +61,6 @@
               cribl_edge_tarball_url={{ cribl_edge_tarball_url }}
               cribl_packs_object_storage_base_url={{ cribl_packs_object_storage_base_url }}
               idrac_kvm_docker_avct_artifact_url={{ idrac_kvm_docker_avct_artifact_url }}
-              technitium_install_mirror_endpoint={{ technitium_install_mirror_endpoint }}
-              technitium_install_app_url={{ technitium_install_app_url }}
             mode: "0644"
 
         - name: Assert affected object-storage URLs retain their rendered values
@@ -77,11 +74,6 @@
                 cribl_packs_object_storage_base_url ==
                 _object_storage_url_prefix ~ '/splunk-addons/cribl-packs'
               - idrac_kvm_docker_avct_artifact_url == _object_storage_url_prefix ~ '/idrac/app.tar'
-              - technitium_install_mirror_endpoint == _object_storage_url_prefix ~ '/artifacts'
-              - >-
-                technitium_install_app_url ==
-                _object_storage_url_prefix ~ '/artifacts/technitium/' ~
-                technitium_install_app_filename
             fail_msg: "An affected object-storage URL did not render from the inventory fixture."
 
         - name: Assert the shared object-storage URL equals the rendered prefix
@@ -91,7 +83,7 @@
 
         - name: Object-storage URL render contract PASSED
           ansible.builtin.debug:
-            msg: "The five affected object-storage URL values render from the fixture."
+            msg: "The three affected object-storage URL values render from the fixture."
 
     - name: Restore the previous fixture data
       ansible.builtin.set_fact:

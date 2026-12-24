@@ -36,12 +36,6 @@ READ_ONLY_PROBES = {
     "roles/mssql_docker/tasks/main.yml": (
         "Verify SQL Server is accepting connections",
     ),
-    "roles/technitium_install/tasks/main.yml": (
-        "Try login with default password",
-        "Verify login with configured password",
-        "Read the installed Technitium version marker",
-        "Verify Technitium DNS is healthy",
-    ),
     "roles/github_runner/tasks/seccomp_profile.yml": (
         "Read the installed Docker Engine server version",
     ),
