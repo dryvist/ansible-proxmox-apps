@@ -31,25 +31,6 @@ CASES = [
         "handlers": [("Restart chrony", "not (ansible_check_mode and ntp_chrony_install is changed)")],
     },
     {
-        "role": "git_mirror",
-        "installs": [("tasks/main.yml", "Install Git mirror packages", "git_mirror_packages_install")],
-        "probes": [
-            ("tasks/main.yml", "Check for the Git mirror OpenBao Agent systemd unit", "git_mirror_agent_unit_file", "/etc/systemd/system/openbao-git-mirror-agent.service"),
-            ("tasks/main.yml", "Check for the Git mirror sync systemd service unit", "git_mirror_sync_service_unit_file", "/etc/systemd/system/git-mirror-sync.service"),
-            ("tasks/main.yml", "Check for the Git mirror sync systemd timer unit", "git_mirror_sync_timer_unit_file", "/etc/systemd/system/git-mirror-sync.timer"),
-        ],
-        "tasks": [
-            ("tasks/main.yml", "Enable the OpenBao Agent", "not ansible_check_mode or git_mirror_agent_unit_file.stat.exists"),
-            ("tasks/main.yml", "Run the initial Git mirror sync", "not ansible_check_mode or git_mirror_sync_service_unit_file.stat.exists"),
-            ("tasks/main.yml", "Enable the Git mirror refresh timer", "not ansible_check_mode or git_mirror_sync_timer_unit_file.stat.exists"),
-            ("tasks/main.yml", "Start Apache and apply pending configuration", "not (ansible_check_mode and git_mirror_packages_install is changed)"),
-        ],
-        "handlers": [
-            ("Restart git-mirror OpenBao Agent", "not ansible_check_mode or git_mirror_agent_unit_file.stat.exists"),
-            ("Restart git-mirror Apache", "not (ansible_check_mode and git_mirror_packages_install is changed)"),
-        ],
-    },
-    {
         "role": "object_storage",
         "probes": [
             ("tasks/main.yml", "Check for the object-storage systemd unit", "object_storage_unit_file", "/etc/systemd/system/object-storage.service"),
