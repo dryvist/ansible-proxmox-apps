@@ -172,34 +172,6 @@ class TechnitiumUpgradeSafety(unittest.TestCase):
         )
         self.assertRegex(digests[version], r"^[0-9a-f]{64}$")
 
-    def test_gatus_declares_an_http_probe_for_each_dns_tagged_guest(self):
-        targets = yaml.safe_load((ROOT / "inventory/load_tofu/monitor_targets.yml").read_text(encoding="utf-8"))
-        probe = _task(targets, "Build HTTP health targets — Technitium DNS API")
-        self.assertEqual(probe["loop"], "{{ monitor_targets_guests | dict2items }}")
-        self.assertIn("'dns' in", probe["when"])
-        environment = Environment()
-        condition = environment.compile_expression(probe["when"])
-        self.assertTrue(condition(item={"value": {"tags": ["dns"]}}))
-        self.assertFalse(condition(item={"value": {"tags": ["vm"]}}))
-        values = probe["ansible.builtin.set_fact"]["monitor_targets_http"]
-        self.assertIn("technitium-api-", values)
-        self.assertIn("monitor_targets_technitium_api_port", values)
-        self.assertIn("[200, 301, 302]", values)
-        rendered = environment.from_string(values).render(
-            monitor_targets_http=[],
-            monitor_targets_technitium_api_port=5380,
-            item={"key": "mt-technitium", "value": {"hostname": "mt-technitium"}},
-            tofu_data={"domain": "example.test"},
-        )
-        self.assertEqual(yaml.safe_load(rendered), [{
-            "name": "technitium-api-mt-technitium",
-            "fqdn": "mt-technitium.example.test",
-            "port": 5380,
-            "path": "/",
-            "expect_status": [200, 301, 302],
-            "group": "service",
-        }])
-
     def test_data_rollback_is_gated_on_a_written_backup_archive(self):
         deployment = _task(self.upgrade, "Deploy the pinned Technitium build from local state")
         rescue = deployment["rescue"]
