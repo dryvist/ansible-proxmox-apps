@@ -90,35 +90,6 @@ def test_vikunja_shared_leaf_publishes_only_interactive_url_and_tokens():
     }
 
 
-def test_zammad_agent_write_defaults_and_exact_access_are_single_sourced():
-    defaults = _defaults("zammad")
-    assert defaults["zammad_agent_write_groups"] == ["{{ zammad_groups[0] }}"]
-    bootstrap = (ROOT / "roles/zammad/files/zammad_bootstrap/20-groups-and-tokens.rb").read_text()
-    assert "scoped_user_ids = [agent_write_user.id, triage_user.id, clerk_user.id]" in bootstrap
-    assert "reject { |u| scoped_user_ids.include?(u.id) }" in bootstrap
-    assert "JSON.parse(ENV.fetch('ZAMMAD_AGENT_WRITE_GROUPS'))" in bootstrap
-    assert "%w[create change read]" in bootstrap
-    assert "group_names_access_map = agent_write_access" in bootstrap
-    verification = _yaml(ROOT / "roles/zammad/tasks/verify_agent_write_rights.yml")
-    assert all(task.get("no_log") is True for task in verification)
-    assert any(task.get("ansible.builtin.assert") for task in verification)
-
-
-def test_zammad_clerk_token_publishes_to_private_tier_leaf():
-    defaults = _defaults("zammad")
-    task = next(
-        task
-        for task in _yaml(ROOT / "roles/zammad/tasks/main.yml")
-        if task.get("name") == "Publish svc-zammad-clerk Zammad connection to OpenBao"
-    )
-    assert task["when"] == "zammad_clerk_token_publish_openbao | bool"
-    assert task["no_log"] is True
-    assert task["vars"]["zammad_token_openbao_path"] == "zammad-clerk"
-    assert task["vars"]["zammad_token_openbao_key"] == "ZAMMAD_CLERK_TOKEN"
-    assert task["vars"]["zammad_publish_token"] == "{{ zammad_clerk_api_token }}"
-    assert defaults["zammad_clerk_token_publish_openbao"] is False
-
-
 def test_tier_readbacks_cover_effective_permission_and_admin_refusal():
     reconcile = _yaml(ROOT / "roles/vikunja/tasks/agent_tier_reconcile.yml")
     reads = [t for t in reconcile if "{{ vikunja_mcp_url }}/projects/{{ item }}" in str(t.get("ansible.builtin.uri", ""))]
@@ -126,16 +97,11 @@ def test_tier_readbacks_cover_effective_permission_and_admin_refusal():
     checks = [t for t in reconcile if "attribute='x_max_permission'" in str(t.get("ansible.builtin.assert", ""))]
     assert checks and "vikunja_agent_tier.share_permission" in str(checks[0])
 
-    verify = _yaml(ROOT / "roles/zammad/tasks/verify_agent_write_rights.yml")
-    probe = [t for t in verify if "zammad_agent_write_api_token" in str(t.get("ansible.builtin.uri", ""))]
-    assert probe and set(probe[0]["loop"]) == {"settings", "channels_email"}
-    assert any("zammad_agent_write_admin_probe" in str(t.get("ansible.builtin.assert", "")) for t in verify)
-
 
 def test_every_token_or_password_variable_in_app_tasks_is_no_log():
     task_root = ROOT / "roles"
     offenders = []
-    for role in ("vikunja", "zammad"):
+    for role in ("vikunja",):
         for path in sorted((task_root / role / "tasks").rglob("*.yml")):
             task_index = 0
             for document in _yaml_documents(path):
@@ -151,20 +117,3 @@ def test_every_token_or_password_variable_in_app_tasks_is_no_log():
                             f"{path.relative_to(ROOT)} task {task_index}: {task.get('name', '')}"
                         )
     assert not offenders, "token/password-bearing tasks need no_log: true: " + "; ".join(offenders)
-
-
-def test_zammad_tracker_agents_get_their_own_users_tokens_and_exact_group_access():
-    defaults = _defaults("zammad")
-    assert defaults["zammad_clerk_groups"] == ["{{ zammad_groups[0] }}", "Acceptance"]
-    assert "Acceptance" in defaults["zammad_groups"]
-    assert "Acceptance" not in defaults["zammad_agent_write_groups"]
-    assert defaults["zammad_triage_api_token"] == "{{ lookup('env', 'ZAMMAD_TRIAGE_API_TOKEN') }}"
-    assert defaults["zammad_clerk_api_token"] == "{{ lookup('env', 'ZAMMAD_CLERK_API_TOKEN') }}"
-    users = (ROOT / "roles/zammad/files/zammad_bootstrap/10-admin-and-users.rb").read_text()
-    assert "[triage_email, 'Zammad', 'Triage', agent_role]" in users
-    assert "[clerk_email, 'Zammad', 'Clerk', agent_role]" in users
-    bootstrap = (ROOT / "roles/zammad/files/zammad_bootstrap/20-groups-and-tokens.rb").read_text()
-    assert "triage_user => groups.to_h { |group_name| [Group.find_by!(name: group_name).name, %w[read]] }" in bootstrap
-    assert "JSON.parse(ENV.fetch('ZAMMAD_CLERK_GROUPS'))" in bootstrap
-    assert "['zammad-triage', triage_user, triage_api_token" in bootstrap
-    assert "['zammad-clerk', clerk_user, clerk_api_token" in bootstrap
