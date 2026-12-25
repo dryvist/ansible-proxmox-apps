@@ -186,12 +186,6 @@ The role is shared with `ansible-proxmox` and ships in the `dryvist.homelab`
 collection from [homelab-contracts](https://github.com/jpe-ansible/homelab-contracts);
 see `ansible/roles/cribl_edge/README.md` there for detailed configuration.
 
-### apt_cacher_ng
-
-APT package caching proxy to reduce bandwidth usage across containers and VMs.
-
-See `roles/apt_cacher_ng/README.md` for configuration.
-
 ### mailpit_docker
 
 Deploy Mailpit email testing container for local SMTP capture and inspection.

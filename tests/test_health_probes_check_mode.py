@@ -159,10 +159,6 @@ PROBES = (
         "Wait for Elasticsearch to answer",
     ),
     (
-        "roles/zot_registry/tasks/main.yml",
-        "Wait for zot registry API to be ready",
-    ),
-    (
         "roles/cribl_stream/tasks/upgrade.yml",
         "Wait for Cribl Stream to come back after the upgrade",
     ),
@@ -191,7 +187,6 @@ FIRST_INSTALL_GUARDS = {
     ("roles/wall/tasks/main.yml", "Wait for the reloaded workers to serve a relative directory redirect"): "wall_nginx_service",
     ("roles/zammad/tasks/main/search_and_health.yml", "Wait for the Zammad web UI to answer through nginx"): "zammad_searchindex_marker",
     ("roles/zammad/tasks/main/search_and_health.yml", "Wait for the Zammad web UI to answer after the restart"): "zammad_searchindex_marker",
-    ("roles/zot_registry/tasks/main.yml", "Wait for zot registry API to be ready"): "zot_registry_service",
     ("roles/zammad/tasks/main/elasticsearch_and_package.yml", "Wait for Elasticsearch to answer"): "zammad_es_service",
 }
 
@@ -235,7 +230,6 @@ REGISTERED_RESULTS = (
     ),
     ("roles/vikunja/tasks/main.yml", "Enable and start Vikunja", "vikunja_service"),
     ("roles/wall/tasks/main.yml", "Enable and start nginx", "wall_nginx_service"),
-    ("roles/zot_registry/tasks/main.yml", "Enable and start zot service", "zot_registry_service"),
     (
         "roles/zammad/tasks/main/elasticsearch_and_package.yml",
         "Enable and start Elasticsearch",

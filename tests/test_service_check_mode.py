@@ -6,18 +6,6 @@ from service_check_mode_contract_support import assert_case
 
 CASES = [
     {
-        "role": "apt_cacher_ng",
-        "installs": [("tasks/main.yml", "Install apt-cacher-ng package", "apt_cacher_ng_package_install")],
-        "tasks": [("tasks/main.yml", "Enable apt-cacher-ng service", "not (ansible_check_mode and apt_cacher_ng_package_install is changed)")],
-        "handlers": [("Restart apt-cacher-ng", "not (ansible_check_mode and apt_cacher_ng_package_install is changed)")],
-    },
-    {
-        "role": "zot_registry",
-        "probes": [("tasks/main.yml", "Check for the zot systemd unit", "zot_registry_unit_file", "/etc/systemd/system/zot.service")],
-        "tasks": [("tasks/main.yml", "Enable and start zot service", "not ansible_check_mode or zot_registry_unit_file.stat.exists")],
-        "handlers": [("Restart zot", "not ansible_check_mode or zot_registry_unit_file.stat.exists")],
-    },
-    {
         "role": "ntp",
         "installs": [("tasks/main.yml", "Install chrony and tzdata", "ntp_chrony_install")],
         "tasks": [

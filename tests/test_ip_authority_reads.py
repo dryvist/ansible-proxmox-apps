@@ -77,7 +77,6 @@ READS = {
     "roles/traefik/tasks/dashboard_auth.yml": 1,
     "roles/unifi_metrics/defaults/main.yml": 1,
     "roles/wall/defaults/main.yml": 2,
-    "roles/zot_registry/tasks/main.yml": 1,
 }
 
 
