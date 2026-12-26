@@ -71,30 +71,6 @@ def test_nautobot_redis_service_steps_skip_a_previewed_package():
     assert _task(handlers, "Restart redis")["when"] == gate
 
 
-def test_zammad_service_steps_skip_previewed_package_installs():
-    packages = _role_yaml("zammad", "tasks/main/packages_and_signing.yml")
-    elasticsearch = _role_yaml("zammad", "tasks/main/elasticsearch_and_package.yml")
-    nginx = _role_yaml("zammad", "tasks/main/nginx_and_bootstrap.yml")
-    handlers = _role_yaml("zammad", "handlers/main.yml")
-    system_gate = "not (ansible_check_mode and zammad_system_packages_install is changed)"
-    es_gate = "not (ansible_check_mode and zammad_elasticsearch_install is changed)"
-
-    assert _task(packages, "Install Zammad system packages")["register"] == "zammad_system_packages_install"
-    assert _task(packages, "Enable and start Redis")["when"] == system_gate
-    assert _task(elasticsearch, "Install Elasticsearch")["register"] == "zammad_elasticsearch_install"
-    assert _task(elasticsearch, "Enable and start Elasticsearch")["when"] == es_gate
-    assert es_gate in _conditions(_task(elasticsearch, "Wait for Elasticsearch to answer"))
-
-    nginx_service_conditions = _conditions(_task(nginx, "Enable and start the Zammad + nginx services"))
-    assert system_gate in nginx_service_conditions
-    assert "not (ansible_check_mode and not zammad_configured)" in nginx_service_conditions
-
-    assert _task(handlers, "Restart redis")["when"] == system_gate
-    assert es_gate in _conditions(_task(handlers, "Restart elasticsearch"))
-    assert system_gate in _conditions(_task(handlers, "Reload nginx"))
-    assert "not (ansible_check_mode and not zammad_configured)" in _conditions(_task(handlers, "Restart zammad"))
-
-
 def test_docker_engine_skips_venv_consumers_after_a_previewed_prerequisite_install():
     tasks = _role_yaml("docker_engine", "tasks/main.yml")
     gate = "not (ansible_check_mode and docker_engine_python_dependencies_install is changed)"

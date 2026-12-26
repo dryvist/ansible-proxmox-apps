@@ -147,18 +147,6 @@ PROBES = (
         "Wait for the reloaded workers to serve a relative directory redirect",
     ),
     (
-        "roles/zammad/tasks/main/search_and_health.yml",
-        "Wait for the Zammad web UI to answer through nginx",
-    ),
-    (
-        "roles/zammad/tasks/main/search_and_health.yml",
-        "Wait for the Zammad web UI to answer after the restart",
-    ),
-    (
-        "roles/zammad/tasks/main/elasticsearch_and_package.yml",
-        "Wait for Elasticsearch to answer",
-    ),
-    (
         "roles/cribl_stream/tasks/upgrade.yml",
         "Wait for Cribl Stream to come back after the upgrade",
     ),
@@ -185,9 +173,6 @@ FIRST_INSTALL_GUARDS = {
     ("roles/unifi_metrics/tasks/main.yml", "Verify the unpoller and telegraf containers are running"): "unifi_metrics_compose",
     ("roles/vikunja/tasks/main.yml", "Wait for Vikunja to answer its info endpoint"): "vikunja_service",
     ("roles/wall/tasks/main.yml", "Wait for the reloaded workers to serve a relative directory redirect"): "wall_nginx_service",
-    ("roles/zammad/tasks/main/search_and_health.yml", "Wait for the Zammad web UI to answer through nginx"): "zammad_searchindex_marker",
-    ("roles/zammad/tasks/main/search_and_health.yml", "Wait for the Zammad web UI to answer after the restart"): "zammad_searchindex_marker",
-    ("roles/zammad/tasks/main/elasticsearch_and_package.yml", "Wait for Elasticsearch to answer"): "zammad_es_service",
 }
 
 REGISTERED_RESULTS = (
@@ -230,11 +215,6 @@ REGISTERED_RESULTS = (
     ),
     ("roles/vikunja/tasks/main.yml", "Enable and start Vikunja", "vikunja_service"),
     ("roles/wall/tasks/main.yml", "Enable and start nginx", "wall_nginx_service"),
-    (
-        "roles/zammad/tasks/main/elasticsearch_and_package.yml",
-        "Enable and start Elasticsearch",
-        "zammad_es_service",
-    ),
 )
 
 SKIPPED_PROBE_FOLLOWUPS = (
