@@ -57,6 +57,14 @@ def _load_role_defaults(role: str, loader: DataLoader) -> dict:
     return merged
 
 
+def render_secrets_role_default(role: str, name: str, extra_vars: dict | None = None):
+    """Render one default of roles/<role>, with extra_vars over the role's defaults."""
+    loader = DataLoader()
+    variables = _load_role_defaults(role, loader)
+    variables.update(extra_vars or {})
+    return Templar(loader=loader, variables=variables).template(variables[name])
+
+
 def render_secrets_role_template(role: str, template: str, extra_vars: dict | None = None) -> str:
     """Render roles/<role>/templates/<template> from the installed collection.
 
