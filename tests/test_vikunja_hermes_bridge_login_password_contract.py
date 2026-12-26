@@ -10,7 +10,7 @@ from pathlib import Path
 
 import yaml
 
-from secrets_collection_support import SECRETS_ROLES
+from secrets_collection_support import render_secrets_role_default
 
 ROOT = Path(__file__).resolve().parents[1]
 PASSWORD_TASK = ROOT / "roles/vikunja/tasks/hermes_bridge_password_one.yml"
@@ -24,10 +24,9 @@ def _vikunja_identities() -> list[str]:
 
 
 def _generated_vikunja_fields() -> list[str]:
-    merged: dict = {}
-    for path in sorted((SECRETS_ROLES / "openbao/defaults/main").glob("*.yml")):
-        merged.update(yaml.safe_load(path.read_text(encoding="utf-8")) or {})
-    return merged["openbao_generated_app_secrets"]["vikunja"]
+    # An agent with its own guest gets its field from the published agent roster.
+    roster = {"agents": {"hermes-j-vizzy": {"name": "j-vizzy"}}}
+    return render_secrets_role_default("openbao", "openbao_generated_app_secrets", {"tofu_data": roster})["vikunja"]
 
 
 def test_the_password_field_name_is_username_login_password():
