@@ -72,8 +72,8 @@ jobs:
   # Homarr's tRPC schemas reject an omitted-but-nullable key (appId on
   # integration.update), and its create procedures always insert rather than
   # upsert. Both suites pin that shape against a fake that enforces it. Neither
-  # was wired into CI before, so they passed by never running -- the same defect
-  # the export-contract job below exists to remember.
+  # was wired into CI before, so they passed by never running. This job keeps
+  # both contracts gated.
   homarr-api-contract:
     name: Verify Homarr API Diff Contract
     runs-on: ubuntu-latest
@@ -101,93 +101,6 @@ jobs:
         run: >-
           ansible-playbook tests/homarr/test_integration_credential_gate.yml
           -i localhost, -c local
-
-  # The nautobot-export contract had a shape check (tests/nautobot_export_shape.py)
-  # that nothing ever ran, so the export job and its schema could drift apart
-  # silently. Its own job, not a step on another, so an unrelated failure cannot
-  # stop it before it runs.
-  export-contract:
-    name: Verify Nautobot Export Contract
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-
-      - name: Set up Python
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
-        with:
-          python-version: '3.14'
-
-      # jsonschema is optional for the check, which degrades to a keys-only
-      # comparison without it. Install it so CI always does the full validation.
-      - name: Install jsonschema
-        run: python3 -m pip install --upgrade jsonschema
-
-      - name: Verify export shape matches the contract schema
-        run: python3 tests/nautobot_export_shape.py
-
-      # Runs here rather than in its own job because it imports the stubs from
-      # nautobot_export_shape.py — same module, same setup. No PYTHONPATH: the
-      # script's own directory is on sys.path, so tests/ resolves already.
-      - name: Verify the export refuses to publish ahead of an ingest
-        run: python3 tests/nautobot_export_ordering.py
-
-      # Self-contained (stubs django + nautobot itself), but grouped with the
-      # other two because it covers the same failure class: a converge that
-      # reports success while nothing is actually publishing.
-      - name: Verify the export schedule is reconciled, not just present
-        run: python3 tests/nautobot_schedule_export.py
-
-      # Placement is the part of the hardware seed that fails silently: a
-      # module written with both a location and a parent bay, or one hung off
-      # an invented chassis, still looks like a successful ingest.
-      - name: Verify hardware seed placement (spares, bays, missing chassis)
-        run: python3 tests/nautobot_hardware_seed.py
-
-      # Firmware defaults and placeholders must not become device identities.
-      - name: Verify hardware seed serial normalization
-        run: python3 tests/nautobot_hardware_seed_serials.py
-
-      # The drive gatherer owns discovered drives; hardware row quantities own
-      # spare and non-drive Module copies.
-      - name: Verify discovered drives and hardware row quantities
-        run: python3 tests/nautobot_hardware_seed_quantity.py
-
-      # Nautobot models vcpus/memory/disk natively, so omitting them from
-      # _attributes leaves every guest reading null forever — a silent gap, not
-      # an error. The other half is the 0-vs-absent distinction: Nautobot
-      # renders 0 as a real value, so an unpublished size must stay None rather
-      # than record a guest as having no CPU or no disk.
-      - name: Verify VM sizing syncs and never records a zero
-        run: python3 tests/nautobot_vm_sizing.py
-
-      # The drive sync is the only seed job that DELETES, so an empty source is
-      # destructive rather than a no-op. Two guards stop that — the runner does
-      # not enrol the job without drives in the bundle, and the job refuses an
-      # empty slice — and both fail silently if they regress.
-      - name: Verify the drive sync refuses an empty source
-        run: python3 tests/nautobot_drives_seed.py
-
-      # A seed slice may legitimately be absent. The runner must drop that
-      # slice's job rather than sync it against an empty source, where DiffSync
-      # computes an all-delete diff and only a no-op keeps the data.
-      - name: Verify an empty seed slice drops its job instead of syncing it
-        run: python3 tests/nautobot_seed_slice_gate.py
-
-      # A seed job enqueued the wrong way does not fail the converge loudly —
-      # it reports JOB_ERROR for that one job while the rest go green, which
-      # reads as a successful run that seeded only part of the database.
-      - name: Verify the seed-job enqueue contract (both Nautobot signatures)
-        run: python3 tests/nautobot_run_seed_jobs.py
-
-      # Node devices are keyed on name alone and their delete is a no-op, so a
-      # renamed node is created alongside the device it was meant to replace
-      # and nothing later removes the orphan. This file existed but no step ran
-      # it, so that behaviour was documented and ungated at the same time.
-      - name: Verify the node seed preserves curated fields and refuses renames
-        run: python3 tests/nautobot_nodes_seed.py
 
   # Added by #1964 but never wired into a job, so it never ran: the
   # wall-clock gate's bracketing contract on the verify/validate playbooks

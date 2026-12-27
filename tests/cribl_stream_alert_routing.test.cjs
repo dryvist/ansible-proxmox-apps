@@ -86,11 +86,10 @@ assert.match(pipeline, /cribl_stream_grafana_ntfy_cutover_verified/,
   'the global cutover still controls all other production alerts');
 assert.match(slackPipeline, /github_actions_ntfy/,
   'selected alerts leave the direct Slack path to avoid duplicate delivery');
-const nautobotPipeline = slackPipeline;
-assert.match(nautobotPipeline, /severity === 'critical'/);
-assert.match(nautobotPipeline, /sourcetype === 'grafana:alert'/,
+assert.match(slackPipeline, /severity === 'critical'/);
+assert.match(slackPipeline, /sourcetype === 'grafana:alert'/,
   'Grafana remains on its current direct delivery by default');
-assert.match(nautobotPipeline, /cribl_stream_grafana_ntfy_cutover_verified/,
+assert.match(slackPipeline, /cribl_stream_grafana_ntfy_cutover_verified/,
   'the existing direct Grafana leg is retired only when cutover is verified');
 const roleTasks = fs.readFileSync(`${role}/tasks/main.yml`, 'utf8');
 assert.match(roleTasks, /Require the ntfy destination for Grafana alert delivery/);

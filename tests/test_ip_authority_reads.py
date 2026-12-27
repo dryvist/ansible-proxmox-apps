@@ -50,12 +50,6 @@ RESERVED = re.compile(r"reserved_ip\b")
 PRODUCER = ("inventory/load_tofu.yml", "inventory/load_tofu/")
 PRODUCER_DEFINITION = ROOT / "inventory/load_tofu/add_lxc_hosts.yml"
 
-# Roles whose job is addresses (docs/IP_AUTHORITY.md, "Where IP-valued
-# variables are still legitimate"). No limit.
-EXEMPT = {
-    "roles/nautobot/": "IPAM records addresses by definition",
-}
-
 # Every other file that reads an address today, with its exact line count.
 READS = {
     # Not covered by a documented exception. Each one either moves to a name,
@@ -108,7 +102,7 @@ def scan():
                 continue
             if RESERVED.search(line):
                 reserved.append("%s:%d" % (rel, number))
-            if rel.startswith(PRODUCER) or rel.startswith(tuple(EXEMPT)):
+            if rel.startswith(PRODUCER):
                 continue
             if ADDRESS_READ.search(line):
                 counts[rel] = counts.get(rel, 0) + 1
@@ -187,11 +181,6 @@ class IpAuthorityReads(unittest.TestCase):
             self.reserved,
             "reserved_ip was removed on purpose; see docs/IP_AUTHORITY.md.",
         )
-
-    def test_exempt_roles_exist(self):
-        for prefix in EXEMPT:
-            with self.subTest(role=prefix):
-                self.assertTrue((ROOT / prefix).is_dir(), "%s does not exist" % prefix)
 
 
 if __name__ == "__main__":
