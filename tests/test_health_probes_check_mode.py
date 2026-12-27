@@ -139,10 +139,6 @@ PROBES = (
         "Verify the unpoller and telegraf containers are running",
     ),
     (
-        "roles/vikunja/tasks/main.yml",
-        "Wait for Vikunja to answer its info endpoint",
-    ),
-    (
         "roles/wall/tasks/main.yml",
         "Wait for the reloaded workers to serve a relative directory redirect",
     ),
@@ -171,7 +167,6 @@ FIRST_INSTALL_GUARDS = {
     ("roles/prometheus_stack/tasks/main.yml", "Verify the blackbox exporter completes an ICMP probe"): "prometheus_stack_compose",
     ("roles/prometheus_stack/tasks/main.yml", "Verify Prometheus has scraped probe_success into the TSDB"): "prometheus_stack_compose",
     ("roles/unifi_metrics/tasks/main.yml", "Verify the unpoller and telegraf containers are running"): "unifi_metrics_compose",
-    ("roles/vikunja/tasks/main.yml", "Wait for Vikunja to answer its info endpoint"): "vikunja_service",
     ("roles/wall/tasks/main.yml", "Wait for the reloaded workers to serve a relative directory redirect"): "wall_nginx_service",
 }
 
@@ -213,7 +208,6 @@ REGISTERED_RESULTS = (
         "Deploy unifi_metrics stack via docker compose",
         "unifi_metrics_compose",
     ),
-    ("roles/vikunja/tasks/main.yml", "Enable and start Vikunja", "vikunja_service"),
     ("roles/wall/tasks/main.yml", "Enable and start nginx", "wall_nginx_service"),
 )
 
