@@ -51,15 +51,6 @@ WRITE_RESULT_ASSERTIONS = (
         None,
         (),
     ),
-    (
-        "roles/nautobot/tasks/application_bringup.yml",
-        "Assert the export schedule was reconciled",
-        "Schedule the export Job via celery beat",
-        "nautobot_schedule",
-        "ansible.builtin.shell",
-        None,
-        (),
-    ),
 )
 
 

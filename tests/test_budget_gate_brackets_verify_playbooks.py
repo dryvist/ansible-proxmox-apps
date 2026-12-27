@@ -27,10 +27,6 @@ GATE = "site/budget-gate.yml"
 BRACKETED = [
     "playbooks/validate-pipeline.yml",
     "playbooks/verify-approle-ttls.yml",
-    "playbooks/nautobot-drift.yml",
-    "playbooks/nautobot-sync-in.yml",
-    "playbooks/nautobot-sync-out.yml",
-    "playbooks/homebox-feed.yml",
     "playbooks/upgrade.yml",
 ]
 

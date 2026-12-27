@@ -9,15 +9,13 @@ location. No dynamic (or possibly-dynamic) configuration may live outside it.
 Every other system references Nautobot instead of keeping its own copy, and
 docs point at it rather than restating its contents.
 
-**Direction, not current behaviour.** No playbook here reads Nautobot yet —
-the resolution described below is still what runs, and closing that gap is the
-work. Absorption status and the (separately gated, not started) authority flip:
-[`docs/nautobot/`](../nautobot/phase1-absorption-status.md). Until the flip is
-open, do not add a *new* copy of a fact Nautobot models.
+This repository retains [`inventory/nautobot.yml`](../../inventory/nautobot.yml)
+as an opt-in GraphQL inventory source for object-store repair runs. Normal
+playbooks resolve inventory through `load_tofu.yml` as described below.
 
 ## Resolution today
 
-Inventory is loaded dynamically via `load_tofu.yml`, which resolves its
+Normal inventory is loaded dynamically via `load_tofu.yml`, which resolves its
 source in priority order: `TOFU_INVENTORY_PATH` (explicit pin) → the
 **RustFS published artifact** (written natively by the tofu-proxmox Terrakube
 workspace; fetched with `amazon.aws` using credentials read from the secret
@@ -85,7 +83,6 @@ sources instead of S3 URIs.
 | `SPLUNK_HEC_TOKEN` | Splunk HEC token (for Cribl output) | env / SOPS |
 | `SPLUNK_PASSWORD` | Splunk admin password (for E2E validation) | env / SOPS |
 | `HAPROXY_STATS_PASSWORD` | HAProxy stats page password | SOPS |
-| `NAUTOBOT_SEED_HARDWARE` | Path to the generated hardware seed slice (Nautobot Devices + Modules) | env (optional) |
 | `MAILPIT_RELAY_HOST` | SMTP relay hostname | SOPS |
 | `MAILPIT_RELAY_PORT` | SMTP relay port (default 587) | SOPS |
 | `MAILPIT_RELAY_USERNAME` | SMTP relay username | SOPS |

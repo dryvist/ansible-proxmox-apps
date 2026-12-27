@@ -23,9 +23,9 @@ Full docs live under `docs/agents/`, one topic per page:
   what this repo owns (Cribl, HAProxy, DNS, notification services,
   the media stack, ...), the syslog/netflow pipeline, and prod-vs-test rules.
 - [Inventory](docs/agents/inventory.md) — Nautobot as the system of record for
-  infrastructure inventory (policy; nothing reads it yet), how `load_tofu.yml`
-  resolves the dynamic inventory today, its groups, and every environment
-  variable a role reads.
+  infrastructure inventory and an opt-in GraphQL inventory source, how
+  `load_tofu.yml` resolves normal dynamic inventory, its groups, and every
+  environment variable a role reads.
 - [Secrets management](docs/agents/secrets.md) — at-rest encryption
   and where changes to the `openbao` role are made.
 - [Commands and testing](docs/agents/commands-and-testing.md) — every

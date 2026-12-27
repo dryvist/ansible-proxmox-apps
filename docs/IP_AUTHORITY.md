@@ -24,7 +24,7 @@ to IPv6) is a reservation change, not an edit sprawled across roles.
 | Concern | Authority | Notes |
 | --- | --- | --- |
 | DHCP + core networking (L2/L3, VLANs, gateway, reservations) | **UniFi** | Issues every DHCP reservation (MAC → IP); this repo never runs a DHCP server. |
-| IPAM / DCIM source of truth | **Nautobot** (`roles/nautobot`, #138) | Staged SSoT DiffSync + export pipeline, currently gated off. |
+| IPAM / DCIM source of truth | **Nautobot** | This repository retains an opt-in GraphQL inventory source in `inventory/nautobot.yml`. |
 | Provisioning + constants | **tofu-proxmox** (upstream) | Owns `deployment.json`; publishes `tofu_inventory.json` + `pipeline_constants` to S3. |
 | Reservation seed (MAC → host) | **the network IaC repo** | `fixed-ips.json` — committed reservations, no literal IP (`cidrhost(cidr, host)`). |
 | App configuration | **this repo** | **Read-only consumer**; reads the published inventory, never defines an IP/port, fails loud. |
@@ -106,9 +106,9 @@ publishes the record.
    tier. Leased guests are skipped on purpose: the lease table already answers
    for them, and a record here would be a second copy of an address nothing
    reconciles.
-2. **The IPAM tier** (`roles/nautobot` seed prefixes/CIDRs) — IPAM stores
-   addresses by definition. A leased guest is recorded as `dhcp` with no
-   address, which is the honest record rather than an invented one.
+2. **Nautobot inventory** — IPAM records addresses by definition. A leased
+   guest is recorded as `dhcp` with no address, which is the honest record
+   rather than an invented one.
 3. **Roles that run from behind the VPN tunnel** (`download_vpn`,
    `servarr_wiring`, `configarr`, `sortarr`) — documented exception: that guest
    resolves through Proton DNS and genuinely cannot resolve internal FQDNs, so
@@ -167,13 +167,6 @@ upstream. Track them there:
   and the `inventory_resolve` output shape (this repo installs it via
   `requirements.yml`; CI installs it in `_data-contract.yml`).
 
-### Nautobot cutover
-
-- Sequenced separately in [`roles/nautobot/README.md`](../roles/nautobot/README.md).
-  Seed + export are safe to run as an observed shadow SSoT; the authority-flip
-  (terraform deriving `tofu_inventory.json` **from** Nautobot) stays an
-  operator-gated step.
-
 ## IPv6 roadmap (planned; not yet code)
 
 The contract is IPv4-only today. When upstream begins assigning v6, land these
@@ -190,11 +183,7 @@ name-based consumers need no change):
    family (a bare FQDN still means a leased guest, which is skipped), and extend
    the retired-record prune to enumerate `AAAA` as well as `A`
    (`technitium_dns` in `ansible-collection-platform`).
-3. **Nautobot** — bump the export contract to `v1.1.0` with additive v4-or-v6
-   patterns, and derive the SSoT `mask_length` from the address family
-   (v4→32, v6→128) instead of a hard-coded `/32`
-   (`ssot_ip_addresses.py`, `ssot_virtualization.py`).
-4. **CI** — add a dual-stack fixture guest to `tofu_inventory.json` and an
+3. **CI** — add a dual-stack fixture guest to `tofu_inventory.json` and an
    assertion in `verify_inventory.yml` so the v6 branch is exercised.
 
 ## Golden rule
