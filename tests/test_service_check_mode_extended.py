@@ -6,12 +6,6 @@ from service_check_mode_contract_support import assert_case
 
 CASES = [
     {
-        "role": "vikunja",
-        "probes": [("tasks/main.yml", "Check for the Vikunja systemd unit", "vikunja_unit_file", "/etc/systemd/system/vikunja.service")],
-        "tasks": [("tasks/main.yml", "Enable and start Vikunja", "not ansible_check_mode or vikunja_unit_file.stat.exists")],
-        "handlers": [("Restart vikunja", "not ansible_check_mode or vikunja_unit_file.stat.exists")],
-    },
-    {
         "role": "traefik",
         "probes": [("tasks/main.yml", "Check for the Traefik systemd unit", "traefik_unit_file", "/etc/systemd/system/traefik.service")],
         "tasks": [("tasks/main.yml", "Enable + start Traefik", "not ansible_check_mode or traefik_unit_file.stat.exists")],

@@ -1,7 +1,7 @@
 ---
 # Homebox home inventory (sysadminsmedia/homebox) — OpenBao-sourced secrets
-# (apps domain). Same contract as vikunja_group.yml: OpenBao is the only
-# source, and each secret ends in `| default(undef(), true) | mandatory(...)`,
+# (apps domain). OpenBao is the only source, and each secret ends in
+# `| default(undef(), true) | mandatory(...)`,
 # so an absent or empty value aborts the play instead of being rendered over a
 # live credential.
 #
@@ -16,8 +16,8 @@ homebox_db_password: >-
      | mandatory('HOMEBOX_DB_PASSWORD missing: OpenBao fetch did not supply it') }}
 
 # Postgres has no ingress; reach it by the shared apps cluster's declared
-# primary FQDN, resolved the same way vikunja_group.yml resolves its database
-# host. A guest hostname is a stable service identifier here, not an address.
+# primary FQDN from the shared primary and inventory domain. A guest hostname
+# is a stable service identifier here, not an address.
 homebox_db_host: >-
   {{ postgres_apps_primary_host }}.{{ hostvars['localhost']['tofu_data']['domain'] }}
 homebox_db_port: "{{ tofu_data.constants.service_ports.postgres_default }}"
@@ -34,7 +34,7 @@ homebox_api_key_publish_openbao: true
 homebox_admin_email: "{{ bao_apps_secrets.homebox_admin_email | default('', true) }}"
 homebox_admin_password: "{{ bao_apps_secrets.homebox_admin_password | default('', true) }}"
 
-# Robust auto-restart, as vikunja_group.yml does for vikunja.
+# Robust auto-restart for the Homebox service.
 systemd_restart_policy_services:
   - homebox
 
