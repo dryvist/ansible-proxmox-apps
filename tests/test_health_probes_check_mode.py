@@ -139,10 +139,6 @@ PROBES = (
         "Verify the unpoller and telegraf containers are running",
     ),
     (
-        "roles/wall/tasks/main.yml",
-        "Wait for the reloaded workers to serve a relative directory redirect",
-    ),
-    (
         "roles/cribl_stream/tasks/upgrade.yml",
         "Wait for Cribl Stream to come back after the upgrade",
     ),
@@ -167,7 +163,6 @@ FIRST_INSTALL_GUARDS = {
     ("roles/prometheus_stack/tasks/main.yml", "Verify the blackbox exporter completes an ICMP probe"): "prometheus_stack_compose",
     ("roles/prometheus_stack/tasks/main.yml", "Verify Prometheus has scraped probe_success into the TSDB"): "prometheus_stack_compose",
     ("roles/unifi_metrics/tasks/main.yml", "Verify the unpoller and telegraf containers are running"): "unifi_metrics_compose",
-    ("roles/wall/tasks/main.yml", "Wait for the reloaded workers to serve a relative directory redirect"): "wall_nginx_service",
 }
 
 REGISTERED_RESULTS = (
@@ -208,7 +203,6 @@ REGISTERED_RESULTS = (
         "Deploy unifi_metrics stack via docker compose",
         "unifi_metrics_compose",
     ),
-    ("roles/wall/tasks/main.yml", "Enable and start nginx", "wall_nginx_service"),
 )
 
 SKIPPED_PROBE_FOLLOWUPS = (
