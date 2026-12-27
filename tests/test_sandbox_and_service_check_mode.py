@@ -10,9 +10,6 @@ from health_probes_check_mode_support import role_file
 
 REPO = Path(__file__).resolve().parents[1]
 READ_ONLY_PROBES = {
-    "roles/opentofu_cli/tasks/main.yml": (
-        "Record the installed OpenTofu version",
-    ),
     "roles/mssql_docker/tasks/main.yml": (
         "Verify SQL Server is accepting connections",
     ),
