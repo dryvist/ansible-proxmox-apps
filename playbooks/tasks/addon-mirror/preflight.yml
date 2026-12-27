@@ -1,12 +1,20 @@
 ---
-- name: Assert required environment variables are set
-  ansible.builtin.assert:
-    that:
-      - lookup('env', 'OBJECT_STORAGE_ROOT_USER') | length > 0
-      - lookup('env', 'OBJECT_STORAGE_ROOT_PASSWORD') | length > 0
-    fail_msg: >-
-      Missing OBJECT_STORAGE_ROOT_USER or OBJECT_STORAGE_ROOT_PASSWORD. Run via
-      `doppler run -- ansible-playbook …` so Doppler injects secrets.
+- name: Read the key of the add-on bucket from OpenBao
+  ansible.builtin.include_role:
+    name: dryvist.homelab.openbao_secrets
+  vars:
+    openbao_secrets_fail_when_unavailable: true
+    openbao_secrets_strict_reads: true
+    openbao_secrets_domains:
+      - name: splunk_addons_s3
+        credential_domain: semaphore
+        required: true
+        paths:
+          - service: rustfs
+            instance: splunk-addons
+            access: rw
+    openbao_secrets_domain_groups: {}
+    openbao_secrets_active_groups: []
 
 # Without this, an absent `aws` surfaces as rc=2 from every object-storage
 # command, which the tag-query validation below reports as an object-storage
