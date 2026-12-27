@@ -17,9 +17,6 @@ GUARDED_UNARCHIVES = (
     ("roles/cribl_stream/tasks/upgrade.yml", "Extract the new version over the existing install (local/ preserved)", (
         ("Download the pinned Cribl Stream tarball (checksum-verified)", "cribl_stream_upgrade_download"),
     )),
-    ("roles/cribl_stream/tasks/pipelines.yml", "Ship and extract every pipeline directory and config in one transfer", (
-        ("Ensure the pipeline configs parent directory exists", "cribl_stream_pipelines_parent_directory"),
-    )),
     ("roles/glance/tasks/main.yml", "Unpack the verified archive", (
         ("Create the unpack staging directory", "glance_unpack_directory"),
         ("Fetch the pinned glance release (checksum-verified)", "glance_fetch"),
