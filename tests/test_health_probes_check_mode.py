@@ -31,22 +31,6 @@ PROBES = (
         "Wait for package-manager locks to clear",
     ),
     (
-        "roles/cribl_docker_stack/tasks/main.yml",
-        "Wait for Cribl Edge services to be ready",
-    ),
-    (
-        "roles/cribl_docker_stack/tasks/main.yml",
-        "Wait for Cribl Stream services to be ready",
-    ),
-    (
-        "roles/cribl_docker_stack/tasks/main.yml",
-        "Verify Cribl Edge health",
-    ),
-    (
-        "roles/cribl_docker_stack/tasks/main.yml",
-        "Verify Cribl Stream health",
-    ),
-    (
         "roles/healthchecks_docker/tasks/main.yml",
         "Verify healthchecks login page renders",
     ),
@@ -119,10 +103,6 @@ PROBES = (
         "roles/mcp_gateway/tasks/main.yml",
         "Wait for the gateway to answer its health endpoint",
     ),
-    (
-        "roles/nautobot/tasks/application_bringup.yml",
-        "Wait for the Nautobot web UI to answer",
-    ),
     ("roles/netmon/tasks/main.yml", "Verify the Telegraf container is running"),
     ("roles/ntfy_docker/tasks/main.yml", "Verify ntfy health endpoint"),
     ("roles/phpipam/tasks/main.yml", "Verify phpIPAM is responding"),
@@ -155,30 +135,6 @@ PROBES = (
         "Verify the unpoller and telegraf containers are running",
     ),
     (
-        "roles/vikunja/tasks/main.yml",
-        "Wait for Vikunja to answer its info endpoint",
-    ),
-    (
-        "roles/wall/tasks/main.yml",
-        "Wait for the reloaded workers to serve a relative directory redirect",
-    ),
-    (
-        "roles/zammad/tasks/main/search_and_health.yml",
-        "Wait for the Zammad web UI to answer through nginx",
-    ),
-    (
-        "roles/zammad/tasks/main/search_and_health.yml",
-        "Wait for the Zammad web UI to answer after the restart",
-    ),
-    (
-        "roles/zammad/tasks/main/elasticsearch_and_package.yml",
-        "Wait for Elasticsearch to answer",
-    ),
-    (
-        "roles/zot_registry/tasks/main.yml",
-        "Wait for zot registry API to be ready",
-    ),
-    (
         "roles/cribl_stream/tasks/upgrade.yml",
         "Wait for Cribl Stream to come back after the upgrade",
     ),
@@ -192,7 +148,6 @@ FIRST_INSTALL_GUARDS = {
     ("roles/immich/tasks/main.yml", "Verify Valkey reports healthy"): "immich_compose",
     ("roles/mailpit_docker/tasks/main.yml", "Verify Mailpit web UI health"): "mailpit_docker_compose",
     ("roles/mcp_gateway/tasks/main.yml", "Wait for the gateway to answer its health endpoint"): "mcp_gateway_service",
-    ("roles/nautobot/tasks/application_bringup.yml", "Wait for the Nautobot web UI to answer"): "nautobot_server_binary",
     ("roles/netmon/tasks/main.yml", "Verify the Telegraf container is running"): "netmon_compose",
     ("roles/ntfy_docker/tasks/main.yml", "Verify ntfy health endpoint"): "ntfy_docker_compose",
     ("roles/phpipam/tasks/main.yml", "Verify phpIPAM is responding"): "phpipam_compose",
@@ -203,12 +158,6 @@ FIRST_INSTALL_GUARDS = {
     ("roles/prometheus_stack/tasks/main.yml", "Verify the blackbox exporter completes an ICMP probe"): "prometheus_stack_compose",
     ("roles/prometheus_stack/tasks/main.yml", "Verify Prometheus has scraped probe_success into the TSDB"): "prometheus_stack_compose",
     ("roles/unifi_metrics/tasks/main.yml", "Verify the unpoller and telegraf containers are running"): "unifi_metrics_compose",
-    ("roles/vikunja/tasks/main.yml", "Wait for Vikunja to answer its info endpoint"): "vikunja_service",
-    ("roles/wall/tasks/main.yml", "Wait for the reloaded workers to serve a relative directory redirect"): "wall_nginx_service",
-    ("roles/zammad/tasks/main/search_and_health.yml", "Wait for the Zammad web UI to answer through nginx"): "zammad_searchindex_marker",
-    ("roles/zammad/tasks/main/search_and_health.yml", "Wait for the Zammad web UI to answer after the restart"): "zammad_searchindex_marker",
-    ("roles/zot_registry/tasks/main.yml", "Wait for zot registry API to be ready"): "zot_registry_service",
-    ("roles/zammad/tasks/main/elasticsearch_and_package.yml", "Wait for Elasticsearch to answer"): "zammad_es_service",
 }
 
 REGISTERED_RESULTS = (
@@ -226,11 +175,6 @@ REGISTERED_RESULTS = (
     ("roles/immich/tasks/main.yml", "Deploy the Immich component via docker compose", "immich_compose"),
     ("roles/mailpit_docker/tasks/main.yml", "Deploy Mailpit via docker compose", "mailpit_docker_compose"),
     ("roles/mcp_gateway/tasks/main.yml", "Enable and start mcp-gateway", "mcp_gateway_service"),
-    (
-        "roles/nautobot/tasks/application_bringup.yml",
-        "Read whether the Nautobot server binary exists",
-        "nautobot_server_binary",
-    ),
     ("roles/netmon/tasks/main.yml", "Deploy netmon stack via docker compose", "netmon_compose"),
     ("roles/ntfy_docker/tasks/main.yml", "Deploy ntfy via docker compose", "ntfy_docker_compose"),
     ("roles/phpipam/tasks/main.yml", "Deploy phpipam via docker compose", "phpipam_compose"),
@@ -248,14 +192,6 @@ REGISTERED_RESULTS = (
         "roles/unifi_metrics/tasks/main.yml",
         "Deploy unifi_metrics stack via docker compose",
         "unifi_metrics_compose",
-    ),
-    ("roles/vikunja/tasks/main.yml", "Enable and start Vikunja", "vikunja_service"),
-    ("roles/wall/tasks/main.yml", "Enable and start nginx", "wall_nginx_service"),
-    ("roles/zot_registry/tasks/main.yml", "Enable and start zot service", "zot_registry_service"),
-    (
-        "roles/zammad/tasks/main/elasticsearch_and_package.yml",
-        "Enable and start Elasticsearch",
-        "zammad_es_service",
     ),
 )
 

@@ -53,9 +53,6 @@ jobs:
           - '.github/workflows/ci-gate.yml'
           - '.github/workflows/_molecule.yml'
           - '.github/scripts/select-molecule-scenarios.py'
-        github_runner_arc:
-          - 'roles/github_runner_arc/**'
-          - 'molecule/github_runner_arc/**'
         homarr:
           - 'roles/apt_recovery/**'
           - 'roles/homarr/**'
@@ -70,21 +67,16 @@ jobs:
           - 'requirements.yml'
           - 'roles/immich/**'
           - 'molecule/immich/**'
-        nautobot:
-          - 'roles/nautobot/**'
-          - 'requirements.yml'
-          - 'molecule/nautobot/**'
         netmon:
           - 'requirements.yml'
           - 'molecule/netmon/**'
         ntfy_docker:
-          - 'roles/ntfy_docker/**'
+          - 'requirements.yml'
           - 'molecule/ntfy_docker/**'
         object_storage:
           - 'roles/object_storage/**'
           - 'molecule/object_storage/**'
         postgres:
-          - 'roles/nautobot/**'
           - 'requirements.yml'
           - 'roles/postgres/**'
           - 'molecule/postgres/**'
@@ -109,31 +101,17 @@ jobs:
           # Molecule scenario, and the scope filter below treats tests/** as
           # deploy-relevant, so a new test file needs no mapping of its own.
           - 'tests/**'
-          # No molecule scenario exists for this role; the template-render
-          # harness in _data-contract.yml is its coverage.
-          - 'roles/ntfy_docker/**'
           # Roles with no Molecule scenario whose changes are exercised by the
           # _data-contract.yml suites (template_render verify plays, pytest
           # contract tests, or role-specific verify playbooks). A role is
           # listed only when one of those suites tests it; any other role
           # still fails selection until it gets a scenario or such a test.
-          - 'roles/agent_sandbox/**'
-          - 'roles/apt_cacher_ng/**'
-          - 'roles/verdaccio_cache/**'
-          - 'roles/raw_cache/**'
-          - 'roles/openshell/**'
-          - 'roles/github_runner/**'
-          - 'roles/glance/**'
           - 'roles/idrac_kvm_docker/**'
           - 'roles/mailpit_docker/**'
           - 'roles/n8n_docker/**'
           - 'roles/restic_backup/**'
-          - 'roles/status_stack/**'
           - 'roles/leantime/**'
-          - 'roles/vikunja/**'
-          - 'roles/wall/**'
           - 'roles/workstation_connections/**'
-          - 'roles/zammad/**'
 
   changes:
     name: Detect Changes
@@ -234,7 +212,7 @@ jobs:
   molecule:
     name: Molecule
     needs: [changes, scope]
-    if: &molecule_condition >-
+    if: >-
       needs.changes.outputs.tiny != 'true' &&
       !cancelled() &&
       ((github.event_name == 'push' && github.ref == 'refs/heads/main') ||
@@ -278,18 +256,6 @@ jobs:
     secrets:
       HOMARR_GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-  nautobot-seed:
-    name: Molecule / Nautobot Seed Bundle Tests
-    needs: changes
-    if: *molecule_condition
-    uses: ./.github/workflows/_nautobot-seed.yml
-
-  status-stack-autokuma-render:
-    name: Molecule / status_stack AutoKuma Bulk Render Tests
-    needs: changes
-    if: *molecule_condition
-    uses: ./.github/workflows/_status-stack-autokuma-render.yml
-
   e2e:
     name: E2E Tests
     needs: [changes, scope]
@@ -311,7 +277,7 @@ jobs:
     # the deployment checks run, so a failure there skips them — and a skip the
     # gate forgives is a green board with nothing having run. The job that
     # decides what to skip can never itself be skippable.
-    needs: [ci, changes, scope, agent-platform-conformance, lane-alias-parity, data-contract, inventory-contract, secrets-contract, molecule, nautobot-seed, status-stack-autokuma-render, e2e]
+    needs: [ci, changes, scope, agent-platform-conformance, lane-alias-parity, data-contract, inventory-contract, secrets-contract, molecule, e2e]
     if: ${{ always() }}
     permissions:
       actions: write
@@ -327,10 +293,10 @@ jobs:
       caller_allowed_skips: >-
         ${{ (github.event_name == 'pull_request' &&
         github.event.pull_request.base.ref == 'develop' &&
-        'data-contract, inventory-contract, secrets-contract, molecule, nautobot-seed, status-stack-autokuma-render, e2e') ||
+        'data-contract, inventory-contract, secrets-contract, molecule, e2e') ||
         ((github.event_name == 'pull_request' &&
         github.event.pull_request.base.ref == 'main' &&
         github.event.pull_request.head.repo.full_name != github.repository) &&
         'e2e') ||
         ((github.event_name == 'push' && github.ref == 'refs/heads/develop') &&
-        'e2e, molecule, nautobot-seed, status-stack-autokuma-render') || '' }}
+        'e2e, molecule') || '' }}

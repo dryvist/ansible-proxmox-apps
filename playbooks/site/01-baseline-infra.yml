@@ -1,46 +1,4 @@
 ---
-# =============================================================================
-# Phase 0: APT Cache Infrastructure
-# apt-cacher-ng must be deployed BEFORE any roles that install apt packages
-# =============================================================================
-
-- name: Deploy apt-cacher-ng caching proxy
-  hosts: apt_cacher_group
-  become: true
-  gather_facts: true
-  tags:
-    - apt_cacher_ng
-    - apt_proxy
-    - lxc
-  roles:
-    - role: apt_cacher_ng
-
-- name: Deploy phase-1 package caches
-  hosts: apt_cacher_group
-  become: true
-  # Smart gathering skips hosts that earlier plays gave delegated facts, so gather explicitly.
-  gather_facts: false
-  tags:
-    - package_caches
-  pre_tasks:
-    - name: Gather the minimal fact set the cache roles read
-      ansible.builtin.setup:
-        gather_subset:
-          - min
-      tags:
-        - always
-  roles:
-    # raw_cache first: verdaccio_cache fetches its Node.js runtime through it.
-    - role: raw_cache
-      tags:
-        - raw_cache
-    - role: jacobpevans.ci.devpi_server
-      tags:
-        - devpi_server
-    - role: verdaccio_cache
-      tags:
-        - verdaccio_cache
-
 # The CI runner VMs take the same hook: their own apt runs go through the
 # cache, and the runner role hands the cache pool to the jobs it hosts so the
 # Molecule containers can point apt at it too.
@@ -131,25 +89,6 @@
         - /usr/local/bin/apt-proxy-detect
 
 
-# =============================================================================
-# Phase 0-zot: Zot OCI Registry
-# Self-hosted read-only pull-through cache (docker.io/ghcr.io/quay.io).
-# Deployed early — before any docker app roles — so firewalled
-# docker hosts can pull through it. The guest is whichever container carries
-# the `registry` tag in the published inventory.
-# =============================================================================
-
-- name: Deploy Zot registry
-  hosts: registry_group
-  become: true
-  gather_facts: true
-  tags:
-    - zot
-    - registry
-    - lxc
-  roles:
-    - role: zot_registry
-
 # Docker daemon configuration (registry mirror, storage driver, DNS) moved
 # to site/01a-docker-daemon.yml -- imported right after this file.
 
@@ -192,21 +131,6 @@
     - baseline
   roles:
     - role: jacobpevans.observability.node_exporter
-
-# =============================================================================
-# Phase 0a0c: Git mirror smart HTTP service. The role writes its textfile
-# metrics into the node_exporter directory created by the preceding play.
-# =============================================================================
-
-- name: Deploy the read-only Git mirror
-  hosts: git_mirror_group
-  become: true
-  gather_facts: true
-  tags:
-    - git_mirror
-    - lxc
-  roles:
-    - role: git_mirror
 
 # =============================================================================
 # Phase 0a0c: cAdvisor container metrics on Docker-in-LXC/VM guests only —

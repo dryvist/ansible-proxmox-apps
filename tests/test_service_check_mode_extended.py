@@ -6,12 +6,6 @@ from service_check_mode_contract_support import assert_case
 
 CASES = [
     {
-        "role": "vikunja",
-        "probes": [("tasks/main.yml", "Check for the Vikunja systemd unit", "vikunja_unit_file", "/etc/systemd/system/vikunja.service")],
-        "tasks": [("tasks/main.yml", "Enable and start Vikunja", "not ansible_check_mode or vikunja_unit_file.stat.exists")],
-        "handlers": [("Restart vikunja", "not ansible_check_mode or vikunja_unit_file.stat.exists")],
-    },
-    {
         "role": "traefik",
         "probes": [("tasks/main.yml", "Check for the Traefik systemd unit", "traefik_unit_file", "/etc/systemd/system/traefik.service")],
         "tasks": [("tasks/main.yml", "Enable + start Traefik", "not ansible_check_mode or traefik_unit_file.stat.exists")],
@@ -42,67 +36,18 @@ CASES = [
         ],
     },
     {
-        "role": "agent_sandbox",
-        "probes": [
-            ("tasks/main/nftables.yml", "Check for the container-egress filter systemd unit", "agent_sandbox_nft_unit_file", "/etc/systemd/system/{{ agent_sandbox_nft_service }}.service"),
-            ("tasks/main/ci_resolver.yml", "Check for the CI resolver systemd service unit", "agent_sandbox_ci_resolver_unit_file", "/etc/systemd/system/ci-resolver.service"),
-            ("tasks/main/dispatcher_install.yml", "Check for the dispatcher credential-check timer unit", "agent_sandbox_dispatch_check_timer_unit_file", "/etc/systemd/system/agent-dispatch-check.timer"),
-            ("tasks/main/docs.yml", "Check for the public docs refresh timer unit", "agent_sandbox_docs_refresh_timer_unit_file", "/etc/systemd/system/agent-sandbox-docs-refresh.timer"),
-            ("tasks/main/validate_and_prune.yml", "Check for the session-log spool-prune timer unit", "agent_sandbox_spool_prune_timer_unit_file", "/etc/systemd/system/agent-sandbox-spool-prune.timer"),
-        ],
-        "tasks": [
-            ("tasks/main/nftables.yml", "Enable and start the container-egress filter", "not ansible_check_mode or agent_sandbox_nft_unit_file.stat.exists"),
-            ("tasks/main/ci_resolver.yml", "Enable CI resolver and its workbook timers", "not ansible_check_mode or agent_sandbox_ci_resolver_unit_file.stat.exists"),
-            ("tasks/main/dispatcher_install.yml", "Enable the hourly dispatcher credential check", "not ansible_check_mode or agent_sandbox_dispatch_check_timer_unit_file.stat.exists"),
-            ("tasks/main/docs.yml", "Enable the public docs refresh timer", "not ansible_check_mode or agent_sandbox_docs_refresh_timer_unit_file.stat.exists"),
-            ("tasks/main/validate_and_prune.yml", "Enable session-log spool prune timer", "not ansible_check_mode or agent_sandbox_spool_prune_timer_unit_file.stat.exists"),
-        ],
-        "handlers": [
-            ("Reload agent sandbox nftables", "not ansible_check_mode or agent_sandbox_nft_unit_file.stat.exists"),
-            ("Restart CI resolver", "not ansible_check_mode or agent_sandbox_ci_resolver_unit_file.stat.exists"),
-        ],
-    },
-    {
-        "role": "github_runner",
-        "probes": [
-            ("tasks/main.yml", "Check for the GitHub runner token agent systemd unit", "github_runner_agent_unit_file", "/etc/systemd/system/openbao-github-runner-agent.service"),
-            ("tasks/reconcile_service_units.yml", "Check for optional organization runner pool systemd unit templates", "github_runner_pool_unit_file_checks", "/etc/systemd/system/github-runner-{{ item.kind }}-{{ item.org }}@.service"),
-            ("tasks/reconcile_service_units.yml", "Check for the standard GitHub runner systemd unit template", "github_runner_unit_file", "/etc/systemd/system/github-runner@.service"),
-            ("tasks/reconcile_heavy_runner_units.yml", "Check for the heavy runner systemd unit template", "github_runner_heavy_unit_file", "/etc/systemd/system/github-runner-heavy@.service"),
-            ("tasks/data_disk_timers.yml", "Check for the Docker data reclaim systemd timer unit", "github_runner_docker_prune_timer_unit_file", "/etc/systemd/system/github-runner-docker-prune.timer"),
-            ("tasks/data_disk_timers.yml", "Check for the Molecule orphan-container reaper systemd timer unit", "github_runner_molecule_reaper_timer_unit_file", "/etc/systemd/system/github-runner-molecule-reaper.timer"),
-        ],
-        "tasks": [
-            ("tasks/main.yml", "Enable and start the runner token agent", "not ansible_check_mode or github_runner_agent_unit_file.stat.exists"),
-            ("tasks/reconcile_service_units.yml", "Stop the runner token agent when no replicas are wanted", "not ansible_check_mode or github_runner_agent_unit_file.stat.exists"),
-            ("tasks/reconcile_runner_units.yml", "Enable and start the pooled runners", "not ansible_check_mode or github_runner_unit_file.stat.exists"),
-            ("tasks/deploy_pool.yml", "Restart the pool slots whose environment file changed", "not ansible_check_mode or (github_runner_pool_unit_file_checks.results | default([]) | selectattr('stat.exists') | list | length) == (github_runner_active_pools | length)"),
-            ("tasks/reconcile_pool_units.yml", "Enable and start the configured pool runners", "not ansible_check_mode or (github_runner_pool_unit_file_checks.results | default([]) | selectattr('stat.exists') | list | length) == (github_runner_active_pools | length)"),
-            ("tasks/reconcile_heavy_runner_units.yml", "Enable and start the configured heavy runners", "not ansible_check_mode or (github_runner_heavy_unit_file.stat.exists | default(false))"),
-            ("tasks/data_disk_timers.yml", "Enable the Docker data reclaim timer", "not ansible_check_mode or github_runner_docker_prune_timer_unit_file.stat.exists"),
-            ("tasks/data_disk_timers.yml", "Enable the Molecule orphan-container reaper timer", "not ansible_check_mode or github_runner_molecule_reaper_timer_unit_file.stat.exists"),
-        ],
-        "handlers": [
-            ("Run the Docker data reclaim service", "not ansible_check_mode"),
-            ("Restart the runner token agent", "not ansible_check_mode or github_runner_agent_unit_file.stat.exists"),
-            ("Restart github runners", "not ansible_check_mode or github_runner_unit_file.stat.exists"),
-            ("Restart heavy github runners", "not ansible_check_mode or (github_runner_heavy_unit_file.stat.exists | default(false))"),
-        ],
-    },
-    {
         "role": "cribl_stream",
+        "installs": [("tasks/github_actions.yml", "Deploy the Cribl OpenBao Agent systemd units", "cribl_stream_github_agent_units")],
         "probes": [
             ("tasks/main.yml", "Check for the Cribl Stream systemd unit", "cribl_stream_unit_file", "/etc/systemd/system/cribl.service"),
-            ("tasks/github_actions.yml", "Check for the Cribl OpenBao Agent systemd unit", "cribl_stream_github_actions_agent_unit_file", "/etc/systemd/system/{{ cribl_stream_github_actions_agent_service }}"),
         ],
         "tasks": [
             ("tasks/main.yml", "Ensure Cribl Stream service is running", "not ansible_check_mode or cribl_stream_unit_file.stat.exists"),
             ("tasks/main.yml", "Rotate the management API admin credential off the vendor default", "not ansible_check_mode or cribl_stream_unit_file.stat.exists"),
-            ("tasks/github_actions.yml", "Enable and start the Cribl OpenBao Agent proxy", "not ansible_check_mode or cribl_stream_github_actions_agent_unit_file.stat.exists"),
+            ("tasks/github_actions.yml", "Enable each Cribl OpenBao Agent and restart only when its own files change", "not ansible_check_mode or not item.changed"),
         ],
         "handlers": [
             ("Restart cribl stream", "not ansible_check_mode or cribl_stream_unit_file.stat.exists"),
-            ("Restart Cribl OpenBao Agent", "not ansible_check_mode or cribl_stream_github_actions_agent_unit_file.stat.exists"),
         ],
     },
     {

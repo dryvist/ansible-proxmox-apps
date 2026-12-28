@@ -40,9 +40,7 @@ STATIC_CHECKSUM_RE = re.compile(
 # separately. Remove an entry only in the same PR that removes its static pin.
 KNOWN_OFFENDERS = frozenset(
     {
-        "roles/glance/defaults/main.yml",
         "roles/object_storage/defaults/main/15-offsite.yml",
-        "roles/vikunja/defaults/main/00-base.yml",
     }
 )
 

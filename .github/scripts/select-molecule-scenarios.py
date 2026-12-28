@@ -3,8 +3,8 @@
 
 The mapping from role to scenario is DERIVED FROM THE TREE, never hand-listed.
 A hand-listed table would be wrong the day it was written: `default` exercises
-`mssql_docker` rather than a role of its own, `postgres` also exercises
-`nautobot`, and `sonarr_language_audit` also exercises `sonarr`. It would then
+`mssql_docker` rather than a role of its own, `homarr` also exercises
+`apt_recovery`, and `sonarr_language_audit` also exercises `sonarr`. It would then
 drift every time someone added a role to a scenario and forgot the table.
 
 Selection rules, in order:
@@ -228,7 +228,7 @@ def self_check() -> int:
 
     # A scenario that exercises a role of another name is the case a
     # hand-written table gets wrong; assert the known cross-scenario link stays wired.
-    for role, expected in (("nautobot", "postgres"),):
+    for role, expected in (("apt_recovery", "homarr"),):
         hit = {s for s, roles in mapping.items() if role in roles}
         if expected not in hit:
             failures.append(f"a change to '{role}' no longer selects '{expected}' (selects {sorted(hit)})")

@@ -14,8 +14,6 @@ These tests verify each consumer's wiring.
     or pre-bakes an image of its own -- a role that needs Docker Engine gets
     it from its own docker_engine meta dependency at converge, through the
     same apt cache.
-  * The runner env template hands APT_PROXY_URL to the jobs; there is no
-    Molecule-image variable to hand alongside it.
 """
 
 import json
@@ -35,8 +33,6 @@ DOCKER_DAEMON_SITE = ROOT / "playbooks" / "site" / "01a-docker-daemon.yml"
 MOLECULE = ROOT / "molecule"
 SHARED_TASK = "../resources/tasks/apt_proxy.yml"
 BOOT_WAIT = "../resources/tasks/wait_for_boot.yml"
-RUNNER = ROOT / "roles" / "github_runner"
-RUNNER_DEFAULTS = RUNNER / "defaults" / "main" / "10-registration-and-e2e.yml"
 DOCKER_ENGINE = role_file("roles/docker_engine")
 PACKAGE_CACHES = yaml.safe_load(
     (ROOT / "inventory" / "group_vars" / "all" / "package_caches.yml").read_text()
@@ -101,19 +97,15 @@ class CiBuildCaches(unittest.TestCase):
         self.assertNotIn("ingress_domain", registry)
         self.assertNotIn("container_ip", registry)
 
-    def test_the_mirror_host_and_apt_proxy_url_render_under_the_estate_domain(self):
+    def test_the_mirror_host_renders_under_the_estate_domain(self):
         # A real Templar render of the ACTUAL expressions, not a
         # reimplementation of them: with ingress_domain and tofu_data.domain
-        # set to two DIFFERENT values, each URL must land on the estate
+        # set to two DIFFERENT values, the URL must land on the estate
         # domain, never the ingress one -- the bug this guards was a guest
         # name built from the wrong one, which resolves to nothing.
         task = _daemon_json_task()
         defaults = yaml.safe_load((DOCKER_ENGINE / "defaults" / "main.yml").read_text())
-        apt_proxy_defaults = yaml.safe_load(
-            RUNNER_DEFAULTS.read_text()
-        )
         content_expr = trust_as_template(task["ansible.builtin.copy"]["content"])
-        apt_proxy_expr = trust_as_template(apt_proxy_defaults["github_runner_apt_proxy_url"])
         tofu_inventory = json.loads((ROOT / "tests" / "inventory_load" / "tofu_inventory.json").read_text())
         tofu_inventory["domain"] = "example.com"
         variables = _mark_templates(
@@ -133,7 +125,6 @@ class CiBuildCaches(unittest.TestCase):
         )
         templar = Templar(loader=DataLoader(), variables=variables)
         parsed_daemon_json = json.loads(templar.template(content_expr))
-        apt_proxy_url = templar.template(apt_proxy_expr)
         self.assertEqual(
             parsed_daemon_json["registry-mirrors"],
             ["http://registry-1.example.com:5000"],
@@ -142,9 +133,7 @@ class CiBuildCaches(unittest.TestCase):
             parsed_daemon_json["insecure-registries"],
             ["registry-1.example.com:5000"],
         )
-        self.assertEqual(apt_proxy_url, "http://cache-a.example.com:3142")
         self.assertNotIn("pve.", str(parsed_daemon_json))
-        self.assertNotIn("pve.", apt_proxy_url)
 
     def test_daemon_json_content_renders_as_valid_json_with_one_newline(self):
         task = _daemon_json_task()
@@ -257,81 +246,6 @@ class CiBuildCaches(unittest.TestCase):
         # skipped silently.
         path = MOLECULE / "resources" / "tasks" / "apt_proxy.yml"
         self.assertIn('Acquire::https::Proxy "DIRECT";', path.read_text())
-
-    def test_the_runner_env_hands_the_cache_to_jobs(self):
-        env = (ROOT / "roles" / "github_runner" / "templates" / "runner.env.j2").read_text()
-        self.assertIn("APT_PROXY_URL={{ github_runner_apt_proxy_url }}", env)
-        defaults = yaml.safe_load(
-            RUNNER_DEFAULTS.read_text()
-        )
-        self.assertIn("cache_proxy_urls", defaults["github_runner_apt_proxy_url"])
-        self.assertNotIn("apt_cacher_group", defaults["github_runner_apt_proxy_url"])
-        # No Molecule-image variable to hand alongside it -- every scenario
-        # names the upstream image directly.
-        self.assertNotIn("MOLECULE_BASE_IMAGE", env)
-
-    def test_runner_proxy_uses_the_first_published_cache_url(self):
-        defaults = yaml.safe_load(
-            RUNNER_DEFAULTS.read_text()
-        )
-        expression = trust_as_template(defaults["github_runner_apt_proxy_url"])
-        inventory = json.loads((ROOT / "tests" / "inventory_load" / "tofu_inventory.json").read_text())
-        self.assertEqual(inventory["cache_proxy_urls"]["apt_cache"], [
-            "http://cache-a.example.com:3142",
-            "http://cache-b.example.com:3142",
-        ])
-        variables = _mark_templates({"tofu_data": inventory})
-        templar = Templar(loader=DataLoader(), variables=variables)
-        self.assertEqual(templar.template(expression), inventory["cache_proxy_urls"]["apt_cache"][0])
-
-    def test_no_molecule_image_is_built_or_overridden_on_a_runner_host(self):
-        # The host never builds or pulls a Molecule image -- there is nothing
-        # to build (molecule_image.yml, the build service/timer templates, the
-        # matching handler, and every github_runner_molecule_image* variable
-        # are all gone) and no MOLECULE_BASE_IMAGE override to hand a job.
-        self.assertFalse((RUNNER / "tasks" / "molecule_image.yml").exists())
-        self.assertFalse((RUNNER / "templates" / "molecule-image.service.j2").exists())
-        self.assertFalse((RUNNER / "templates" / "molecule-image.timer.j2").exists())
-        self.assertFalse((MOLECULE / "resources" / "Dockerfile").exists())
-        handlers = (RUNNER / "handlers" / "main.yml").read_text()
-        self.assertNotIn("Build the Molecule base image", handlers)
-        main_tasks = (RUNNER / "tasks" / "main.yml").read_text()
-        self.assertNotIn("include_tasks: molecule_image.yml", main_tasks)
-        self.assertNotIn("Build the Molecule base image every scenario runs on", main_tasks)
-        defaults = "".join(path.read_text() for path in (RUNNER / "defaults" / "main").glob("*.yml"))
-        self.assertNotIn("github_runner_molecule_image", defaults)
-
-    def test_the_role_retires_the_old_molecule_image_build_units(self):
-        main_tasks = yaml.safe_load((RUNNER / "tasks" / "main.yml").read_text())
-        reconcile = next(t for t in _tasks(main_tasks) if t["name"] == "Reconcile the runner systemd units")
-        self.assertEqual(reconcile["ansible.builtin.include_tasks"], "reconcile_service_units.yml")
-        service_tasks = yaml.safe_load((RUNNER / "tasks" / "reconcile_service_units.yml").read_text())
-        include = next(t for t in _tasks(service_tasks) if t["name"] == "Retire the former per-host Molecule image build units")
-        self.assertEqual(include["ansible.builtin.include_tasks"], "retire_molecule_image_build.yml")
-
-        tasks = list(
-            _tasks(yaml.safe_load((RUNNER / "tasks" / "retire_molecule_image_build.yml").read_text()))
-        )
-        removed = next(
-            t for t in tasks if t["name"] == "Remove the old Molecule image build unit files and Dockerfile context"
-        )
-        self.assertEqual(
-            set(removed["loop"]),
-            {
-                "/etc/systemd/system/github-runner-molecule-image.timer",
-                "/etc/systemd/system/github-runner-molecule-image.service",
-                "/etc/github-runner/molecule-image",
-            },
-        )
-        for unit_name in ("github-runner-molecule-image.timer", "github-runner-molecule-image.service"):
-            with self.subTest(unit=unit_name):
-                stopped = next(
-                    t
-                    for t in tasks
-                    if t.get("ansible.builtin.systemd", {}).get("name") == unit_name
-                    and t["ansible.builtin.systemd"].get("state") == "stopped"
-                )
-                self.assertFalse(stopped["ansible.builtin.systemd"]["enabled"])
 
 
 if __name__ == "__main__":

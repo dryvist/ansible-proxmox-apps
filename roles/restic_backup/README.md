@@ -11,20 +11,6 @@ installs `postgresql-client` from the PGDG repository that the `postgres` role c
 `pg_dump` matches the server's major version. With no repository enabled, the role installs
 nothing.
 
-## Usage
-
-```yaml
-- ansible.builtin.include_role:
-    name: restic_backup
-  vars:
-    restic_backup_name: nautobot
-    restic_backup_password: "{{ nautobot_restic_password }}"
-    restic_backup_db_name: nautobot
-    restic_backup_repositories: "{{ nautobot_backup_repositories }}"
-```
-
-`roles/nautobot/tasks/backup.yml` is the consumer.
-
 For a service named `svc` and a repository named `b2`, the role installs these units:
 
 | Unit | Schedule | Runs |

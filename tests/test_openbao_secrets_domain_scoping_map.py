@@ -7,7 +7,7 @@ independent of the domain catalog in dryvist.secrets_management's
 playbooks/group_vars/all/openbao_secrets.yml and
 of the group names in that same play's `hosts:` pattern, the scope-detection
 plays immediately above it, and the tofu-tag-derived groups
-used by the ClickHouse, Langfuse, Git mirror, and iDRAC KVM consumers. A typo or a
+used by the ClickHouse, Langfuse, and iDRAC KVM consumers. A typo or a
 renamed/removed domain or group on either side would make
 dryvist.homelab.openbao_secrets' narrow_domains.yml silently
 decide a domain is never needed -- exactly the empty-secret-over-a-live-one
@@ -44,7 +44,6 @@ MEDIA_SCOPE_GROUP = "media_group"
 TOFU_TAG_CONSUMER_GROUPS = {
     "clickhouse_group": "clickhouse",
     "langfuse_group": "langfuse",
-    "git_mirror_group": "git-mirror",
     "idrac_kvm_group": "idrac",
     "homebox_group": "homebox",
     "docker_ai_group": "docker-ai",
@@ -244,8 +243,7 @@ def test_openbao_only_limit_fetches_only_its_mapped_domain_set():
 
     requested = _domains_requested_for_active_groups(groups_in_scope)
     unmapped_domains = _declared_domain_names() - set(_domain_groups())
-    assert set(_domain_groups()["monitoring"]) & groups_in_scope == {"openbao_group"}
-    assert requested == unmapped_domains | {"monitoring"}
+    assert requested == unmapped_domains
 
 
 def test_managed_host_limit_keeps_the_original_prefetch_hosts():

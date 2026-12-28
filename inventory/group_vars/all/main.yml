@@ -10,6 +10,8 @@ syslog_forwarder_exclusions:
 # The loader puts them into group_repository_guests, which the baseline plays skip.
 group_repository_tags:
   - pbs # ansible-storage
+  - apt-cache # ansible-cicd
+  - registry # ansible-cicd
 
 # System
 ansible_become: true
@@ -17,8 +19,7 @@ ansible_become_method: sudo
 
 # The docker_vms member running the Semaphore/iac-platform compose stack. One
 # base variable for every consumer that needs to single out the execution
-# plane, rather than a literal per consumer: roles/opentofu_cli (state ops run
-# from here, not a workstation) and every Docker-restart guard that would
+# plane, rather than a literal per consumer: every Docker-restart guard that would
 # otherwise kill the Semaphore container running the task (playbooks/site/
 # 01a-docker-daemon.yml's "Restart docker" handler, jacobpevans.platform.docker_engine's
 # storage-driver restart).
@@ -49,8 +50,7 @@ ntp_servers: >-
   {{ servers }}
 
 # Cribl consumers read the shared version and pack data from the pinned
-# homelab-contracts collection. The full version includes the build ID; the
-# Docker role derives its tag from the public version component.
+# homelab-contracts collection. The full version includes the build ID.
 cribl_catalog_path: >-
   {{ lookup(
        'ansible.builtin.first_found',
@@ -59,7 +59,6 @@ cribl_catalog_path: >-
      ) }}
 cribl_catalog: "{{ lookup('ansible.builtin.file', cribl_catalog_path) | from_json }}"
 cribl_version: "{{ cribl_catalog.version }}"
-cribl_docker_tag: "{{ cribl_version.split('-')[0] }}"
 
 # The DNS server install path downloads from this IP while DNS may be down.
 object_storage_url: >-
@@ -79,7 +78,7 @@ cribl_tarball_url: >-
 # Shared OpenBao client release for agent-based roles. Keep its package version
 # in inventory so role defaults build their URLs without carrying duplicate pins.
 # renovate: datasource=github-releases depName=openbao/openbao
-openbao_client_version: "2.7.3"
+openbao_client_version: "2.7.4"
 
 # Shared trust bundle for OpenBao API clients.
 openbao_ca_path: >-
@@ -115,8 +114,8 @@ bao_observability_secrets: {}
 bao_local_cloud_secrets: {}
 bao_monitoring_secrets: {}
 bao_media_secrets: {}
-# `apps` domain — shared-Postgres app secrets (Nautobot #138: db_password,
-# secret_key, superuser_password under secret/apps/nautobot).
+# `apps` domain — shared PostgreSQL application secrets, including database
+# credentials consumed by the PostgreSQL role.
 bao_apps_secrets: {}
 # `database-consumers` domain — passwords keyed by the contracts consumer name.
 bao_db_consumer_secrets: {}
@@ -214,18 +213,6 @@ postgres_ha_patroni_scopes: []
 # way. One variable so a naming-scheme change is one edit, not two kept in
 # sync by hand.
 postgres_ha_pki_role_suffix: "-etcd"
-
-# Server-room wall release pins, read by roles/wall. One org-wide var per
-# upstream repo so every consumer moves together; Renovate proposes bumps.
-# renovate: datasource=github-releases depName=dryvist/homelab-wall
-homelab_wall_version: "latest"
-# renovate: datasource=github-releases depName=dryvist/homelab-wall-feed
-homelab_wall_feed_version: "latest"
-
-# The wall slide list and its two derived vars (wall_slides,
-# wall_kiosk_route_names, homarr_wall_board) are loaded per-host by
-# inventory/load_tofu/load_wall_slides.yml — all.yml is at its 4000-token
-# limit, and a sibling file under group_vars/ is not auto-loaded.
 
 # See inventory/load_tofu/ambiguous_host_keys.yml.
 load_tofu_ambiguous_host_key_owners:

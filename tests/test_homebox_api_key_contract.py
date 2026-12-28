@@ -1,4 +1,4 @@
-"""Homebox API-key publication matches the Nautobot feed contract."""
+"""Homebox publishes its API key to the configured OpenBao destination."""
 
 from pathlib import Path
 import re
@@ -39,18 +39,17 @@ def is_assert(task):
 
 
 class HomeboxAPIKeyContract(unittest.TestCase):
-    def test_openbao_path_and_field_match_the_feed_target(self):
-        target = next(
-            target for target in VARS["homebox_feed_targets"] if target["name"] == "main"
+    def test_publish_task_uses_role_openbao_destination_defaults(self):
+        task = next(
+            task
+            for task in API_KEY_TASKS
+            if task["name"] == "Publish the freshly minted Homebox service API key to OpenBao"
         )
-        self.assertEqual(
-            DEFAULTS["homebox_api_key_openbao_path"],
-            target["api_key_secret"]["path"],
-        )
-        self.assertEqual(
-            DEFAULTS["homebox_api_key_openbao_field"],
-            target["api_key_secret"]["field"],
-        )
+        task_text = yaml.safe_dump(task)
+        self.assertIn("homebox_api_key_openbao_path", task_text)
+        self.assertIn("homebox_api_key_openbao_field", task_text)
+        self.assertEqual(DEFAULTS["homebox_api_key_openbao_path"], "homebox/main/rw")
+        self.assertEqual(DEFAULTS["homebox_api_key_openbao_field"], "API_KEY")
 
     def test_publish_flag_is_off_by_default_and_on_for_homebox(self):
         self.assertIs(DEFAULTS["homebox_api_key_publish_openbao"], False)

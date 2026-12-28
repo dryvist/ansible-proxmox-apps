@@ -50,24 +50,16 @@ RESERVED = re.compile(r"reserved_ip\b")
 PRODUCER = ("inventory/load_tofu.yml", "inventory/load_tofu/")
 PRODUCER_DEFINITION = ROOT / "inventory/load_tofu/add_lxc_hosts.yml"
 
-# Roles whose job is addresses (docs/IP_AUTHORITY.md, "Where IP-valued
-# variables are still legitimate"). No limit.
-EXEMPT = {
-    "roles/nautobot/": "IPAM records addresses by definition",
-}
-
 # Every other file that reads an address today, with its exact line count.
 READS = {
     # Not covered by a documented exception. Each one either moves to a name,
     # or becomes an exception in docs/IP_AUTHORITY.md before it is exempted.
     "inventory/group_vars/all/main.yml": 1,
-    "inventory/group_vars/all/service_deadman.yml": 1,
     "inventory/group_vars/haproxy_group.yml": 1,
     "playbooks/hatchet-killtest.yml": 1,
     "playbooks/tasks/hatchet_killtest_phases.yml": 1,
     "playbooks/tasks/hatchet_killtest_ready_poll.yml": 1,
     "playbooks/tasks/hatchet_killtest_start.yml": 1,
-    "roles/agent_sandbox/defaults/main/00-runtime.yml": 2,
     "roles/cribl_stream/defaults/main/44-clickhouse-llm.yml": 1,
     "roles/grafana_stack/defaults/main/00-core.yml": 1,
     "roles/haproxy/templates/haproxy.cfg.j2": 6,
@@ -78,8 +70,6 @@ READS = {
     "roles/prometheus_stack/defaults/main/00-core.yml": 7,
     "roles/traefik/tasks/dashboard_auth.yml": 1,
     "roles/unifi_metrics/defaults/main.yml": 1,
-    "roles/wall/defaults/main.yml": 2,
-    "roles/zot_registry/tasks/main.yml": 1,
 }
 
 
@@ -112,7 +102,7 @@ def scan():
                 continue
             if RESERVED.search(line):
                 reserved.append("%s:%d" % (rel, number))
-            if rel.startswith(PRODUCER) or rel.startswith(tuple(EXEMPT)):
+            if rel.startswith(PRODUCER):
                 continue
             if ADDRESS_READ.search(line):
                 counts[rel] = counts.get(rel, 0) + 1
@@ -191,11 +181,6 @@ class IpAuthorityReads(unittest.TestCase):
             self.reserved,
             "reserved_ip was removed on purpose; see docs/IP_AUTHORITY.md.",
         )
-
-    def test_exempt_roles_exist(self):
-        for prefix in EXEMPT:
-            with self.subTest(role=prefix):
-                self.assertTrue((ROOT / prefix).is_dir(), "%s does not exist" % prefix)
 
 
 if __name__ == "__main__":

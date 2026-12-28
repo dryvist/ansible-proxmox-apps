@@ -14,7 +14,6 @@ ROOT = Path(__file__).resolve().parent.parent
 ALL_VARS = ROOT / "inventory" / "group_vars" / "all" / "main.yml"
 CRIBL_EDGE_VARS = ROOT / "inventory" / "group_vars" / "cribl_edge.yml"
 CRIBL_STREAM_DEFAULTS = role_file("roles/cribl_stream") / "defaults" / "main" / "00-install.yml"
-CRIBL_DOCKER_STACK_DEFAULTS = role_file("roles/cribl_docker_stack") / "defaults" / "main.yml"
 OBJECT_STORAGE_DEFAULTS = ROOT / "roles" / "object_storage" / "defaults" / "main" / "00-core.yml"
 RENOVATE_JSON = ROOT / "renovate.json"
 
@@ -34,17 +33,16 @@ def _non_comment_lines(path: Path):
 
 
 class CriblNoLiteralVersionOrHash(unittest.TestCase):
-    def test_no_literal_version_hash_or_sha_under_cribl_stream_or_docker_stack(self):
-        for role_dir in ("cribl_stream", "cribl_docker_stack"):
-            for path in sorted(role_file(f"roles/{role_dir}").rglob("*.yml")):
-                for line in _non_comment_lines(path):
-                    self.assertNotRegex(
-                        line,
-                        _LITERAL_VERSION_HASH_RE,
-                        f"{path} hardcodes a version/hash/sha256 "
-                        f"literal ({line.strip()!r}) -- read cribl_version instead "
-                        "of declaring a role-local pin.",
-                    )
+    def test_no_literal_version_hash_or_sha_under_cribl_stream(self):
+        for path in sorted(role_file("roles/cribl_stream").rglob("*.yml")):
+            for line in _non_comment_lines(path):
+                self.assertNotRegex(
+                    line,
+                    _LITERAL_VERSION_HASH_RE,
+                    f"{path} hardcodes a version/hash/sha256 "
+                    f"literal ({line.strip()!r}) -- read cribl_version instead "
+                    "of declaring a role-local pin.",
+                )
 
 
 class CriblConsumersReadTheSharedCatalog(unittest.TestCase):
@@ -56,7 +54,6 @@ class CriblConsumersReadTheSharedCatalog(unittest.TestCase):
         self.assertIn("ansible.builtin.file", variables["cribl_catalog"])
         self.assertIn("from_json", variables["cribl_catalog"])
         self.assertEqual(variables["cribl_version"], "{{ cribl_catalog.version }}")
-        self.assertIn("cribl_version.split('-')[0]", variables["cribl_docker_tag"])
 
     def test_cribl_stream_uses_full_build_id_in_its_url(self):
         defaults = yaml.safe_load(CRIBL_STREAM_DEFAULTS.read_text(encoding="utf-8"))
@@ -72,12 +69,6 @@ class CriblConsumersReadTheSharedCatalog(unittest.TestCase):
 
         self.assertIn("cribl_version", all_variables["cribl_tarball_url"])
         self.assertEqual(edge["cribl_edge_tarball_url"], "{{ cribl_tarball_url }}")
-
-    def test_docker_tag_derives_from_the_catalog_version(self):
-        variables = yaml.safe_load(ALL_VARS.read_text(encoding="utf-8"))
-        defaults = yaml.safe_load(CRIBL_DOCKER_STACK_DEFAULTS.read_text(encoding="utf-8"))
-        self.assertIn("cribl_version.split('-')[0]", variables["cribl_docker_tag"])
-        self.assertIn("cribl_docker_tag", defaults["cribl_docker_stack_image"])
 
     def test_object_storage_mirror_uses_the_fixed_catalog_url_and_sidecar(self):
         defaults = yaml.safe_load(OBJECT_STORAGE_DEFAULTS.read_text(encoding="utf-8"))

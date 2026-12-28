@@ -1,7 +1,7 @@
 ---
 # Homebox home inventory (sysadminsmedia/homebox) — OpenBao-sourced secrets
-# (apps domain). Same contract as vikunja_group.yml: OpenBao is the only
-# source, and each secret ends in `| default(undef(), true) | mandatory(...)`,
+# (apps domain). OpenBao is the only source, and each secret ends in
+# `| default(undef(), true) | mandatory(...)`,
 # so an absent or empty value aborts the play instead of being rendered over a
 # live credential.
 #
@@ -16,8 +16,8 @@ homebox_db_password: >-
      | mandatory('HOMEBOX_DB_PASSWORD missing: OpenBao fetch did not supply it') }}
 
 # Postgres has no ingress; reach it by the shared apps cluster's declared
-# primary FQDN, resolved the same way vikunja_group.yml resolves its database
-# host. A guest hostname is a stable service identifier here, not an address.
+# primary FQDN from the shared primary and inventory domain. A guest hostname
+# is a stable service identifier here, not an address.
 homebox_db_host: >-
   {{ postgres_apps_primary_host }}.{{ hostvars['localhost']['tofu_data']['domain'] }}
 homebox_db_port: "{{ tofu_data.constants.service_ports.postgres_default }}"
@@ -34,7 +34,7 @@ homebox_api_key_publish_openbao: true
 homebox_admin_email: "{{ bao_apps_secrets.homebox_admin_email | default('', true) }}"
 homebox_admin_password: "{{ bao_apps_secrets.homebox_admin_password | default('', true) }}"
 
-# Robust auto-restart, as vikunja_group.yml does for vikunja.
+# Robust auto-restart for the Homebox service.
 systemd_restart_policy_services:
   - homebox
 
@@ -113,53 +113,3 @@ homebox_backup_repositories:
     access_key_id: "{{ homebox_backup_b2_access_key_id }}"
     secret_access_key: "{{ homebox_backup_b2_secret_access_key }}"
     region: "{{ homebox_backup_b2_region }}"
-
-# --- Nautobot -> Homebox feed ----------------------------------------------------
-# Read by playbooks/homebox-feed.yml, which runs on localhost and loads this file
-# with vars_files. One entry per Homebox instance; a second instance is another
-# list item. The API key is read from OpenBao only when a run applies the feed.
-#
-# false renders the feed and logs its size without touching Homebox. A run opts in
-# with -e homebox_feed_apply=true (the Semaphore survey passes it as a string).
-homebox_feed_apply: false
-
-homebox_feed_targets:
-  - name: main
-    url: "https://homebox.{{ ingress_domain }}"
-    api_key_secret:
-      path: homebox/main/rw
-      field: API_KEY
-
-# Scope. Devices and inventory items are always fed. A module is fed unless a rule
-# skips it; the first match wins: force-include, exclude pattern, price floor.
-# Parts that carry electricity or count as PC parts are always in; passive parts
-# under $5 are out. An unknown price never skips a module.
-homebox_feed_min_price_cents: 500
-homebox_feed_always_include_asset_tag_prefixes:
-  - CPU
-  - GPU
-  - MB
-  - PSU
-  - SSD
-  - HDD
-  - RAM
-  - CARD
-  - CASE
-  - COOL
-  - UNI
-  - NET-DAC
-  - NET-DAG
-  - NET-POE
-  - NET-SFP-HP
-  - NET-SFP-IBM
-  - NET-SR3
-# Regular expressions searched anywhere in the asset tag.
-homebox_feed_exclude_asset_tag_patterns:
-  - ^NET-CLIP
-  - ^NET-SFP-DUSTCAP
-  - ^NET-GROMMET
-  - ^NET-CAT6A-CONN
-  - ^NET-CAT6A-KEY
-  - ^NET-KEY-
-  - ^NET-WALLPLATE
-  - ^NET-CABLEDUCT

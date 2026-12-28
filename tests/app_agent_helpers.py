@@ -1,4 +1,4 @@
-"""Shared loaders for the app-agent identity and publisher tests."""
+"""Shared loaders for the tests that render values and read task files."""
 
 from pathlib import Path
 
@@ -35,13 +35,6 @@ def _resolve_imports(tasks, relative_path: str, depth: int):
     return tasks
 
 
-def _vikunja_defaults():
-    merged = {}
-    for path in sorted((ROOT / "roles/vikunja/defaults/main").glob("*.yml")):
-        merged.update(yaml.safe_load(path.read_text(encoding="utf-8")) or {})
-    return merged
-
-
 def _render(value, variables: dict):
     templar = Templar(loader=DataLoader())
     templar.available_variables = variables
@@ -60,30 +53,6 @@ def _task_tree(tasks: list[dict], relative_path: str | None = None, depth: int =
         if isinstance(included, str) and relative_path and depth < _INCLUDE_DEPTH:
             path = (ROOT / relative_path).parent / included
             yield from _task_tree(_yaml(str(path)), str(path), depth + 1)
-
-
-def _uri_tasks(path):
-    return [task for task in _task_tree(_yaml(str(path))) if "ansible.builtin.uri" in task]
-
-
-def _when_text(task):
-    when = task.get("when", "")
-    if isinstance(when, list):
-        return " ".join(str(clause) for clause in when)
-    return str(when)
-
-
-def _login(agent, caller):
-    return {
-        "app": "vikunja",
-        "agent": agent,
-        "caller": caller,
-        "tier": f"vikunja-{agent}",
-        "credential": "password",
-        "login_path": f"vikunja-{agent}-login",
-        "secret_field": f"vikunja_agent_{agent}_password",
-        "token_field": f"VIKUNJA_AGENT_{agent.upper()}_TOKEN",
-    }
 
 
 def _task(tasks: list[dict], name: str, relative_path: str | None = None) -> dict:

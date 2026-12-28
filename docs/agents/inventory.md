@@ -9,15 +9,13 @@ location. No dynamic (or possibly-dynamic) configuration may live outside it.
 Every other system references Nautobot instead of keeping its own copy, and
 docs point at it rather than restating its contents.
 
-**Direction, not current behaviour.** No playbook here reads Nautobot yet —
-the resolution described below is still what runs, and closing that gap is the
-work. Absorption status and the (separately gated, not started) authority flip:
-[`docs/nautobot/`](../nautobot/phase1-absorption-status.md). Until the flip is
-open, do not add a *new* copy of a fact Nautobot models.
+This repository retains [`inventory/nautobot.yml`](../../inventory/nautobot.yml)
+as an opt-in GraphQL inventory source for object-store repair runs. Normal
+playbooks resolve inventory through `load_tofu.yml` as described below.
 
 ## Resolution today
 
-Inventory is loaded dynamically via `load_tofu.yml`, which resolves its
+Normal inventory is loaded dynamically via `load_tofu.yml`, which resolves its
 source in priority order: `TOFU_INVENTORY_PATH` (explicit pin) → the
 **RustFS published artifact** (written natively by the tofu-proxmox Terrakube
 workspace; fetched with `amazon.aws` using credentials read from the secret
@@ -55,7 +53,7 @@ sources instead of S3 URIs.
 - `cribl_edge`: Cribl Edge LXC containers (syslog processing)
 - `cribl_stream_group`: Cribl Stream LXC containers (netflow/IPFIX processing)
 - `docker_vms` / `cribl_docker_group`: Docker Swarm hosts (SSH, testing/dev + CI runners)
-- `agent_sandbox_host`: `docker_vms` members tagged `agent-sandbox` (untrusted-agent Docker host; the `agent_sandbox` role's only target)
+- `agent_sandbox_host`: `docker_vms` members tagged `agent-sandbox` (untrusted-agent Docker host)
 - `idrac_kvm_group`: Docker VMs tagged `idrac` (iDRAC KVM viewer VM 251)
 - `docker_ai_group`: Containers tagged `docker-ai` (the shared Docker AI pair; Hatchet)
 - `mailpit_group`: Containers tagged `smtp` (Mailpit SMTP relay)
@@ -85,15 +83,11 @@ sources instead of S3 URIs.
 | `SPLUNK_HEC_TOKEN` | Splunk HEC token (for Cribl output) | env / SOPS |
 | `SPLUNK_PASSWORD` | Splunk admin password (for E2E validation) | env / SOPS |
 | `HAPROXY_STATS_PASSWORD` | HAProxy stats page password | SOPS |
-| `NAUTOBOT_SEED_HARDWARE` | Path to the generated hardware seed slice (Nautobot Devices + Modules) | env (optional) |
 | `MAILPIT_RELAY_HOST` | SMTP relay hostname | SOPS |
 | `MAILPIT_RELAY_PORT` | SMTP relay port (default 587) | SOPS |
 | `MAILPIT_RELAY_USERNAME` | SMTP relay username | SOPS |
 | `MAILPIT_RELAY_PASSWORD` | SMTP relay password / app password | env / SOPS |
 | `MSSQL_SA_PASSWORD` | SQL Server SA password (for mssql_docker role) | SOPS |
-| `OPENBAO_APPROLE_GITHUB_RUNNER_ROLE_ID` | `github-runner` AppRole id; the per-host agent mints registration tokens with it | env |
-| `OPENBAO_APPROLE_GITHUB_RUNNER_SECRET_ID` | `github-runner` AppRole secret-zero (non-expiring, CI source class) | env |
-| `GITHUB_RUNNER_TOKEN` | (deprecated) Single-repo registration token (1h expiry) | SOPS |
 | `BAO_TOKEN` | Privileged token for reconciling an initialized OpenBao cluster | operator environment |
 | `OPENBAO_AWS_ROOT_ACCESS_KEY_ID` | AWS engine bootstrap/rotation access key | tier-0 injection |
 | `OPENBAO_AWS_ROOT_SECRET_ACCESS_KEY` | AWS engine bootstrap/rotation secret key | tier-0 injection |

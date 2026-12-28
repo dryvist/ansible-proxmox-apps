@@ -6,14 +6,13 @@
 # is how independent leaf-app plays avoid that; see
 # tasks/record_isolated_failure.yml), and several plays depend on state a
 # prior phase left behind (DNS before anything that resolves a hostname,
-# Postgres before Nautobot/Zammad/Vikunja, etc — see
+# Postgres before Zammad/Vikunja, etc — see
 # each file's own phase-comment banners for the specific dependency).
 #
 # `--tags`/`--limit` from any caller of this file work exactly as before:
 # import_playbook does not filter or rename tags, hosts, or play names — it
 # only relocates where the play text lives. Splitting further inside a file
-# (e.g. one apt_cacher_ng play plus its apt-proxy sibling in 01-) never
-# crosses a file boundary that would change --tags matching.
+# never crosses a file boundary that would change --tags matching.
 #
 # site/budget-gate.yml between every stage: the run stops at the first stage
 # boundary past its wall-clock cap (see that file for the budget and why the
@@ -42,9 +41,6 @@
 - name: Notifications and core apps (mailpit, ntfy, postgres, ...)
   import_playbook: site/03-notifications-and-core-apps.yml
 
-- name: OpenHands automation status (tagged never; runs only with --tags openhands_automation_status)
-  import_playbook: site/03a-openhands-status.yml
-
 - name: Budget gate before secrets and collab apps
   import_playbook: site/budget-gate.yml
 
@@ -54,31 +50,11 @@
 - name: Collaboration apps
   import_playbook: site/04-secrets-and-collab-apps.yml
 
-- name: Vikunja project webhooks and the OpenHands events probe (tagged never; each runs only with its own tag)
-  import_playbook: site/04d-webhook-status.yml
-
-- name: YouTrack Hub settings (tagged never; runs only with --tags youtrack)
-  import_playbook: site/04e-youtrack.yml
-
 - name: Budget gate before Homebox
   import_playbook: site/budget-gate.yml
 
 - name: Home inventory (Homebox)
   import_playbook: site/04d-homebox.yml
-
-- name: Budget gate before GitHub runners
-  import_playbook: site/budget-gate.yml
-
-# Must stay after 04: the runner host mints its own registration token from
-# OpenBao, so it needs the github-runner policy that the openbao play writes.
-- name: GitHub Actions runners (mint their own registration token from OpenBao)
-  import_playbook: site/04b-github-runners.yml
-
-- name: Budget gate before the wall
-  import_playbook: site/budget-gate.yml
-
-- name: Server-room wall display
-  import_playbook: site/04c-wall.yml
 
 - name: Budget gate before the media stack
   import_playbook: site/budget-gate.yml

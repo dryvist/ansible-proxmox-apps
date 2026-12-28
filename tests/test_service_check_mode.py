@@ -6,18 +6,6 @@ from service_check_mode_contract_support import assert_case
 
 CASES = [
     {
-        "role": "apt_cacher_ng",
-        "installs": [("tasks/main.yml", "Install apt-cacher-ng package", "apt_cacher_ng_package_install")],
-        "tasks": [("tasks/main.yml", "Enable apt-cacher-ng service", "not (ansible_check_mode and apt_cacher_ng_package_install is changed)")],
-        "handlers": [("Restart apt-cacher-ng", "not (ansible_check_mode and apt_cacher_ng_package_install is changed)")],
-    },
-    {
-        "role": "zot_registry",
-        "probes": [("tasks/main.yml", "Check for the zot systemd unit", "zot_registry_unit_file", "/etc/systemd/system/zot.service")],
-        "tasks": [("tasks/main.yml", "Enable and start zot service", "not ansible_check_mode or zot_registry_unit_file.stat.exists")],
-        "handlers": [("Restart zot", "not ansible_check_mode or zot_registry_unit_file.stat.exists")],
-    },
-    {
         "role": "ntp",
         "installs": [("tasks/main.yml", "Install chrony and tzdata", "ntp_chrony_install")],
         "tasks": [
@@ -29,25 +17,6 @@ CASES = [
             ("tasks/main.yml", "Remove the check-mode staging file", False),
         ],
         "handlers": [("Restart chrony", "not (ansible_check_mode and ntp_chrony_install is changed)")],
-    },
-    {
-        "role": "git_mirror",
-        "installs": [("tasks/main.yml", "Install Git mirror packages", "git_mirror_packages_install")],
-        "probes": [
-            ("tasks/main.yml", "Check for the Git mirror OpenBao Agent systemd unit", "git_mirror_agent_unit_file", "/etc/systemd/system/openbao-git-mirror-agent.service"),
-            ("tasks/main.yml", "Check for the Git mirror sync systemd service unit", "git_mirror_sync_service_unit_file", "/etc/systemd/system/git-mirror-sync.service"),
-            ("tasks/main.yml", "Check for the Git mirror sync systemd timer unit", "git_mirror_sync_timer_unit_file", "/etc/systemd/system/git-mirror-sync.timer"),
-        ],
-        "tasks": [
-            ("tasks/main.yml", "Enable the OpenBao Agent", "not ansible_check_mode or git_mirror_agent_unit_file.stat.exists"),
-            ("tasks/main.yml", "Run the initial Git mirror sync", "not ansible_check_mode or git_mirror_sync_service_unit_file.stat.exists"),
-            ("tasks/main.yml", "Enable the Git mirror refresh timer", "not ansible_check_mode or git_mirror_sync_timer_unit_file.stat.exists"),
-            ("tasks/main.yml", "Start Apache and apply pending configuration", "not (ansible_check_mode and git_mirror_packages_install is changed)"),
-        ],
-        "handlers": [
-            ("Restart git-mirror OpenBao Agent", "not ansible_check_mode or git_mirror_agent_unit_file.stat.exists"),
-            ("Restart git-mirror Apache", "not (ansible_check_mode and git_mirror_packages_install is changed)"),
-        ],
     },
     {
         "role": "object_storage",
