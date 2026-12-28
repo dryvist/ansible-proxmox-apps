@@ -37,18 +37,17 @@ CASES = [
     },
     {
         "role": "cribl_stream",
+        "installs": [("tasks/github_actions.yml", "Deploy the Cribl OpenBao Agent systemd units", "cribl_stream_github_agent_units")],
         "probes": [
             ("tasks/main.yml", "Check for the Cribl Stream systemd unit", "cribl_stream_unit_file", "/etc/systemd/system/cribl.service"),
-            ("tasks/github_actions.yml", "Check for the Cribl OpenBao Agent systemd unit", "cribl_stream_github_actions_agent_unit_file", "/etc/systemd/system/{{ cribl_stream_github_actions_agent_service }}"),
         ],
         "tasks": [
             ("tasks/main.yml", "Ensure Cribl Stream service is running", "not ansible_check_mode or cribl_stream_unit_file.stat.exists"),
             ("tasks/main.yml", "Rotate the management API admin credential off the vendor default", "not ansible_check_mode or cribl_stream_unit_file.stat.exists"),
-            ("tasks/github_actions.yml", "Enable and start the Cribl OpenBao Agent proxy", "not ansible_check_mode or cribl_stream_github_actions_agent_unit_file.stat.exists"),
+            ("tasks/github_actions.yml", "Enable each Cribl OpenBao Agent and restart only when its own files change", "not ansible_check_mode or not item.changed"),
         ],
         "handlers": [
             ("Restart cribl stream", "not ansible_check_mode or cribl_stream_unit_file.stat.exists"),
-            ("Restart Cribl OpenBao Agent", "not ansible_check_mode or cribl_stream_github_actions_agent_unit_file.stat.exists"),
         ],
     },
     {
