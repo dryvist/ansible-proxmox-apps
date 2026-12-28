@@ -37,6 +37,7 @@ CASES = [
     },
     {
         "role": "cribl_stream",
+        "installs": [("tasks/github_actions.yml", "Deploy the Cribl OpenBao Agent systemd units", "cribl_stream_github_agent_units")],
         "probes": [
             ("tasks/main.yml", "Check for the Cribl Stream systemd unit", "cribl_stream_unit_file", "/etc/systemd/system/cribl.service"),
         ],
