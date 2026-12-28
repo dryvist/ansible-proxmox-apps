@@ -1,5 +1,21 @@
 # Changelog
 
+## [5.183.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.182.0...v5.183.0) (2026-12-28)
+
+
+### Features
+
+* **ci:** call the shared agent workflows at v4 ([#5025](https://github.com/dryvist/ansible-proxmox-apps/issues/5025)) ([ddb4ac0](https://github.com/dryvist/ansible-proxmox-apps/commit/ddb4ac00981e87ac26b7ec2c47e671c23e464330))
+* **playbooks:** mirror add-ons with the key of their bucket ([#5046](https://github.com/dryvist/ansible-proxmox-apps/issues/5046)) ([e23a84b](https://github.com/dryvist/ansible-proxmox-apps/commit/e23a84bd71cd6cc5203542d761f1aceff6aafec3))
+* remove the YouTrack settings that moved to the productivity group ([#5027](https://github.com/dryvist/ansible-proxmox-apps/issues/5027)) ([d2c54e2](https://github.com/dryvist/ansible-proxmox-apps/commit/d2c54e26a79335702559632285f1dbd125c75dec))
+
+
+### Bug Fixes
+
+* **openbao:** keep the merge App's ID from the environment document ([#5034](https://github.com/dryvist/ansible-proxmox-apps/issues/5034)) ([23c49e2](https://github.com/dryvist/ansible-proxmox-apps/commit/23c49e237de2cb3d1729b1256d6e99bdd84ef6b6))
+* **servarr:** pin 0.2.1 for the download speed cap ([68cde78](https://github.com/dryvist/ansible-proxmox-apps/commit/68cde78632f311d1bba6f65667dbf88129c78b48))
+* **servarr:** pin release 0.2.1 ([#5037](https://github.com/dryvist/ansible-proxmox-apps/issues/5037)) ([68cde78](https://github.com/dryvist/ansible-proxmox-apps/commit/68cde78632f311d1bba6f65667dbf88129c78b48))
+
 ## [5.182.0](https://github.com/dryvist/ansible-proxmox-apps/compare/v5.181.2...v5.182.0) (2026-12-24)
 
 
