@@ -14,7 +14,6 @@ ROOT = Path(__file__).resolve().parent.parent
 ALL_VARS = ROOT / "inventory" / "group_vars" / "all" / "main.yml"
 CRIBL_EDGE_VARS = ROOT / "inventory" / "group_vars" / "cribl_edge.yml"
 CRIBL_STREAM_DEFAULTS = role_file("roles/cribl_stream") / "defaults" / "main" / "00-install.yml"
-OBJECT_STORAGE_DEFAULTS = ROOT / "roles" / "object_storage" / "defaults" / "main" / "00-core.yml"
 RENOVATE_JSON = ROOT / "renovate.json"
 
 # A literal version, build hash, or sha256 digest assigned to a variable
@@ -69,18 +68,6 @@ class CriblConsumersReadTheSharedCatalog(unittest.TestCase):
 
         self.assertIn("cribl_version", all_variables["cribl_tarball_url"])
         self.assertEqual(edge["cribl_edge_tarball_url"], "{{ cribl_tarball_url }}")
-
-    def test_object_storage_mirror_uses_the_fixed_catalog_url_and_sidecar(self):
-        defaults = yaml.safe_load(OBJECT_STORAGE_DEFAULTS.read_text(encoding="utf-8"))
-        mirrors = defaults.get("object_storage_infra_mirrors") or []
-        cribl_entries = [entry for entry in mirrors if entry.get("name") == "cribl"]
-        self.assertTrue(cribl_entries, "No 'cribl' entry in object_storage_infra_mirrors")
-        entry = cribl_entries[0]
-        self.assertIn("cribl_version", entry["key"])
-        self.assertIn("cribl_version.split('-')[0]", entry["url"])
-        self.assertIn("cribl_version", entry["url"])
-        self.assertEqual(entry["sidecar"], "sha256")
-        self.assertNotIn("pointer_url", entry)
 
     def test_pack_sets_are_not_duplicated_in_group_vars(self):
         edge = yaml.safe_load(CRIBL_EDGE_VARS.read_text(encoding="utf-8"))

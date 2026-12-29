@@ -9,13 +9,9 @@ location. No dynamic (or possibly-dynamic) configuration may live outside it.
 Every other system references Nautobot instead of keeping its own copy, and
 docs point at it rather than restating its contents.
 
-This repository retains [`inventory/nautobot.yml`](../../inventory/nautobot.yml)
-as an opt-in GraphQL inventory source for object-store repair runs. Normal
-playbooks resolve inventory through `load_tofu.yml` as described below.
-
 ## Resolution today
 
-Normal inventory is loaded dynamically via `load_tofu.yml`, which resolves its
+Inventory is loaded dynamically via `load_tofu.yml`, which resolves its
 source in priority order: `TOFU_INVENTORY_PATH` (explicit pin) → the
 **RustFS published artifact** (written natively by the tofu-proxmox Terrakube
 workspace; fetched with `amazon.aws` using credentials read from the secret
@@ -34,8 +30,8 @@ A missing role omits its target and emits a warning.
 
 Each Apps root publishes one object at `apps/<area>/<kind>/<name>.json`.
 `inventory_apps_ingress_s3_uris` in `inventory/group_vars/all/main.yml` lists the
-objects every converge merges; a run on a local inventory file and the
-object-store repair run merge none. When that list is empty,
+objects every converge merges; a run on a local inventory file merges none.
+When that list is empty,
 `TOFU_APPS_INGRESS_S3_URIS` may name a JSON array of exact object URIs. The legacy
 `TOFU_APPS_INGRESS_S3_URI` still supplies one object when the plural input is
 empty. `dryvist.homelab.inventory_resolve` validates and appends every object's
@@ -55,7 +51,6 @@ sources instead of S3 URIs.
 - `docker_vms` / `cribl_docker_group`: Docker Swarm hosts (SSH, testing/dev + CI runners)
 - `agent_sandbox_host`: `docker_vms` members tagged `agent-sandbox` (untrusted-agent Docker host)
 - `idrac_kvm_group`: Docker VMs tagged `idrac` (iDRAC KVM viewer VM 251)
-- `docker_ai_group`: Containers tagged `docker-ai` (the shared Docker AI pair; Hatchet)
 - `mailpit_group`: Containers tagged `smtp` (Mailpit SMTP relay)
 - `ntfy_group`: Containers tagged `push` (ntfy push notifications)
 - `upgrade_wave_<n>`: LXC containers, computed by the loader from every declared

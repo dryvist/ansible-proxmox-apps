@@ -24,33 +24,6 @@ WRITE_RESULT_ASSERTIONS = (
         None,
         ("homarr_api_result.rc != 0",),
     ),
-    (
-        "roles/object_storage/tasks/iam_provision_bucket_role.yml",
-        "Fail if writing the policy did not succeed",
-        "Write the bucket-scoped policy (write-if-changed)",
-        "object_storage_iam_policy_put",
-        "ansible.builtin.command",
-        None,
-        ("object_storage_iam_policy_differs",),
-    ),
-    (
-        "roles/object_storage/tasks/iam_provision_bucket_role.yml",
-        "Fail if creating the user did not succeed",
-        "Create or update the RustFS user for this bucket/role",
-        "object_storage_iam_user_put",
-        "ansible.builtin.command",
-        None,
-        (),
-    ),
-    (
-        "roles/object_storage/tasks/iam_provision_bucket_role.yml",
-        "Fail if attaching the policy did not succeed",
-        "Attach the policy to the user",
-        "object_storage_iam_attach",
-        "ansible.builtin.command",
-        None,
-        (),
-    ),
 )
 
 

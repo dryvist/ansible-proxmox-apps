@@ -56,10 +56,6 @@ READS = {
     # or becomes an exception in docs/IP_AUTHORITY.md before it is exempted.
     "inventory/group_vars/all/main.yml": 1,
     "inventory/group_vars/haproxy_group.yml": 1,
-    "playbooks/hatchet-killtest.yml": 1,
-    "playbooks/tasks/hatchet_killtest_phases.yml": 1,
-    "playbooks/tasks/hatchet_killtest_ready_poll.yml": 1,
-    "playbooks/tasks/hatchet_killtest_start.yml": 1,
     "roles/cribl_stream/defaults/main/44-clickhouse-llm.yml": 1,
     "roles/grafana_stack/defaults/main/00-core.yml": 1,
     "roles/haproxy/templates/haproxy.cfg.j2": 6,

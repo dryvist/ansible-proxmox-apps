@@ -38,11 +38,7 @@ STATIC_CHECKSUM_RE = re.compile(
 # Pre-existing debt: a role default already pairs a renovate-tracked version
 # with a static checksum for the same artifact. Not fixed here -- tracked
 # separately. Remove an entry only in the same PR that removes its static pin.
-KNOWN_OFFENDERS = frozenset(
-    {
-        "roles/object_storage/defaults/main/15-offsite.yml",
-    }
-)
+KNOWN_OFFENDERS = frozenset()
 
 
 def _default_files():

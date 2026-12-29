@@ -26,9 +26,6 @@ GUARDED_UNARCHIVES = (
     ("roles/ntfy_docker/tasks/slack_fanout.yml", "Extract the ntfy-to-slack binary", (
         ("Download the ntfy-to-slack release tarball", "ntfy_docker_to_slack_archive"),
     )),
-    ("roles/postgres/tasks/main/patroni_etcd.yml", "Extract the etcd archive on the target", (
-        ("Copy the etcd archive to the target", "postgres_ha_etcd_archive_copy"),
-    )),
     ("roles/status_stack/tasks/autokuma_static_monitors.yml", "Ship and extract the AutoKuma monitor set in one transfer", (
         ("Ensure the AutoKuma static-monitors directory exists", "status_stack_autokuma_directory"),
     )),

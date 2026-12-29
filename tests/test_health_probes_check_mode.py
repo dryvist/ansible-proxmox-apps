@@ -51,40 +51,12 @@ PROBES = (
         "Probe whether Uptime Kuma still needs initial setup",
     ),
     (
-        "roles/object_storage/tasks/iam_provision_bucket_role.yml",
-        "Read the current canned policies for this bucket",
-    ),
-    (
-        "roles/object_storage/tasks/infra_mirrors.yml",
-        "Resolve pointer URLs for missing pointer-based infra artifacts",
-    ),
-    (
         "roles/ssh_ca_trust/tasks/main.yml",
         "Read the effective sshd configuration",
     ),
     (
         "roles/ssh_ca_trust/tasks/main.yml",
         "Assert a static authorized_key still exists for the converge user",
-    ),
-    (
-        "roles/postgres/handlers/main.yml",
-        "Wait for etcd to answer after a restart",
-    ),
-    (
-        "roles/postgres/handlers/main.yml",
-        "Wait for patroni to answer after a restart",
-    ),
-    (
-        "roles/postgres/tasks/main/patroni_bootstrap.yml",
-        "Wait for this node's Patroni process to come up",
-    ),
-    (
-        "roles/postgres/tasks/main/patroni_bootstrap.yml",
-        "Wait for this node's Patroni REST API to report PostgreSQL running",
-    ),
-    (
-        "roles/postgres/tasks/main/patroni_bootstrap.yml",
-        "Wait for the cluster to elect a leader",
     ),
     ("roles/cadvisor/tasks/main.yml", "Verify cAdvisor metrics endpoint"),
     ("roles/haproxy/tasks/main.yml", "Verify Nginx is listening on UDP ports"),
