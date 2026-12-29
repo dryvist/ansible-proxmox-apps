@@ -19,7 +19,7 @@ python3 scripts/install_galaxy_requirements.py
 
 - An LXC tagged `n8n` (nesting enabled for Docker).
 - The shared PostgreSQL cluster converged first, so this app's database and
-  login role exist. Both live in `inventory/group_vars/postgres_group.yml`.
+  login role exist. The inventory of `ansible-database` declares both.
 - The secret store reachable, or the corresponding env fallbacks present. The
   key below is the one value the role refuses to proceed without.
 

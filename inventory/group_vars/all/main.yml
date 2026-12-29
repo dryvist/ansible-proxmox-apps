@@ -12,6 +12,9 @@ group_repository_tags:
   - pbs # ansible-storage
   - apt-cache # ansible-cicd
   - registry # ansible-cicd
+  - postgres # ansible-database
+  - postgres_ai # ansible-database
+  - docker-ai # ansible-automation
 
 # System
 ansible_become: true
@@ -114,11 +117,8 @@ bao_observability_secrets: {}
 bao_local_cloud_secrets: {}
 bao_monitoring_secrets: {}
 bao_media_secrets: {}
-# `apps` domain — shared PostgreSQL application secrets, including database
-# credentials consumed by the PostgreSQL role.
+# `apps` domain — application secrets, including their database credentials.
 bao_apps_secrets: {}
-# `database-consumers` domain — passwords keyed by the contracts consumer name.
-bao_db_consumer_secrets: {}
 # External Slack webhook key shared by the alert producers.
 platform_alerts_slack_webhook_key: keystone
 # `ntfy` domain — Slack incoming-webhook URLs (ext-notify/slack/webhooks/rw)
@@ -131,24 +131,12 @@ bao_clickhouse_ingest_secrets: {}
 # `clickhouse-wall` domain: WALL_READER_PASSWORD for the wall gateway's read-only ClickHouse user (ai/clickhouse-wall).
 bao_clickhouse_wall_secrets: {}
 
-# Shared-Postgres primary host — the switch for the streaming-replication
-# topology (issue #138). Empty = single-primary: every postgres-tagged guest is
-# its own primary and apps reach the DB by the stable `postgres` name. Set to
-# the primary guest's inventory hostname to make that guest primary and every
-# OTHER postgres-tagged guest a hot standby streaming from it.
-#
-# This env lookup is only the fallback for groups WITHOUT a committed
-# declaration: the apps cluster declares its primary in postgres_group.yml
-# (group_vars beats all.yml, so POSTGRES_PRIMARY_HOST cannot reach it). For a
-# deliberate failover there, override with `-e postgres_primary_host=...`.
-# The postgres role and the app *_db_host both read this.
+# Empty: the stable `postgres` name.
 postgres_primary_host: "{{ lookup('env', 'POSTGRES_PRIMARY_HOST') | default('', true) }}"
 
-# One routing authority for the shared apps PostgreSQL cluster and all of its
-# clients. Keeping this scoped name in all.yml makes it visible to the
-# postgres, Nautobot, Vikunja, and Zammad groups without exposing those hosts
-# to each other's role vars. Override this one value for a deliberate apps-tier
-# failover; unrelated PostgreSQL tiers do not consume it.
+# Primary host of the shared apps PostgreSQL cluster, as its clients here read
+# it. ansible-database declares the cluster itself under the same name, so a
+# deliberate failover sets POSTGRES_APPS_PRIMARY_HOST for both repositories.
 postgres_apps_primary_host: >-
   {{ lookup('env', 'POSTGRES_APPS_PRIMARY_HOST') | default('postgres-apps', true) }}
 
@@ -192,27 +180,6 @@ authelia_hostname: "{{ tofu_data.containers.authelia.hostname }}"
 # for Cribl HEC). Change the Splunk ingress topology in exactly this one spot.
 splunk_hec_base_url: "https://splunk-hec.{{ ingress_domain }}"
 splunk_mgmt_base_url: "https://splunk-mgmt.{{ ingress_domain }}"
-
-# Every postgres_cluster_group running postgres_ha_manager: patroni, named by
-# its own derived postgres_ha_scope (postgres_ai_group -> postgres-ai — see
-# roles/postgres's 03-patroni.yml). Empty by default: no cluster runs patroni
-# mode yet. Two independent consumers must agree on exactly this set or a
-# converge fails at the first PKI call — roles/postgres's patroni_prereqs.yml
-# asserts postgres_ha_scope is a member before touching etcd/PKI, and
-# dryvist.secrets_management/roles/openbao's 07b-etcd-pki-engine.yml loops over it to derive
-# openbao_pki_etcd_engines (the PKI mount/role OpenBao actually creates and
-# grants issue-only access to). One list, not a second hand-maintained one —
-# see the PR that added this for why a second copy is the drift this exists
-# to prevent.
-postgres_ha_patroni_scopes: []
-
-# The suffix both roles above append to a scope to name its etcd PKI role
-# (and, prefixed with "pki-", its mount) — roles/postgres computes
-# postgres_ha_pki_role as "{{ postgres_ha_scope }}{{ this }}"; dryvist.secrets_management/roles/openbao's
-# 07b derives the same role per postgres_ha_patroni_scopes entry the same
-# way. One variable so a naming-scheme change is one edit, not two kept in
-# sync by hand.
-postgres_ha_pki_role_suffix: "-etcd"
 
 # See inventory/load_tofu/ambiguous_host_keys.yml.
 load_tofu_ambiguous_host_key_owners:
