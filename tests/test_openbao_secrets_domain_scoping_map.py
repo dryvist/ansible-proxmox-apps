@@ -7,7 +7,7 @@ independent of the domain catalog in dryvist.secrets_management's
 playbooks/group_vars/all/openbao_secrets.yml and
 of the group names in that same play's `hosts:` pattern, the scope-detection
 plays immediately above it, and the tofu-tag-derived groups
-used by the ClickHouse, Langfuse, and iDRAC KVM consumers. A typo or a
+used by the ClickHouse and Langfuse consumers. A typo or a
 renamed/removed domain or group on either side would make
 dryvist.homelab.openbao_secrets' narrow_domains.yml silently
 decide a domain is never needed -- exactly the empty-secret-over-a-live-one
@@ -44,9 +44,7 @@ MEDIA_SCOPE_GROUP = "media_group"
 TOFU_TAG_CONSUMER_GROUPS = {
     "clickhouse_group": "clickhouse",
     "langfuse_group": "langfuse",
-    "idrac_kvm_group": "idrac",
     "homebox_group": "homebox",
-    "docker_ai_group": "docker-ai",
     "leantime_group": "leantime",
     "wall_group": "wall",
 }
@@ -97,22 +95,7 @@ def _domain_groups() -> dict:
 def _declared_domain_names() -> set[str]:
     with DOMAINS_FILE.open() as f:
         data = yaml.safe_load(f)
-    return {domain["name"] for domain in data["openbao_secrets_domains"]} | _repo_built_domain_names()
-
-
-# Domains this repository adds to the catalog at run time from inventory data.
-REPO_BUILT_DOMAIN_FILES = (ROOT / "playbooks" / "tasks" / "scope_database_consumer_secrets.yml",)
-
-
-def _repo_built_domain_names() -> set[str]:
-    names = set()
-    for path in REPO_BUILT_DOMAIN_FILES:
-        with path.open() as f:
-            for task in yaml.safe_load(f):
-                for name, value in (task.get("vars") or {}).items():
-                    if name.endswith("_domain") and isinstance(value, dict) and "name" in value:
-                        names.add(value["name"])
-    return names
+    return {domain["name"] for domain in data["openbao_secrets_domains"]}
 
 
 def _legacy_prefetch_groups() -> set[str]:

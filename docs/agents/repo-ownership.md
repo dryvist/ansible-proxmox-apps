@@ -12,12 +12,7 @@
   ships host + native-service logs on the Linux syslog port -> Cribl Edge ->
   Splunk `os` index; HAProxy sends directly to an Edge backend to avoid
   hairpinning its own messages through the syslog VIP)
-- **Mailpit** (LXC container, SMTP relay with web UI)
 - **ntfy** (LXC container, push notification server)
-- **iDRAC KVM** (`idrac_kvm_docker` role — domistyle/idrac6 HTML5 KVM viewer +
-  host `ipmitool`, Docker on dedicated VM 251). A Mac-only OrbStack exploratory
-  variant lives at `orbstack-kubernetes/docker/idrac-webtop` (webtop +
-  OpenWebStart + self-signed jar wrapper) and is not used in production.
 - **Media stack**: `download_vpn` (qBittorrent-nox + Prowlarr behind
   Proton WireGuard with a fail-closed dual-stack nftables killswitch, NAT-PMP
   port forwarding, and three layers of continuous killswitch validation), plus

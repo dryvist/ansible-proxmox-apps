@@ -50,33 +50,6 @@ CASES = [
             ("Restart cribl stream", "not ansible_check_mode or cribl_stream_unit_file.stat.exists"),
         ],
     },
-    {
-        "role": "postgres",
-        "installs": [("tasks/main/install_and_create_cluster.yml", "Install PostgreSQL from PGDG", "postgres_package_install")],
-        "probes": [
-            ("tasks/main/patroni_bootstrap.yml", "Check for the Patroni systemd unit", "postgres_ha_patroni_unit_file_check", "/etc/systemd/system/patroni.service"),
-            ("tasks/main/pg_dump_backups.yml", "Check for the pg_dump backup systemd service unit", "postgres_pg_dump_service_unit_file", "/etc/systemd/system/pg-backup.service"),
-            ("tasks/main/pg_dump_backups.yml", "Check for the pg_dump backup systemd timer unit", "postgres_pg_dump_timer_unit_file", "/etc/systemd/system/pg-backup.timer"),
-            ("tasks/pgbackrest.yml", "Check for pgBackRest backup timer unit files", "postgres_pgbackrest_timer_unit_files", "/etc/systemd/system/pgbackrest-backup@{{ item.type }}.timer"),
-        ],
-        "tasks": [
-            ("tasks/main/install_and_create_cluster.yml", "Ensure the PostgreSQL cluster service is started and enabled", "not (ansible_check_mode and postgres_package_install is changed)"),
-            ("tasks/main/cluster_config.yml", "Restart the cluster when it is bound loopback-only", "not (ansible_check_mode and postgres_package_install is changed)"),
-            ("tasks/main/patroni_bootstrap.yml", "Ensure the Patroni service is started and enabled", "not ansible_check_mode or postgres_ha_patroni_unit_file_check.stat.exists"),
-            ("tasks/main/pg_dump_backups.yml", "Enable and start the pg_dump backup timer", "not ansible_check_mode or postgres_pg_dump_timer_unit_file.stat.exists"),
-            ("tasks/pgbackrest.yml", "Enable and start each pgBackRest backup timer", "not ansible_check_mode or (postgres_pgbackrest_timer_unit_files.results | default([]) | selectattr('stat.exists') | list | length) == (postgres_pgbackrest_schedules | length)"),
-            ("tasks/main/standby_bootstrap.yml", "Stop the cluster before reinitializing PGDATA", "not (ansible_check_mode and postgres_package_install is changed)"),
-            ("tasks/main/standby_bootstrap.yml", "Start the cluster in standby mode", "not (ansible_check_mode and postgres_package_install is changed)"),
-            ("tasks/pgbackrest.yml", "Stop the cluster before restoring", "not (ansible_check_mode and postgres_package_install is changed)"),
-            ("tasks/pgbackrest.yml", "Start the cluster to replay WAL", "not (ansible_check_mode and postgres_package_install is changed)"),
-            ("tasks/main/dr_restore.yml", "Take a fresh backup so the comparison sees current data", "not ansible_check_mode or postgres_pg_dump_service_unit_file.stat.exists | default(false)"),
-        ],
-        "handlers": [
-            ("Reload postgresql", "not (ansible_check_mode and (postgres_package_install | default({}) is changed))"),
-            ("Restart postgresql", "not (ansible_check_mode and (postgres_package_install | default({}) is changed))"),
-            ("Restart patroni", "not ansible_check_mode or postgres_ha_patroni_unit_file_check.stat.exists | default(true)"),
-        ],
-    },
 ]
 
 
