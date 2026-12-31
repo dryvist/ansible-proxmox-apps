@@ -44,7 +44,7 @@ ntfy server deployment and health check. Full ntfy runs still include them.
 # development converge with --limit and --tags (see the budget above).
 scripts/run-ansible.sh playbooks/site.yml
 
-# Deploy all apps including SOPS-only roles (e.g., haproxy, mailpit)
+# Deploy all apps including SOPS-only roles (e.g., phpipam)
 sops exec-env secrets.enc.yaml 'scripts/run-ansible.sh \
   playbooks/site.yml'
 

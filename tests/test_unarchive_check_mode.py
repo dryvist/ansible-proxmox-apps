@@ -20,9 +20,6 @@ GUARDED_UNARCHIVES = (
     ("roles/grafana_stack/tasks/provisioning.yml", "Deploy provisioned dashboards from the pinned grafana-dashboards release", (
         ("Create grafana stack directories", "grafana_stack_directories"),
     )),
-    ("roles/idrac_kvm_docker/tasks/main.yml", "Unpack AVCT client into build context (creates app/)", (
-        ("Fetch AVCT client artifact into build context", "idrac_kvm_docker_avct_archive"),
-    )),
     ("roles/ntfy_docker/tasks/slack_fanout.yml", "Extract the ntfy-to-slack binary", (
         ("Download the ntfy-to-slack release tarball", "ntfy_docker_to_slack_archive"),
     )),
