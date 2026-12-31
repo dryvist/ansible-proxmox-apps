@@ -14,6 +14,7 @@ group_repository_tags:
   - registry # ansible-cicd
   - postgres # ansible-database
   - postgres_ai # ansible-database
+  - object-storage # ansible-storage
   - docker-ai # ansible-automation
 
 # System
@@ -29,10 +30,9 @@ ansible_become_method: sudo
 plane_host: iac-platform
 
 # The business applications publish their routes in their own inventory object.
-# A run on a local inventory file and the object-store repair run read nothing
-# from the store.
+# A run on a local inventory file reads nothing from the store.
 inventory_apps_ingress_s3_uris: >-
-  {{ [] if lookup('env', 'TOFU_INVENTORY_PATH') | length > 0 or object_storage_repair_run | default(false) | bool
+  {{ [] if lookup('env', 'TOFU_INVENTORY_PATH') | length > 0
      else ['s3://iac-inventory/apps/biz/docker/inventory.json'] }}
 
 # Shared media request-quality default. Define the profile name once so every
@@ -131,6 +131,7 @@ bao_clickhouse_ingest_secrets: {}
 # `clickhouse-wall` domain: WALL_READER_PASSWORD for the wall gateway's read-only ClickHouse user (ai/clickhouse-wall).
 bao_clickhouse_wall_secrets: {}
 
+# Primary host of the shared PostgreSQL cluster, as n8n_docker_db_host reads it.
 # Empty: the stable `postgres` name.
 postgres_primary_host: "{{ lookup('env', 'POSTGRES_PRIMARY_HOST') | default('', true) }}"
 

@@ -24,7 +24,7 @@ to IPv6) is a reservation change, not an edit sprawled across roles.
 | Concern | Authority | Notes |
 | --- | --- | --- |
 | DHCP + core networking (L2/L3, VLANs, gateway, reservations) | **UniFi** | Issues every DHCP reservation (MAC → IP); this repo never runs a DHCP server. |
-| IPAM / DCIM source of truth | **Nautobot** | This repository retains an opt-in GraphQL inventory source in `inventory/nautobot.yml`. |
+| IPAM / DCIM source of truth | **Nautobot** | Nothing in this repository reads it. |
 | Provisioning + constants | **tofu-proxmox** (upstream) | Owns `deployment.json`; publishes `tofu_inventory.json` + `pipeline_constants` to S3. |
 | Reservation seed (MAC → host) | **the network IaC repo** | `fixed-ips.json` — committed reservations, no literal IP (`cidrhost(cidr, host)`). |
 | App configuration | **this repo** | **Read-only consumer**; reads the published inventory, never defines an IP/port, fails loud. |
